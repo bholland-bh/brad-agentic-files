@@ -17,6 +17,7 @@ Before every commit, push, or PR, check the diff, the commit message, and the PR
 - Code, config, or skill content copied from private `bamboohealth` repos.
 - Names, emails, or account IDs of anyone other than Brad Holland.
 - Vulnerabilities, security findings, or incident details.
+- Literal internal URLs or hostnames in `agents/*.json`. Agent configs must read them from env vars such as `${JENKINS_URL}`.
 
 ### Accepted (already public, don't flag or remove)
 
@@ -38,17 +39,24 @@ Ask before committing. Deleting something after it's pushed doesn't remove it: i
 | Type | other (agent configuration) |
 | Language | Markdown, Bash |
 | Package Manager | mise (pipx and pypi backends) |
-| Purpose | Kiro CLI steering files and skills for Brad Holland |
+| Purpose | Kiro CLI steering files, agent configs, and skills for Brad Holland |
 
 ## Structure
 
 ```
+agents/                   # Kiro agent configs, symlinked into ~/.kiro/agents
+  blue.json               # implementer: commits, pushes, opens PRs
+  blue-planner.json       # planner: runs the pipeline agents with the subagent tool
+  blue-reviewer.json      # read-only diff review against ticket and plan
+  blue-security.json      # read-only security review with scanners
+  blue-test.json          # runs tests, linters, and coverage checks
+  blue-ci-reviewer.json   # reads GitHub, Jenkins, and Codecov results for the PR
 steering/                 # Kiro steering files, symlinked into ~/.kiro/steering
   blue-jira.md            # BLUE Jira ticket workflow and field rules
   cab.md                  # CAB change ticket workflow and field rules
   tests.md                # test and coverage rules
-install.sh                # steering symlink installer
-README.md                 # setup for steering, skills, and dev tools
+install.sh                # steering and agent symlink installer
+README.md                 # setup for steering, agents, env vars, skills, and dev tools
 mise.toml / mise.lock     # dev tool pins
 .pre-commit-config.yaml   # pre-commit hooks
 .mdformat.toml            # markdown formatting
@@ -59,7 +67,7 @@ mise.toml / mise.lock     # dev tool pins
 
 | File | Purpose |
 | -- | -- |
-| `install.sh` | Symlinks `steering/*.md` into `${KIRO_STEERING_DIR:-~/.kiro/steering}`, backs up differing files to `.bak`, removes stale links that point into this repo |
+| `install.sh` | Symlinks `steering/*.md` into `${KIRO_STEERING_DIR:-~/.kiro/steering}` and `agents/*.json` into `${KIRO_AGENTS_DIR:-~/.kiro/agents}`, backs up differing files to `.bak`, removes stale links that point into this repo |
 
 ## Build & Run
 
@@ -73,7 +81,7 @@ pre-commit install
 # Lint / format
 pre-commit run --all-files
 
-# Install steering files
+# Install steering files and agent configs
 ./install.sh
 
 # Install / update skills
@@ -90,12 +98,13 @@ npx skills update
 | `.yamlfix.toml` | Block-style sequences, line length 9999, single blank lines |
 | `mise.toml` / `mise.lock` | mdformat 1.0.0, yamlfix 1.19.1, yamllint 1.38.0 |
 | `.gitignore` | JetBrains, macOS, and VS Code files |
+| `agents/*.json` | Kiro agent configs; MCP URLs and credentials come from the env vars listed in `README.md` |
 
 ## External Dependencies
 
 | Service/Library | Usage |
 | -- | -- |
-| Kiro CLI | Loads steering files and skills |
+| Kiro CLI | Loads steering files, agent configs, and skills |
 | `npx skills` | Installs skills from this repo |
 | mise | Installs dev tools |
 | pre-commit | Runs formatters and lint hooks |
@@ -118,3 +127,5 @@ npx skills update
 - The `mise-lock` hook comes from the private `bamboohealth/blue-precommit-hooks` repo, so `pre-commit` fails for anyone without access.
 - The `exclude: ^(\.md)$` on the whitespace hooks matches only a file named `.md`, so those hooks still run on markdown files.
 - The `README.md` skills install command expects skill directories, and this repo has none yet. Check any new skill against the Public Repository Rules before committing it.
+- `/mcp add`, `/mcp remove`, and Kiro upgrades write to the active agent file, which is a symlink into `agents/`. Review `git diff` for literal hostnames and tokens before committing.
+- Kiro expands `${VAR}` only in MCP `env` and `headers` values, not in `url` or `args`. That's why ScaleOps runs through an `sh -c` wrapper around `mcp-remote`.
