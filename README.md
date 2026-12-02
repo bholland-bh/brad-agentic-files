@@ -10,14 +10,14 @@ Agentic configuration for brad
 ./install.sh
 ```
 
-This symlinks every `steering/*.md` file into `~/.kiro/steering` (and every `agents/*.json` file into `~/.kiro/agents`, see [agents](#agents)), so edits in this repo apply the next time the agent starts. Re-run it after adding or renaming steering files; it also removes links to files that no longer exist. An existing file in `~/.kiro/steering` that differs from the repo copy is backed up to `<name>.bak` before it is replaced.
+This symlinks every `steering/*.md` file into `~/.kiro/steering` (plus every `agents/*.json` file into `~/.kiro/agents` and every `agents/prompts/*.md` file into `~/.kiro/prompts`, see [agents](#agents)), so edits in this repo apply the next time the agent starts. Re-run it after adding or renaming steering files; it also removes links to files that no longer exist. An existing file in `~/.kiro/steering` that differs from the repo copy is backed up to `<name>.bak` before it is replaced.
 
 > [!NOTE]
 > `kiro-cli chat --v3` skips symlinked steering files ([kirodotdev/Kiro#9787](https://github.com/kirodotdev/Kiro/issues/9787)). The default v2 engine loads them.
 
 ## agents
 
-`./install.sh` also symlinks every `agents/*.json` file into `~/.kiro/agents`, with the same backup and stale-link handling as steering files.
+`./install.sh` also symlinks every `agents/*.json` file into `~/.kiro/agents` and every `agents/prompts/*.md` file into `~/.kiro/prompts`, with the same backup and stale-link handling as steering files. Set `KIRO_AGENTS_DIR` or `KIRO_PROMPTS_DIR` to use other target dirs.
 
 | Agent | Role |
 | -- | -- |
@@ -30,15 +30,13 @@ This symlinks every `steering/*.md` file into `~/.kiro/steering` (and every `age
 
 ### pipeline
 
-After you approve a plan, `blue-planner` runs one subagent call per step and reads each stage's verdict line before the next call:
+After you approve a plan, `blue-planner` runs these stages with the `subagent` tool:
 
-1. `blue` implements the plan on the ticket branch and commits.
-2. `blue-reviewer` and `blue-security` run in parallel. `NEEDS_CHANGES` or `SECURITY_FINDINGS` goes back to step 1.
-3. `blue-test` runs the checks. `TESTS_FAIL` goes back to step 1.
-4. `blue` pushes and opens a full PR. It opens a draft only when you ask for one.
-5. `blue-ci-reviewer` reads CI results, and is skipped for draft PRs. `CI_PASS` is done, `CI_PENDING` reports and stops, and `CI_FAIL` goes back to step 1, then 2 and 3, a push to the same PR, and 5.
+```text
+blue (implement) -> blue-reviewer + blue-security -> blue-test -> blue (push, PR) -> blue-ci-reviewer
+```
 
-Fix loops stop after 3 rounds and ask you how to proceed.
+The verdicts, fix loops, and what each `blue` prompt must include are in [agents/prompts/blue-planner-pipeline.md](agents/prompts/blue-planner-pipeline.md). Only `blue-planner` loads that file.
 
 ### environment variables
 

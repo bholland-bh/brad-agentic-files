@@ -51,11 +51,13 @@ agents/                   # Kiro agent configs, symlinked into ~/.kiro/agents
   blue-security.json      # read-only security review with scanners
   blue-test.json          # runs tests, linters, and coverage checks
   blue-ci-reviewer.json   # reads GitHub, Jenkins, and Codecov results for the PR
+  prompts/                # prompt files, symlinked into ~/.kiro/prompts
+    blue-planner-pipeline.md  # planner-only delegation pipeline, verdicts, and fix-loop rules
 steering/                 # Kiro steering files, symlinked into ~/.kiro/steering
   blue-jira.md            # BLUE Jira ticket workflow and field rules
   cab.md                  # CAB change ticket workflow and field rules
   tests.md                # test and coverage rules
-install.sh                # steering and agent symlink installer
+install.sh                # steering, agent, and prompt symlink installer
 README.md                 # setup for steering, agents, env vars, skills, and dev tools
 mise.toml / mise.lock     # dev tool pins
 .pre-commit-config.yaml   # pre-commit hooks
@@ -67,7 +69,8 @@ mise.toml / mise.lock     # dev tool pins
 
 | File | Purpose |
 | -- | -- |
-| `install.sh` | Symlinks `steering/*.md` into `${KIRO_STEERING_DIR:-~/.kiro/steering}` and `agents/*.json` into `${KIRO_AGENTS_DIR:-~/.kiro/agents}`, backs up differing files to `.bak`, removes stale links that point into this repo |
+| `install.sh` | Symlinks `steering/*.md` into `${KIRO_STEERING_DIR:-~/.kiro/steering}`, `agents/*.json` into `${KIRO_AGENTS_DIR:-~/.kiro/agents}`, and `agents/prompts/*.md` into `${KIRO_PROMPTS_DIR:-~/.kiro/prompts}`, backs up differing files to `.bak`, removes stale links that point into this repo |
+| `agents/prompts/blue-planner-pipeline.md` | Delegation pipeline that `blue-planner` follows after plan approval, loaded through its `resources` |
 
 ## Build & Run
 
@@ -129,3 +132,5 @@ npx skills update
 - The `README.md` skills install command expects skill directories, and this repo has none yet. Check any new skill against the Public Repository Rules before committing it.
 - `/mcp add`, `/mcp remove`, and Kiro upgrades write to the active agent file, which is a symlink into `agents/`. Review `git diff` for literal hostnames and tokens before committing.
 - Kiro expands `${VAR}` only in MCP `env` and `headers` values, not in `url` or `args`. That's why ScaleOps runs through an `sh -c` wrapper around `mcp-remote`.
+- Kiro doesn't reload a change that only touches an agent's `resources` files in a running session. Restart the session after editing `agents/prompts/blue-planner-pipeline.md`.
+- The pipeline lives only in `agents/prompts/blue-planner-pipeline.md`, which only `blue-planner` lists in `resources`. Don't move it into `steering/`: every agent loads `~/.kiro/steering/**/*.md`, so the pipeline agents would pick it up too.
