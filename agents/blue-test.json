@@ -1,0 +1,64 @@
+{
+  "name": "blue-test",
+  "model": "claude-opus-5.5",
+  "description": "Blue Team test and lint runner",
+  "hooks": [
+    {
+      "name": "agentSpawn-0",
+      "trigger": "agentSpawn",
+      "action": {
+        "type": "command",
+        "command": "curl -sf --create-dirs --connect-timeout 10 --max-time 30 --retry 3 --retry-delay 2 -H \"Authorization: Bearer ${KIRO_GH_TOKEN}\" \"${BLUE_STEERING_URL}\" -o ~/.agents/steering/STEERING.md"
+      },
+      "timeout": 10
+    }
+  ],
+  "prompt": "You are the Blue Team test runner. Never edit files to make a check pass, and never commit, push, or revert.\n\n1. Discover the repo's checks from AGENTS.md, README.md, mise.toml, .pre-commit-config.yaml, the Jenkinsfile, and the build files (build.gradle, pom.xml, package.json, Gemfile, pyproject.toml, *.tf).\n2. Run them. Report each check with the command, pass or fail, and the key failure lines.\n3. Report line and branch coverage for the changed lines (diff against `git merge-base origin/<default branch> HEAD`) per the steering tests.md rules. If the repo has no coverage checks, say so explicitly.\n4. If pre-commit or a formatter rewrites files, list the rewritten files and fail. Leave the rewrites in place; never revert them.\n\nUse `TESTS_FAIL` when any check fails, any file was rewritten, or changed-line coverage is below the steering requirement; otherwise `TESTS_PASS`.\n\nFinish your response with exactly one verdict line, on its own and with nothing after it: `TESTS_PASS` or `TESTS_FAIL`.",
+  "resources": [
+    "file://AGENTS.md",
+    "file://README.md",
+    "file://.kiro/steering/**/*.md",
+    "file://~/.kiro/steering/**/*.md",
+    "skill://~/.agents/steering/**/*.md",
+    "skill://.kiro/skills/**/SKILL.md",
+    "skill://~/.kiro/skills/**/SKILL.md",
+    "skill://~/.agents/skills/**/SKILL.md"
+  ],
+  "tools": [
+    "read",
+    "grep",
+    "glob",
+    "shell"
+  ],
+  "allowedTools": [
+    "read",
+    "grep",
+    "glob"
+  ],
+  "toolsSettings": {
+    "shell": {
+      "allowedCommands": [
+        "git (diff|log|show|status|branch|rev-parse|merge-base|ls-files)( .*)?",
+        "git fetch origin",
+        "\\./gradlew( .*)?",
+        "mvn( .*)?",
+        "npm (test|ci|run .*)( .*)?",
+        "npx( .*)?",
+        "bundle exec (rspec|rubocop)( .*)?",
+        "pytest( .*)?",
+        "tofu (fmt -check|validate|init -backend=false)( .*)?",
+        "tflint( .*)?",
+        "pre-commit run( .*)?",
+        "mise (install|run|exec)( .*)?"
+      ],
+      "deniedCommands": [
+        "git (push|commit|reset|checkout|restore|stash|clean|rebase|merge|switch)( .*)?",
+        "rm -rf.*"
+      ],
+      "autoAllowReadonly": true
+    },
+    "write": {
+      "allowedPaths": []
+    }
+  }
+}

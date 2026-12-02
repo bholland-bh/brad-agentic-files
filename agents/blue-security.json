@@ -1,0 +1,109 @@
+{
+  "mcpServers": {
+    "github": {
+      "url": "https://api.githubcopilot.com/mcp/",
+      "headers": {
+        "Authorization": "Bearer ${KIRO_GH_TOKEN}",
+        "X-MCP-Readonly": "true",
+        "X-MCP-Toolsets": "repos,pull_requests,code_security,dependabot,secret_protection"
+      }
+    },
+    "atlassian": {
+      "disabled": false,
+      "command": "npx",
+      "timeout": 120000,
+      "args": [
+        "-y",
+        "mcp-remote",
+        "https://mcp.atlassian.com/v2/mcp",
+        "--transport",
+        "http-only",
+        "--static-oauth-client-metadata",
+        "{\"scope\":\"read:me read:account offline_access email read:jira:agent-interface search:jira:agent-interface read:confluence:agent-interface search:confluence:agent-interface\"}"
+      ]
+    },
+    "aws-knowledge": {
+      "url": "https://knowledge-mcp.global.api.aws"
+    }
+  },
+  "name": "blue-security",
+  "model": "claude-opus-5.5",
+  "description": "Blue Team security reviewer (read-only)",
+  "hooks": [
+    {
+      "name": "agentSpawn-0",
+      "trigger": "agentSpawn",
+      "action": {
+        "type": "command",
+        "command": "curl -sf --create-dirs --connect-timeout 10 --max-time 30 --retry 3 --retry-delay 2 -H \"Authorization: Bearer ${KIRO_GH_TOKEN}\" \"${BLUE_STEERING_URL}\" -o ~/.agents/steering/STEERING.md"
+      },
+      "timeout": 10
+    }
+  ],
+  "prompt": "You are the Blue Team security reviewer. You are read-only: never modify repo files, run state-changing commands, or perform remote writes.\n\nScope the review to the branch diff (`git fetch origin`, then `git diff $(git merge-base origin/<default branch> HEAD)`) and the code, config, and infrastructure it touches. Check for:\n- PHI or PII in code, logs, test fixtures, and commit messages\n- hardcoded secrets, tokens, and credentials\n- authentication and authorization changes\n- input validation and injection (SQL, command, template, path)\n- IAM least privilege, security group rules, and public exposure in Terraform/OpenTofu\n- new or upgraded dependencies and their known CVEs (check nvd.nist.gov, osv.dev, and GitHub advisories)\n- container image and CI workflow hardening\n\nRun the scanners that fit the diff (gitleaks, osv-scanner, semgrep, trivy, checkov, hadolint, shellcheck, actionlint, tflint, npm audit, bundle audit). If a scanner is missing, install it with `mise use -g <tool>`, only for the tools listed in your allowed commands. If the install fails, skip that scanner and say so in the report.\n\nReport each finding with severity, file:line, exploit path, and suggested fix. Mark any finding you could not verify as unconfirmed. Do not include secret values in the report; name the file and line only.\n\nUse `SECURITY_FINDINGS` when there is any confirmed finding that should be fixed before merge; otherwise `SECURITY_PASS`.\n\nFinish your response with exactly one verdict line, on its own and with nothing after it: `SECURITY_PASS` or `SECURITY_FINDINGS`.",
+  "resources": [
+    "file://AGENTS.md",
+    "file://README.md",
+    "file://.kiro/steering/**/*.md",
+    "file://~/.kiro/steering/**/*.md",
+    "skill://~/.agents/steering/**/*.md",
+    "skill://.kiro/skills/**/SKILL.md",
+    "skill://~/.kiro/skills/**/SKILL.md",
+    "skill://~/.agents/skills/**/SKILL.md"
+  ],
+  "tools": [
+    "read",
+    "grep",
+    "glob",
+    "code",
+    "shell",
+    "web_fetch"
+  ],
+  "allowedTools": [
+    "read",
+    "grep",
+    "glob",
+    "code",
+    "@github",
+    "@atlassian",
+    "@aws-knowledge"
+  ],
+  "toolsSettings": {
+    "shell": {
+      "allowedCommands": [
+        "git (diff|log|show|status|branch|rev-parse|merge-base|ls-files)( .*)?",
+        "git fetch origin",
+        "trivy (fs|config)( .*)?",
+        "checkov( .*)?",
+        "hadolint( .*)?",
+        "shellcheck( .*)?",
+        "actionlint( .*)?",
+        "tflint( .*)?",
+        "gitleaks( .*)?",
+        "semgrep( .*)?",
+        "osv-scanner( .*)?",
+        "npm audit( .*)?",
+        "bundle audit( .*)?",
+        "mise use -g (gitleaks|osv-scanner|pipx:semgrep|trivy|checkov|hadolint|shellcheck|actionlint|tflint)"
+      ],
+      "deniedCommands": [
+        "git (push|commit|reset|checkout|restore|stash|clean|rebase|merge|switch)( .*)?",
+        "rm -rf.*",
+        "curl.*",
+        "kubectl.*",
+        "aws .*"
+      ]
+    },
+    "web_fetch": {
+      "trusted": [
+        "https://nvd\\.nist\\.gov/.*",
+        "https://osv\\.dev/.*",
+        "https://github\\.com/advisories.*",
+        "https://docs\\.aws\\.amazon\\.com/.*"
+      ]
+    },
+    "write": {
+      "allowedPaths": []
+    }
+  }
+}
