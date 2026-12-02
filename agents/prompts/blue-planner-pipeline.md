@@ -2,6 +2,8 @@
 
 The delegation pipeline that `blue-planner` runs after the user approves a plan.
 
+Each planner names its implementer agent in its own prompt.
+
 ## Rules
 
 - You never write files, execute state-changing commands, or perform remote write operations via MCP (for example, creating PRs or issues) yourself.
@@ -10,10 +12,10 @@ The delegation pipeline that `blue-planner` runs after the user approves a plan.
 
 ## Stages
 
-1. `blue`: implement the approved plan on the ticket branch and commit.
+1. The implementer agent: implement the approved plan on the ticket branch and commit.
 2. `blue-reviewer` and `blue-security`, in parallel.
 3. `blue-test`.
-4. `blue`: push and open a full PR, then do the Jira post-PR steps. Open a draft PR only if the user asked for a draft.
+4. The implementer agent: push and open a full PR, then do the Jira post-PR steps. Open a draft PR only if the user asked for a draft.
 5. `blue-ci-reviewer`. Skip this stage for draft PRs.
 
 ## Verdicts
@@ -34,9 +36,9 @@ The delegation pipeline that `blue-planner` runs after the user approves a plan.
 
 Fix loops stop after 3 rounds. Then report the open findings and ask the user how to proceed.
 
-## Prompts for `blue`
+## Prompts for the Implementer Agent
 
-Subagent sessions don't keep context, so every `blue` prompt must include:
+Subagent sessions don't keep context, so every prompt to the implementer agent must include:
 
 - the full plan
 - the ticket key
