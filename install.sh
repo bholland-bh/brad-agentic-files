@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Symlink steering/*.md and agents/*.json into the Kiro global directories.
+# Symlink steering/*.md, agents/*.json, and agents/prompts/*.md into the Kiro global directories.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -69,6 +69,7 @@ link_dir() {
 
 link_dir "$SCRIPT_DIR/steering" .md "${KIRO_STEERING_DIR:-$HOME/.kiro/steering}" steering
 link_dir "$SCRIPT_DIR/agents" .json "${KIRO_AGENTS_DIR:-$HOME/.kiro/agents}" agent
+link_dir "$SCRIPT_DIR/agents/prompts" .md "${KIRO_PROMPTS_DIR:-$HOME/.kiro/prompts}" prompt
 
 echo
 echo "note: 'kiro-cli chat --v3' skips symlinked steering files" \
