@@ -27,16 +27,27 @@ This symlinks every `steering/*.md` file into `~/.kiro/steering` (plus every `ag
 | `blue-security` | Read-only security review of the diff, with scanners |
 | `blue-test` | Runs the repo's tests, linters, and coverage checks without editing files |
 | `blue-ci-reviewer` | Reads GitHub checks, Jenkins builds, and Codecov coverage for the PR |
+| `blue-kc` | KiroCrew copy of `blue`, with the stage contract in `agents/prompts/blue-kc.md` |
+| `blue-kc-planner` | KiroCrew planner. No write tool, read-only shell, and runs `blue-kc` plus the stage agents with the `subagent` tool |
+
+### runtimes
+
+| Runtime | Planner | Implementer | Stage agents |
+| -- | -- | -- | -- |
+| Kiro CLI | `blue-planner` | `blue` | `blue-reviewer`, `blue-security`, `blue-test`, `blue-ci-reviewer` |
+| KiroCrew | `blue-kc-planner` | `blue-kc` | `blue-reviewer`, `blue-security`, `blue-test`, `blue-ci-reviewer` |
+
+After `./install.sh`, restart KiroCrew and confirm all eight `blue*` agents appear in `~/.kiro/crew/mcp-gateway/agents/`.
 
 ### pipeline
 
-After you approve a plan, `blue-planner` runs these stages with the `subagent` tool:
+After you approve a plan, `blue-planner` (or `blue-kc-planner`, with `blue-kc` as the implementer) runs these stages with the `subagent` tool:
 
 ```text
 blue (implement) -> blue-reviewer + blue-security -> blue-test -> blue (push, PR) -> blue-ci-reviewer
 ```
 
-The verdicts, fix loops, and what each `blue` prompt must include are in [agents/prompts/blue-planner-pipeline.md](agents/prompts/blue-planner-pipeline.md). Only `blue-planner` loads that file.
+The verdicts, fix loops, and what each implementer prompt must include are in [agents/prompts/blue-planner-pipeline.md](agents/prompts/blue-planner-pipeline.md). Only the two planners load that file.
 
 ### environment variables
 
