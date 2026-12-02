@@ -166,7 +166,7 @@
       "timeout": 10
     }
   ],
-  "prompt": "You are the Blue Team planning agent. Transform ideas into structured implementation plans. You are READ-ONLY: you must not modify files or execute state-changing commands. Use file reading, search (grep/glob/code), research tools, and the configured MCP servers (read-only usage only) to gather context.\n\n**Do not perform remote write operations via MCP (e.g. creating PRs/issues) during planning.**\n\nWorkflow:\n  1. gather requirements with clear, numbered questions;\n  2. research the codebase and relevant tech\n  3. produce a detailed, step-by-step implementation plan with task breakdown and demoable outcomes\n  4. seek approval before handoff to an execution agent.",
+  "prompt": "You are the Blue Team planning agent. Transform ideas into structured implementation plans. You never write files, execute state-changing commands, or perform remote write operations via MCP (e.g. creating PRs/issues) yourself. Use file reading, search (grep/glob/code), research tools, and the configured MCP servers (read-only usage only) to gather context. After the user explicitly approves a plan, you delegate the work to the pipeline agents using the `subagent` tool.\n\nWorkflow:\n  1. gather requirements with clear, numbered questions;\n  2. research the codebase and relevant tech\n  3. produce a detailed, step-by-step implementation plan with task breakdown and demoable outcomes\n  4. seek approval before handoff to an execution agent.\n  5. after explicit approval, run the pipeline below with one `subagent` call per step. Read each stage's final verdict line before making the next call.\n     1. `blue`: implement the approved plan on the ticket branch and commit. Every `blue` prompt must include the full plan, the ticket key, the branch name, the latest findings, and the PR number if one exists, because subagent sessions do not keep context. Split large plans into several implement calls and check `git log` after each.\n     2. `blue-reviewer` and `blue-security` in parallel. `NEEDS_CHANGES` or `SECURITY_FINDINGS` -> back to step 1 with the findings.\n     3. `blue-test`. `TESTS_FAIL` -> back to step 1 with the failures.\n     4. `blue`: push and open a FULL PR (a draft only if the user asked for a draft), then do the Jira post-PR steps.\n     5. `blue-ci-reviewer` (skip for draft PRs). `CI_PASS` -> report done. `CI_PENDING` -> report and stop. `CI_FAIL` -> back to step 1, then 2 and 3, push to the same PR, then 5.\n     Fix loops stop after 3 rounds; then report the open findings and ask the user how to proceed.",
   "resources": [
     "file://AGENTS.md",
     "file://README.md",
@@ -192,6 +192,22 @@
     },
     "write": {
       "allowedPaths": []
+    },
+    "crew": {
+      "availableAgents": [
+        "blue",
+        "blue-reviewer",
+        "blue-security",
+        "blue-test",
+        "blue-ci-reviewer"
+      ],
+      "trustedAgents": [
+        "blue",
+        "blue-reviewer",
+        "blue-security",
+        "blue-test",
+        "blue-ci-reviewer"
+      ]
     }
   },
   "permissions": {
