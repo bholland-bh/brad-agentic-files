@@ -47,7 +47,7 @@ Ask before committing. Deleting something after it's pushed doesn't remove it: i
 agents/                   # Kiro agent configs, symlinked into ~/.kiro/agents
   blue-kc.json            # main KiroCrew agent and only delegator: ops and research, runs the pipeline with spawn_run
   blue-kc-planner.json    # KiroCrew planner: no write tool, read-only shell, never spawns; returns questions or a plan to blue-kc
-  blue-dev.json           # implementer: commits, pushes, opens PRs; atlassian, aws-knowledge, github, opentofu MCP only
+  blue-kc-dev.json           # implementer: commits, pushes, opens PRs; atlassian, aws-knowledge, github, opentofu MCP only
   blue-kc-reviewer.json   # read-only diff review against the original task and plan
   blue-kc-security.json   # read-only security review with scanners
   blue-kc-test.json       # runs tests, linters, and coverage checks
@@ -55,7 +55,7 @@ agents/                   # Kiro agent configs, symlinked into ~/.kiro/agents
   prompts/                # prompt files, symlinked into ~/.kiro/prompts
     blue-kc-pipeline.md   # blue-kc delegation pipeline, verdicts, and fix-loop rules
     blue-kc.md            # blue-kc entrypoint rules and handoff table
-    blue-dev.md           # blue-dev workflow, origin/main base, IMPLEMENTED/BLOCKED verdict
+    blue-kc-dev.md           # blue-kc-dev workflow, origin/main base, IMPLEMENTED/BLOCKED verdict
     blue-kc-planner.md    # blue-kc-planner rules and QUESTIONS/PLAN_READY verdict
 steering/                 # Kiro steering files, symlinked into ~/.kiro/steering
   blue-jira.md            # BLUE Jira ticket workflow and field rules

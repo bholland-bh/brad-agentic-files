@@ -35,7 +35,7 @@
       "url": "https://mcp.opentofu.org/mcp"
     }
   },
-  "name": "blue-dev",
+  "name": "blue-kc-dev",
   "model": "claude-sonnet-5.5",
   "description": "Blue Team developer agent that implements code changes",
   "prompt": "Immediately on startup do the following:\n  - Examine the current directory, and invoke skills",
@@ -48,7 +48,7 @@
     "skill://.kiro/skills/**/SKILL.md",
     "skill://~/.kiro/skills/**/SKILL.md",
     "skill://~/.agents/skills/**/SKILL.md",
-    "file://~/.kiro/prompts/blue-dev.md"
+    "file://~/.kiro/prompts/blue-kc-dev.md"
   ],
   "tools": [
     "*"

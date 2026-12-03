@@ -170,7 +170,7 @@
     "crew": {
       "availableAgents": [
         "blue-kc-planner",
-        "blue-dev",
+        "blue-kc-dev",
         "blue-kc-reviewer",
         "blue-kc-security",
         "blue-kc-test",
@@ -178,7 +178,7 @@
       ],
       "trustedAgents": [
         "blue-kc-planner",
-        "blue-dev",
+        "blue-kc-dev",
         "blue-kc-reviewer",
         "blue-kc-security",
         "blue-kc-test",
