@@ -26,7 +26,7 @@ This symlinks every `steering/*.md` file into `~/.kiro/steering` (plus every `ag
 | `blue-kc-dev` | `claude-sonnet-5.5` | Implementer: commits, pushes, and opens PRs, with the workflow in `agents/prompts/blue-kc-dev.md`. Only the atlassian, aws-knowledge, github, and opentofu MCP servers |
 | `blue-kc-reviewer` | `claude-opus-5.5` | Read-only check of the branch diff against the original task and plan, for anything missed or problematic |
 | `blue-kc-security` | `claude-opus-5.5` | Read-only security review of the diff, with scanners. Runs only when the diff touches application or infrastructure files |
-| `blue-kc-test` | `claude-haiku-5.5` | Runs the repo's tests, linters, and coverage checks without editing files |
+| `blue-kc-test` | `claude-haiku-5.5` | Runs the repo's tests, linters, and coverage checks without editing files. Runs only when the repo has local checks or tests (see the [test gate](agents/prompts/blue-kc-pipeline.md)) |
 | `blue-kc-ci-reviewer` | `claude-haiku-5.5` | Reads GitHub checks, Jenkins builds, and Codecov coverage for the PR |
 
 ### runtimes
@@ -60,6 +60,8 @@ blue-kc-planner (questions, plan) -> blue-kc (relay to user, get approval) -> bl
 ```
 
 `blue-kc-security` runs only when the branch diff touches application or infrastructure files (Spring, Rails and Ruby, JavaScript and TypeScript, Flux and Kubernetes, Terraform and OpenTofu, Dockerfiles, Jenkinsfiles, GitHub workflows). `blue-kc` checks this before stage 4, using the gate in [agents/prompts/blue-kc-pipeline.md](agents/prompts/blue-kc-pipeline.md). Docs, Markdown, agent config, and steering changes skip it.
+
+`blue-kc-test` runs only when the repo has local checks (pre-commit, a task runner, lint scripts, or linter configs) or tests (test directories, or files such as `*.test.*`, `*_spec.rb`, `*Test.java`, `*.tftest.hcl`). The test gate is repo-level, not diff-level, and `blue-kc` applies it before stage 5 using [agents/prompts/blue-kc-pipeline.md](agents/prompts/blue-kc-pipeline.md). A repo with neither skips stage 5 and goes straight to the PR stage. CI review is unaffected.
 
 The verdicts, fix loops, and what each stage prompt must include are in the same file. Only `blue-kc` loads it.
 
