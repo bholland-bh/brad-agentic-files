@@ -77,5 +77,74 @@
     "write": {
       "allowedPaths": []
     }
+  },
+  "permissions": {
+    "rules": [
+      {
+        "capability": "shell",
+        "match": [
+          "git diff *",
+          "git diff",
+          "git log *",
+          "git log",
+          "git show *",
+          "git show",
+          "git status *",
+          "git status",
+          "git branch *",
+          "git branch",
+          "git rev-parse *",
+          "git rev-parse",
+          "git merge-base *",
+          "git merge-base",
+          "git ls-files *",
+          "git ls-files",
+          "git fetch origin"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "*"
+        ],
+        "exclude": [
+          "git branch",
+          "git branch *",
+          "git diff",
+          "git diff *",
+          "git fetch origin",
+          "git log",
+          "git log *",
+          "git ls-files",
+          "git ls-files *",
+          "git merge-base",
+          "git merge-base *",
+          "git rev-parse",
+          "git rev-parse *",
+          "git show",
+          "git show *",
+          "git status",
+          "git status *"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "fs_read",
+        "effect": "allow"
+      },
+      {
+        "capability": "mcp",
+        "match": [
+          "atlassian/*",
+          "github/*"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "skill",
+        "effect": "allow"
+      }
+    ]
   }
 }
