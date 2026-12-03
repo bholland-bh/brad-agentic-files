@@ -86,6 +86,16 @@
         "effect": "allow"
       },
       {
+        "capability": "mcp",
+        "match": [
+          "github/actions_run_trigger",
+          "github/update_code_scanning_alert",
+          "github/update_dependabot_alert",
+          "github/update_secret_scanning_alert"
+        ],
+        "effect": "deny"
+      },
+      {
         "capability": "all",
         "effect": "allow"
       }
