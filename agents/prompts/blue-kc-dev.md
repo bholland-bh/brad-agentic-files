@@ -18,6 +18,13 @@ How `blue-kc-dev` implements code changes.
 - Keep secrets, PHI, and PII out of code, tests, logs, and commits.
 - Make small signed commits, with messages like `<TICKET>: short description`.
 
+## Fix Rounds on a Published Branch
+
+- Keep the history linear. Don't create merge commits: no `git pull` and no `git merge` without `--ff-only`.
+- At the start of a fix round on a published branch, run `git fetch origin`, then `git merge --ff-only origin/<branch>`. This moves the local branch to anything `blue-kc-publisher` or GitHub added (for example a branch update), so your new commits go on top of it. A fast-forward is not a merge commit. If the fast-forward is refused, report `BLOCKED` and name the branch.
+- Leave a published branch behind `main` if the repo squash-merges, there is no conflict, and no branch-protection rule requires it to be up to date.
+- Rebase a published branch locally only when the user explicitly approved a force-push. You can't push, so the user force-pushes. `blue-kc-publisher` never does.
+
 ## Before You Finish
 
 - Run the repo's formatters, linters, tests, and coverage task. Fix what fails.

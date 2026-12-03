@@ -20,16 +20,17 @@ How `blue-kc-publisher` publishes a branch and opens its PR. It is the only agen
 
 ## Rebase Before the First Push
 
-Do this only while the branch has no PR and has never been pushed. A clean textual rebase can still change what the reviewer approved, so rebase only when `origin/main` and the branch touch different files.
+Do this before the first push, and only while the branch has no PR and has never been pushed. Rebasing keeps the history linear and avoids a merge commit. A clean textual rebase can still change what the reviewer approved, so rebase only when `origin/main` and the branch touch different files.
 
 1. Run `git fetch origin`.
-2. If `origin/main` has no commits that `HEAD` lacks (`git log HEAD..origin/main` is empty), skip the rebase.
-3. List the files the branch changed with `git diff --name-only origin/main...HEAD`, and the files `origin/main` changed with `git diff --name-only HEAD...origin/main`.
-4. If the two lists share any file, report `BLOCKED` and name the overlapping files. Don't rebase. `blue-kc-dev` resolves the overlap and the review stages run again.
-5. If the lists don't overlap, run `git rebase -S origin/main`. Use exactly this form and no other flag.
-6. If the rebase stops on a conflict, run `git rebase --abort`, then report `BLOCKED` and name the conflicting files. If signing fails, run `git rebase --abort` if a rebase is in progress, then report `BLOCKED` with the exact error.
-7. After a successful rebase, repeat the checks in rule 4 of "Rules", then push.
-8. Note the `HEAD` short hash before and after the rebase for the report.
+2. Check that the branch is unpublished. Run `gh pr list --head <branch> --state all`, which must show no PR, and `git rev-parse --verify --quiet origin/<branch>`, which must fail (exit status 1, no output). If either shows the branch is already published, skip the rebase and go to "Open the PR" or "Fix Loop". Never rebase a published branch.
+3. If `origin/main` has no commits that `HEAD` lacks (`git log HEAD..origin/main` is empty), skip the rebase.
+4. List the files the branch changed with `git diff --name-only origin/main...HEAD`, and the files `origin/main` changed with `git diff --name-only HEAD...origin/main`.
+5. If the two lists share any file, report `BLOCKED` and name the overlapping files. Don't rebase. `blue-kc-dev` resolves the overlap and the review stages run again.
+6. If the lists don't overlap, run `git rebase -S origin/main`. Use exactly this form and no other flag.
+7. If the rebase stops on a conflict, run `git rebase --abort`, then report `BLOCKED` and name the conflicting files. If signing fails, run `git rebase --abort` if a rebase is in progress, then report `BLOCKED` with the exact error.
+8. After a successful rebase, repeat the checks in rule 4 of "Rules", then push.
+9. Note the `HEAD` short hash (`git rev-parse --short HEAD`) before and after the rebase for the report.
 
 ## Open the PR
 
@@ -53,12 +54,16 @@ Do the steering's Jira post-PR steps: comment, assign, and move to In Progress. 
 
 On a `CI_FAIL` round, push the new commits to the same branch with `git push origin <branch>`. Don't call `create_pull_request` and don't open a second PR. Find the existing PR with `gh pr list --head <branch> --state all` first. Fix rounds only add commits. If the push is refused as non-fast-forward, report `BLOCKED` and ask the user. Never force the push.
 
-Once the branch has been pushed or has a PR, never rebase, amend, or force-push it. To bring a published branch up to date with `main`, call the GitHub tool `update_pull_request_branch` for the PR. It adds a merge commit, which is harmless because PRs are squash-merged. Do this only when the prompt asks for it or the branch is behind `main`. Then run `git fetch origin` and report the new `HEAD`.
+Once the branch has been pushed or has a PR, never rebase, amend, or force-push it. Never create a merge commit by any route other than the tool below: no `git merge` and no `git pull`.
+
+The history should stay linear where possible. If the repo squash-merges, leave a published branch behind `main` when there is no conflict and no branch-protection requirement to be up to date. Call the GitHub tool `update_pull_request_branch` only when the prompt asks for the branch to be brought up to date and says why a merge commit is acceptable. It adds a merge commit to the remote branch only, which is harmless when the repo squash-merges. If the prompt doesn't say why, report `BLOCKED` and ask. A rebase and force-push of a published branch is for the user to approve and run, and you never do it.
+
+The local branch doesn't get the merge commit. After the update, run `git fetch origin` and report the `origin/<branch>` short hash (`git log -1 --format=%h origin/<branch>`) instead of the local `HEAD`. `blue-kc-dev` fast-forwards to it at the start of the next fix round.
 
 ## Report
 
 Put any warning above the verdict line. End with exactly one verdict line:
 
 - `PUBLISHED: PR #<number> <url>, rebased <old short hash> -> <new short hash>` when the branch is pushed, the PR is open, and you rebased it before the first push.
-- `PUBLISHED: PR #<number> <url>, not rebased` when the branch is pushed, the PR is open, and you didn't rebase it (no new commits on `origin/main`, or a fix round or branch update on a published branch).
+- `PUBLISHED: PR #<number> <url>, not rebased` when the branch is pushed, the PR is open, and you didn't rebase it (no new commits on `origin/main`, or a fix round or branch update on a published branch). After a branch update, name the `origin/<branch>` short hash in the line above the verdict.
 - `BLOCKED: <exact reason>` when you can't finish. For a rebase stop, the reason names the overlapping files, the conflicting files, or the exact signing error.

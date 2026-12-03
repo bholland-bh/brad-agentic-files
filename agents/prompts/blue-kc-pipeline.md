@@ -19,7 +19,7 @@ The pipeline that `blue-kc` runs for planned work. `blue-kc` is the only agent t
 3. `blue-kc-dev`: implement the approved plan on the ticket branch. Before it commits, it runs the repo's local checks (pre-commit, linters, formatters) and fixes failures. Fix-loop reruns of this stage run them again. It never pushes or opens a PR.
 4. `blue-kc-reviewer`, plus `blue-kc-security` when the [Security Gate](#security-gate) passes, as parallel runs. Wait for all runs started.
 5. `blue-kc-test`: runs unit, integration, and UI tests and coverage only, unless the [Test Gate](#test-gate) skips it. It doesn't run pre-commit, linters, or formatters.
-6. `blue-kc-publisher`: rebase the unpublished branch onto `origin/main` when no changed files overlap (otherwise it returns `BLOCKED` naming the overlap or conflict, and stage 3 resolves it and the review stages run again), push the branch, and open a full PR, then do the Jira post-PR steps. Open a draft PR only if the user asked for a draft. For a published branch it never rebases: it uses `update_pull_request_branch`.
+6. `blue-kc-publisher`: rebase the unpublished branch onto `origin/main` when no changed files overlap (otherwise it returns `BLOCKED` naming the overlap or conflict, and stage 3 resolves it and the review stages run again), push the branch, and open a full PR, then do the Jira post-PR steps. Open a draft PR only if the user asked for a draft. For a published branch it never rebases, and it uses `update_pull_request_branch` only when the stage prompt asks for it and says why a merge commit is acceptable (see Fix Loops).
 7. `blue-kc-ci-reviewer`. Skip this stage for draft PRs.
 
 ## Verdicts
@@ -93,7 +93,9 @@ A model that doesn't support a level ignores it. On a fix-loop round, raise `blu
 
 Findings go back to stage 3, and each fix reruns both the security gate and the test gate. Fix loops stop after 3 rounds. Then report the open findings and ask the user how to proceed.
 
-`blue-kc-dev` must not rebase or amend a branch that was already published, but it may on an unpublished one (for example to resolve a rebase `BLOCKED` from stage 6). Fix rounds on a published branch add new commits. `blue-kc-publisher` rebases an unpublished branch only when no files overlap with `origin/main`, and otherwise returns `BLOCKED` so stage 3 resolves it. For a published branch it uses `update_pull_request_branch`, never a rebase. If a push is refused as non-fast-forward, `blue-kc-publisher` reports `BLOCKED` and asks the user. It never forces the push.
+`blue-kc-dev` must not rebase or amend a branch that was already published, but it may on an unpublished one (for example to resolve a rebase `BLOCKED` from stage 6). Fix rounds on a published branch add new commits. At the start of a fix round on a published branch, `blue-kc-dev` runs `git fetch origin` and `git merge --ff-only origin/<branch>`, so the local branch contains anything the publisher or GitHub added before it commits new work. If the fast-forward is refused, `blue-kc-dev` reports `BLOCKED`. A fast-forward is not a merge commit.
+
+The history should stay linear where possible. `blue-kc-publisher` always rebases before the first push, only when no files overlap with `origin/main`, and otherwise returns `BLOCKED` so stage 3 resolves it. A published branch stays behind `main` by default when there is no conflict and no branch-protection requirement, if the repo squash-merges. To bring a published branch up to date, `blue-kc-dev` rebases it locally only when the user explicitly approved a force-push, and the user force-pushes it. Otherwise `blue-kc-publisher` calls `update_pull_request_branch` (a merge commit) only when its prompt asks for it and says why a merge commit is acceptable. It never creates a merge commit any other way and never rebases a published branch. If a push is refused as non-fast-forward, `blue-kc-publisher` reports `BLOCKED` and asks the user. It never forces the push.
 
 ## Stage Prompts
 

@@ -52,7 +52,15 @@
     "code",
     "shell",
     "web_fetch",
-    "@atlassian",
+    "@atlassian/atlassianUserInfo",
+    "@atlassian/discover",
+    "@atlassian/executeRead",
+    "@atlassian/getAccessibleAtlassianResources",
+    "@atlassian/getConfluenceContent",
+    "@atlassian/getJiraIssue",
+    "@atlassian/listJiraIssueComments",
+    "@atlassian/searchConfluence",
+    "@atlassian/searchJiraIssuesUsingJql",
     "@aws-knowledge",
     "@github/get_commit",
     "@github/get_file_contents",
@@ -126,7 +134,15 @@
     "@github/get_secret_scanning_alert",
     "@github/list_secret_scanning_alerts",
     "@github/run_secret_scanning",
-    "@atlassian",
+    "@atlassian/atlassianUserInfo",
+    "@atlassian/discover",
+    "@atlassian/executeRead",
+    "@atlassian/getAccessibleAtlassianResources",
+    "@atlassian/getConfluenceContent",
+    "@atlassian/getJiraIssue",
+    "@atlassian/listJiraIssueComments",
+    "@atlassian/searchConfluence",
+    "@atlassian/searchJiraIssuesUsingJql",
     "@aws-knowledge"
   ],
   "toolsSettings": {
@@ -341,7 +357,15 @@
       {
         "capability": "mcp",
         "match": [
-          "atlassian/*",
+          "atlassian/atlassianUserInfo",
+          "atlassian/discover",
+          "atlassian/executeRead",
+          "atlassian/getAccessibleAtlassianResources",
+          "atlassian/getConfluenceContent",
+          "atlassian/getJiraIssue",
+          "atlassian/listJiraIssueComments",
+          "atlassian/searchConfluence",
+          "atlassian/searchJiraIssuesUsingJql",
           "aws-knowledge/*",
           "github/get_commit",
           "github/get_file_contents",
@@ -418,6 +442,24 @@
           "github/get_secret_scanning_alert",
           "github/list_secret_scanning_alerts",
           "github/run_secret_scanning"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "mcp",
+        "match": [
+          "atlassian/*"
+        ],
+        "exclude": [
+          "atlassian/atlassianUserInfo",
+          "atlassian/discover",
+          "atlassian/executeRead",
+          "atlassian/getAccessibleAtlassianResources",
+          "atlassian/getConfluenceContent",
+          "atlassian/getJiraIssue",
+          "atlassian/listJiraIssueComments",
+          "atlassian/searchConfluence",
+          "atlassian/searchJiraIssuesUsingJql"
         ],
         "effect": "deny"
       },
