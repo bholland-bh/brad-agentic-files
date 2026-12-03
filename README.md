@@ -1,6 +1,6 @@
 # brad-agentic-files
 
-Agentic configuration for brad
+Agentic configuration for the user
 
 ## agent setup
 
