@@ -29,7 +29,7 @@
       "url": "https://knowledge-mcp.global.api.aws"
     }
   },
-  "name": "blue-security",
+  "name": "blue-kc-security",
   "model": "claude-opus-5.5",
   "description": "Blue Team security reviewer (read-only)",
   "hooks": [

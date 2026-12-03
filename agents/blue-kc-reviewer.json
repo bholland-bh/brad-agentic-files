@@ -26,7 +26,7 @@
       }
     }
   },
-  "name": "blue-reviewer",
+  "name": "blue-kc-reviewer",
   "model": "claude-opus-5.5",
   "description": "Blue Team requirements and code reviewer (read-only)",
   "hooks": [
@@ -69,7 +69,14 @@
   "toolsSettings": {
     "shell": {
       "allowedCommands": [
-        "git (diff|log|show|status|branch|rev-parse|merge-base|ls-files)( .*)?",
+        "git diff( .*)?",
+        "git log( .*)?",
+        "git show( .*)?",
+        "git status( .*)?",
+        "git branch( .*)?",
+        "git rev-parse( .*)?",
+        "git merge-base( .*)?",
+        "git ls-files( .*)?",
         "git fetch origin"
       ],
       "denyByDefault": true

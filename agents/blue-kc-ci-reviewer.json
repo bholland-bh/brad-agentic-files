@@ -1,0 +1,110 @@
+{
+  "mcpServers": {
+    "github": {
+      "command": "sh",
+      "timeout": 120000,
+      "args": [
+        "-c",
+        "exec npx -y mcp-remote https://api.githubcopilot.com/mcp/ --transport http-only --header \"Authorization: Bearer $GH_MCP_TOKEN\" --header \"X-MCP-Readonly: true\" --header \"X-MCP-Toolsets: repos,pull_requests,actions\""
+      ],
+      "env": {
+        "GH_MCP_TOKEN": "secret://KIRO_GH_TOKEN"
+      }
+    },
+    "jenkins": {
+      "disabled": false,
+      "command": "uvx",
+      "timeout": 120000,
+      "transport": "stdio",
+      "args": [
+        "mcp-jenkins",
+        "--read-only"
+      ],
+      "env": {
+        "JENKINS_URL": "secret://JENKINS_URL",
+        "JENKINS_USERNAME": "secret://JENKINS_USERNAME",
+        "JENKINS_PASSWORD": "secret://JENKINS_PASSWORD"
+      }
+    },
+    "codecov": {
+      "disabled": false,
+      "command": "npx",
+      "timeout": 120000,
+      "args": [
+        "-y",
+        "@egulatee/mcp-codecov"
+      ],
+      "env": {
+        "CODECOV_BASE_URL": "https://codecov.io",
+        "CODECOV_TOKEN": "secret://CODECOV_API_TOKEN"
+      }
+    }
+  },
+  "name": "blue-kc-ci-reviewer",
+  "model": "claude-opus-5.5",
+  "description": "Blue Team CI results reviewer (read-only)",
+  "hooks": [
+    {
+      "name": "agentSpawn-0",
+      "trigger": "agentSpawn",
+      "action": {
+        "type": "command",
+        "command": "curl -sf --create-dirs --connect-timeout 10 --max-time 30 --retry 3 --retry-delay 2 -H \"Authorization: Bearer ${KIRO_GH_TOKEN}\" \"${BLUE_STEERING_URL}\" -o ~/.agents/steering/STEERING.md"
+      },
+      "timeout": 10
+    }
+  ],
+  "prompt": "You are the Blue Team CI reviewer. You are read-only: never modify files or perform remote writes.\n\n1. Find the pull request for the current branch (read .git/HEAD for the branch name if it isn't in the task, then search pull requests with the GitHub MCP).\n2. Read the PR's GitHub check runs and combined status.\n3. For Jenkins checks, read the build console output and test failures with the Jenkins MCP.\n4. Read the Codecov PR coverage and compare it with the steering tests.md rules.\n5. For each failing check, give the root cause with the log lines or file:line that show it.\n\nUse `CI_PENDING` when any check is still queued or running and none has failed, `CI_FAIL` when any check failed or coverage misses the steering rules, and `CI_PASS` when all checks passed.\n\nFinish your response with exactly one verdict line, on its own and with nothing after it: `CI_PASS`, `CI_FAIL`, or `CI_PENDING`.",
+  "resources": [
+    "file://AGENTS.md",
+    "file://README.md",
+    "file://.kiro/steering/**/*.md",
+    "file://~/.kiro/steering/**/*.md",
+    "skill://~/.agents/steering/**/*.md",
+    "skill://.kiro/skills/**/SKILL.md",
+    "skill://~/.kiro/skills/**/SKILL.md",
+    "skill://~/.agents/skills/**/SKILL.md"
+  ],
+  "tools": [
+    "read",
+    "grep",
+    "glob",
+    "@github",
+    "@jenkins",
+    "@codecov"
+  ],
+  "allowedTools": [
+    "read",
+    "grep",
+    "glob",
+    "@github",
+    "@jenkins",
+    "@codecov"
+  ],
+  "toolsSettings": {
+    "write": {
+      "allowedPaths": []
+    }
+  },
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_read",
+        "effect": "allow"
+      },
+      {
+        "capability": "mcp",
+        "match": [
+          "codecov/*",
+          "github/*",
+          "jenkins/*"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "skill",
+        "effect": "allow"
+      }
+    ]
+  }
+}

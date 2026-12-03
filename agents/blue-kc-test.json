@@ -1,5 +1,5 @@
 {
-  "name": "blue-test",
+  "name": "blue-kc-test",
   "model": "claude-opus-5.5",
   "description": "Blue Team test and lint runner",
   "hooks": [
