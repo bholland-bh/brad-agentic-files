@@ -16,7 +16,7 @@ The pipeline that `blue-kc` runs for planned work. `blue-kc` is the only agent t
 1. `blue-kc-planner`: investigate the work and return either clarifying questions or an implementation plan.
 2. `blue-kc`: relay the planner's questions or plan to the user. Send the answers back to `blue-kc-planner` until it returns a plan, then get the user's explicit approval.
 3. `blue-kc-dev`: implement the approved plan on the ticket branch and commit. Don't push or open a PR yet.
-4. `blue-kc-reviewer` and `blue-kc-security`, as two parallel runs. Wait for both.
+4. `blue-kc-reviewer`, plus `blue-kc-security` when the [Security Gate](#security-gate) passes, as parallel runs. Wait for all runs started.
 5. `blue-kc-test`.
 6. `blue-kc-dev`: push and open a full PR, then do the Jira post-PR steps. Open a draft PR only if the user asked for a draft.
 7. `blue-kc-ci-reviewer`. Skip this stage for draft PRs.
@@ -29,7 +29,7 @@ The pipeline that `blue-kc` runs for planned work. `blue-kc` is the only agent t
 | `blue-kc-planner` | `PLAN_READY` | Show the plan to the user and wait for approval |
 | `blue-kc-dev` | `IMPLEMENTED` | Continue to the next stage |
 | `blue-kc-dev` | `BLOCKED` | Report the reason and ask the user how to proceed |
-| `blue-kc-reviewer` | `APPROVED` | Continue once `blue-kc-security` also passes |
+| `blue-kc-reviewer` | `APPROVED` | Continue once `blue-kc-security` also passes, or was skipped by the gate |
 | `blue-kc-reviewer` | `NEEDS_CHANGES` | Back to stage 3 with the findings |
 | `blue-kc-security` | `SECURITY_PASS` | Continue once `blue-kc-reviewer` also approves |
 | `blue-kc-security` | `SECURITY_FINDINGS` | Back to stage 3 with the findings |
@@ -39,9 +39,26 @@ The pipeline that `blue-kc` runs for planned work. `blue-kc` is the only agent t
 | `blue-kc-ci-reviewer` | `CI_PENDING` | Report and stop |
 | `blue-kc-ci-reviewer` | `CI_FAIL` | Back to stage 3, then stages 4 and 5, push to the same PR, then stage 7 |
 
+## Security Gate
+
+Before stage 4, run `git fetch origin` in the repo, then list the changed files with `git diff --name-only $(git merge-base origin/<default branch> HEAD)`. Run `blue-kc-security` only if at least one file matches:
+
+| Area | Matches |
+| -- | -- |
+| Spring | `.java`, `.kt`, `pom.xml`, `build.gradle`, `build.gradle.kts`, `application*.yml`, `application*.yaml`, `application*.properties` |
+| Rails and Ruby | `.rb`, `.erb`, `.rake`, `Gemfile`, `Gemfile.lock` |
+| JavaScript and TypeScript | `.js`, `.jsx`, `.ts`, `.tsx`, `.mjs`, `.cjs`, `package.json`, lockfiles (`package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`) |
+| Flux and Kubernetes | manifests with `apiVersion` and `kind` (including Flux `HelmRelease`, `Kustomization`, `GitRepository`), Helm charts (`Chart.yaml`, `values*.yaml`, `templates/`), `kustomization.yaml` |
+| Terraform and OpenTofu | `.tf`, `.tfvars`, `.tofu` |
+| Containers and CI | `Dockerfile*`, `Jenkinsfile*`, `.github/workflows/*.yml`, `.github/workflows/*.yaml` |
+
+- When the gate passes, include the matching file list in the `blue-kc-security` prompt so it knows its scope.
+- When no file matches (docs, Markdown, agent config, steering), skip `blue-kc-security`, say "security skipped: no application or infrastructure files changed" in the report to the user, and continue as if it passed.
+- Security stays at stage 4, in parallel with `blue-kc-reviewer`. A later security fix would force reviewer and test reruns.
+
 ## Fix Loops
 
-Fix loops stop after 3 rounds. Then report the open findings and ask the user how to proceed.
+Findings go back to stage 3, and stage 4 reruns the gate. Fix loops stop after 3 rounds. Then report the open findings and ask the user how to proceed.
 
 ## Stage Prompts
 
