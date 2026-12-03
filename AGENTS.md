@@ -52,7 +52,7 @@ agents/                   # Kiro agent configs, symlinked into ~/.kiro/agents
   blue-test.json          # runs tests, linters, and coverage checks
   blue-ci-reviewer.json   # reads GitHub, Jenkins, and Codecov results for the PR
   blue-kc.json            # KiroCrew implementer: copy of blue plus the blue-kc.md stage contract
-  blue-kc-planner.json    # KiroCrew planner: no write tool, read-only shell, runs blue-kc and the stage agents
+  blue-kc-planner.json    # KiroCrew planner: no write tool, read-only shell, runs blue-kc and the stage agents with spawn_run
   prompts/                # prompt files, symlinked into ~/.kiro/prompts
     blue-planner-pipeline.md  # planner-only delegation pipeline, verdicts, and fix-loop rules
     blue-kc.md            # blue-kc stage contract and IMPLEMENTED/BLOCKED verdict
@@ -138,4 +138,5 @@ npx skills update
 - Kiro expands `${VAR}` only in MCP `env` and `headers` values, not in `url` or `args`. That's why ScaleOps runs through an `sh -c` wrapper around `mcp-remote`.
 - Kiro doesn't reload a change that only touches an agent's `resources` files in a running session. Restart the session after editing `agents/prompts/blue-planner-pipeline.md`.
 - The pipeline lives only in `agents/prompts/blue-planner-pipeline.md`, which only `blue-planner` and `blue-kc-planner` list in `resources`. Don't move it into `steering/`: every agent loads `~/.kiro/steering/**/*.md`, so the pipeline agents would pick it up too.
+- The `blue-kc*` and stage agent files carry both V2 `toolsSettings` (read by Kiro CLI V2 and KiroCrew's gate) and V3 `permissions.rules`. Change both together. KiroCrew can't read a `deniedCommands` entry that uses `|`, so write one command per entry. Check with `kiro-cli agent upgrade <copy of agents/> --dry-run`, never against `agents/` or `~/.kiro/agents`.
 - KiroCrew keeps its own generated copies of agent specs in `~/.kiro/crew/mcp-gateway/agents/` and appears to regenerate them at startup (unconfirmed). Restart KiroCrew after changing agents.
