@@ -47,15 +47,17 @@ Ask before committing. Deleting something after it's pushed doesn't remove it: i
 agents/                   # Kiro agent configs, copied into ~/.kiro/agents
   blue-kc.json            # main KiroCrew agent and only delegator: ops and research, runs the pipeline with spawn_run
   blue-kc-planner.json    # KiroCrew planner: no write tool, read-only shell, never spawns; returns questions or a plan to blue-kc
-  blue-kc-dev.json           # implementer: commits, pushes, opens PRs; atlassian, aws-knowledge, github, opentofu MCP only
+  blue-kc-dev.json        # implementer: implements and commits, never publishes; atlassian, aws-knowledge, github, opentofu MCP only
   blue-kc-reviewer.json   # read-only diff review against the original task and plan
   blue-kc-security.json   # read-only security review with scanners, gated on app and infra diffs
   blue-kc-test.json       # runs tests and coverage, gated on repo tests
+  blue-kc-publisher.json  # only agent that publishes branches and opens PRs; no write tool, limited shell, atlassian and github MCP only
   blue-kc-ci-reviewer.json  # reads GitHub, Jenkins, and Codecov results for the PR
   prompts/                # prompt files, copied into ~/.kiro/prompts
     blue-kc-pipeline.md   # blue-kc delegation pipeline, verdicts, and fix-loop rules
     blue-kc.md            # blue-kc entrypoint rules and handoff table
-    blue-kc-dev.md           # blue-kc-dev workflow, origin/main base, IMPLEMENTED/BLOCKED verdict
+    blue-kc-dev.md        # blue-kc-dev workflow, origin/main base, IMPLEMENTED/BLOCKED verdict
+    blue-kc-publisher.md  # blue-kc-publisher publish and PR rules, PUBLISHED/BLOCKED verdict
     blue-kc-planner.md    # blue-kc-planner rules and QUESTIONS/PLAN_READY verdict
 steering/                 # Kiro steering files, copied into ~/.kiro/steering
   blue-jira.md            # BLUE Jira ticket workflow and field rules

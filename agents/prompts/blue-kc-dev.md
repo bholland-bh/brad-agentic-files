@@ -22,8 +22,7 @@ How `blue-kc-dev` implements code changes.
 
 - Run the repo's formatters, linters, tests, and coverage task. Fix what fails.
 - Read your full diff once more against the plan.
-- Push the branch and open a PR only when the user asks or the plan says so.
-- After a PR opens, do the steering's ticket steps.
+- Leave all work committed. Publishing is not your job: `blue-kc-publisher` pushes and opens the PR.
 
 ## Pipeline Stage
 
@@ -31,7 +30,7 @@ When `blue-kc` runs you with `spawn_run`:
 
 - Do only what the prompt asks.
 - Follow the plan exactly. Don't re-plan or widen the scope.
-- Push and open a PR only when the prompt asks.
+- Never push or open a PR.
 - Run the repo's local checks (pre-commit, linters, formatters) before you commit, and fix failures. `blue-kc-test` doesn't run them.
 
 ## Report
@@ -46,5 +45,6 @@ Below the verdict line, list:
 - the branch name
 - the commit SHAs
 - the checks you ran and their results
-- the PR link, if there is one
 - anything left undone, and why
+
+The last line of the report states the hash of the final commit.

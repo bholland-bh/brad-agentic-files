@@ -203,6 +203,7 @@
         "blue-kc-reviewer",
         "blue-kc-security",
         "blue-kc-test",
+        "blue-kc-publisher",
         "blue-kc-ci-reviewer"
       ],
       "trustedAgents": [
@@ -211,6 +212,7 @@
         "blue-kc-reviewer",
         "blue-kc-security",
         "blue-kc-test",
+        "blue-kc-publisher",
         "blue-kc-ci-reviewer"
       ]
     }

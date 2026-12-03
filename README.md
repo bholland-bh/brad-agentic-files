@@ -23,19 +23,20 @@ This copies every `steering/*.md` file into `~/.kiro/steering` (plus every `agen
 | -- | -- | -- |
 | `blue-kc` | `claude-sonnet-5.5` | Main KiroCrew agent and the only one that delegates. Does ops and research work, and runs the pipeline with `spawn_run` |
 | `blue-kc-planner` | `claude-opus-5.5` | Investigates, asks clarifying questions, and returns an implementation plan to `blue-kc`. No write tool, read-only shell, never spawns agents |
-| `blue-kc-dev` | `claude-sonnet-5.5` | Implementer: runs pre-commit and the repo's local checks (linters, formatters) before it commits, then commits, pushes, and opens PRs, with the workflow in `agents/prompts/blue-kc-dev.md`. Only the atlassian, aws-knowledge, github, and opentofu MCP servers |
+| `blue-kc-dev` | `claude-sonnet-5.5` | Implementer: runs pre-commit and the repo's local checks (linters, formatters) before it commits, then commits, and never pushes or opens PRs, with the workflow in `agents/prompts/blue-kc-dev.md`. Only the atlassian, aws-knowledge, github, and opentofu MCP servers |
 | `blue-kc-reviewer` | `claude-opus-5.5` | Read-only check of the branch diff against the original task and plan, for anything missed or problematic |
 | `blue-kc-security` | `claude-opus-5.5` | Read-only security review of the diff, with scanners. Runs only when the diff touches application or infrastructure files |
 | `blue-kc-test` | `claude-haiku-5.5` | Runs the repo's tests and coverage checks without editing files, only when the repo has tests (see the [test gate](agents/prompts/blue-kc-pipeline.md)) |
+| `blue-kc-publisher` | `claude-sonnet-5.5` | The only agent that publishes the branch and opens the PR, then does the Jira post-PR steps. No file-write tool, shell limited to read-only git, publishing `BLUE-` branches, and `gh pr`. Only the atlassian and github MCP servers |
 | `blue-kc-ci-reviewer` | `claude-haiku-5.5` | Reads GitHub checks, Jenkins builds, and Codecov coverage for the PR |
 
 ### runtimes
 
 | Runtime | Entrypoint and orchestrator | Planner | Implementer | Stage agents |
 | -- | -- | -- | -- | -- |
-| KiroCrew | `blue-kc` | `blue-kc-planner` | `blue-kc-dev` | `blue-kc-reviewer`, `blue-kc-security`, `blue-kc-test`, `blue-kc-ci-reviewer` |
+| KiroCrew | `blue-kc` | `blue-kc-planner` | `blue-kc-dev` | `blue-kc-reviewer`, `blue-kc-security`, `blue-kc-test`, `blue-kc-publisher`, `blue-kc-ci-reviewer` |
 
-After `./install.sh`, restart KiroCrew and confirm all seven `blue-kc*` agents appear in `~/.kiro/crew/mcp-gateway/agents/`. Rerunning `./install.sh` also removes copies in `~/.kiro/agents` of files deleted or renamed in this repo.
+After `./install.sh`, restart KiroCrew and confirm all eight `blue-kc*` agents appear in `~/.kiro/crew/mcp-gateway/agents/`. Rerunning `./install.sh` also removes copies in `~/.kiro/agents` of files deleted or renamed in this repo.
 
 ### Kiro CLI V2 and V3 settings
 
@@ -56,7 +57,7 @@ kiro-cli settings chat.enableAutoAgentUpgrade false
 
 ```text
 blue-kc-planner (questions, plan) -> blue-kc (relay to user, get approval) -> blue-kc-dev (implement, commit)
-  -> blue-kc-reviewer + blue-kc-security -> blue-kc-test -> blue-kc-dev (push, PR) -> blue-kc-ci-reviewer
+  -> blue-kc-reviewer + blue-kc-security -> blue-kc-test -> blue-kc-publisher (publish, PR) -> blue-kc-ci-reviewer
 ```
 
 `blue-kc-security` runs only when the branch diff touches application or infrastructure files (Spring, Rails and Ruby, JavaScript and TypeScript, Flux and Kubernetes, Terraform and OpenTofu, Dockerfiles, Jenkinsfiles, GitHub workflows). `blue-kc` checks this before stage 4, using the gate in [agents/prompts/blue-kc-pipeline.md](agents/prompts/blue-kc-pipeline.md). Docs, Markdown, agent config, and steering changes skip it.
@@ -112,9 +113,9 @@ Because `headers` can't use `secret://`, `github` and `scaleops` run through an 
 
 #### Identical atlassian, github, and aws-knowledge entries
 
-Every agent spec that lists the `atlassian` MCP server (`blue-kc`, `blue-kc-planner`, `blue-kc-dev`, `blue-kc-reviewer`, and `blue-kc-security`) uses one identical `atlassian` entry: the same `command`, `timeout`, and `args`, including the full read and write OAuth scopes. `mcp-remote` starts one process per distinct arg set, and all of them share one token store (`~/.mcp-auth/mcp-remote-v1`) and one callback port. Identical entries mean one process, one sign-in, and one token for all agents.
+Every agent spec that lists the `atlassian` MCP server (`blue-kc`, `blue-kc-planner`, `blue-kc-dev`, `blue-kc-reviewer`, `blue-kc-security`, and `blue-kc-publisher`) uses one identical `atlassian` entry: the same `command`, `timeout`, and `args`, including the full read and write OAuth scopes. `mcp-remote` starts one process per distinct arg set, and all of them share one token store (`~/.mcp-auth/mcp-remote-v1`) and one callback port. Identical entries mean one process, one sign-in, and one token for all agents.
 
-The `github` entry (`blue-kc`, `blue-kc-dev`, `blue-kc-planner`, `blue-kc-reviewer`, `blue-kc-security`, and `blue-kc-ci-reviewer`) and the `aws-knowledge` entry are identical for the same reason: KiroCrew refuses to run an agent as an in-chat helper when its MCP server entry differs from the copy the chat's agent loads. The `github` entry enables the `default`, `actions`, `code_security`, `dependabot`, and `secret_protection` toolsets and has no `X-MCP-Readonly` header.
+The `github` entry (`blue-kc`, `blue-kc-dev`, `blue-kc-planner`, `blue-kc-reviewer`, `blue-kc-security`, `blue-kc-publisher`, and `blue-kc-ci-reviewer`) and the `aws-knowledge` entry are identical for the same reason: KiroCrew refuses to run an agent as an in-chat helper when its MCP server entry differs from the copy the chat's agent loads. The `github` entry enables the `default`, `actions`, `code_security`, `dependabot`, and `secret_protection` toolsets and has no `X-MCP-Readonly` header.
 
 The server entries no longer limit what a read-only agent can do. That limit comes from each agent's tool allowlist (`tools` and `allowedTools` for V2, `permissions.rules` for V3) and its prompt. The read-only agents (`blue-kc-planner`, `blue-kc-reviewer`, `blue-kc-security`, and `blue-kc-ci-reviewer`) name each GitHub tool they may use (for example `@github/get_commit` and `github/get_commit`) instead of granting `@github` or `github/*`, and each carries a V3 deny rule on `github/*` that excludes those names, so any other GitHub tool is blocked. V3 evaluates deny before allow. Each of them lists the same GitHub tools in `tools`, in `allowedTools`, and in its V3 `mcp` allow rule, and the agents that use `atlassian` or `aws-knowledge` list `@atlassian` or `@aws-knowledge` in both V2 lists as well. Keep these entries byte-identical across the specs. If one spec's entry differs, that agent is refused as a helper, and a differing `atlassian` entry also starts a second `mcp-remote` process and asks for a second sign-in. Check with:
 

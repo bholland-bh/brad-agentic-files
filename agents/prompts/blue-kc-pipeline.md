@@ -16,10 +16,10 @@ The pipeline that `blue-kc` runs for planned work. `blue-kc` is the only agent t
 
 1. `blue-kc-planner`: investigate the work and return either clarifying questions or an implementation plan.
 2. `blue-kc`: relay the planner's questions or plan to the user. Send the answers back to `blue-kc-planner` until it returns a plan, then get the user's explicit approval.
-3. `blue-kc-dev`: implement the approved plan on the ticket branch. Before it commits, it runs the repo's local checks (pre-commit, linters, formatters) and fixes failures. Fix-loop reruns of this stage run them again. Don't push or open a PR yet.
+3. `blue-kc-dev`: implement the approved plan on the ticket branch. Before it commits, it runs the repo's local checks (pre-commit, linters, formatters) and fixes failures. Fix-loop reruns of this stage run them again. It never pushes or opens a PR.
 4. `blue-kc-reviewer`, plus `blue-kc-security` when the [Security Gate](#security-gate) passes, as parallel runs. Wait for all runs started.
 5. `blue-kc-test`: runs unit, integration, and UI tests and coverage only, unless the [Test Gate](#test-gate) skips it. It doesn't run pre-commit, linters, or formatters.
-6. `blue-kc-dev`: push and open a full PR, then do the Jira post-PR steps. Open a draft PR only if the user asked for a draft.
+6. `blue-kc-publisher`: push the branch and open a full PR, then do the Jira post-PR steps. Open a draft PR only if the user asked for a draft.
 7. `blue-kc-ci-reviewer`. Skip this stage for draft PRs.
 
 ## Verdicts
@@ -36,9 +36,11 @@ The pipeline that `blue-kc` runs for planned work. `blue-kc` is the only agent t
 | `blue-kc-security` | `SECURITY_FINDINGS` | Back to stage 3 with the findings |
 | `blue-kc-test` | `TESTS_PASS` | Continue to stage 6 (also when the test gate skipped stage 5) |
 | `blue-kc-test` | `TESTS_FAIL` | Back to stage 3 with the failures |
+| `blue-kc-publisher` | `PUBLISHED` | Continue to stage 7. For a draft PR, report done |
+| `blue-kc-publisher` | `BLOCKED` | Report the reason and ask the user how to proceed |
 | `blue-kc-ci-reviewer` | `CI_PASS` | Report done |
 | `blue-kc-ci-reviewer` | `CI_PENDING` | Report and stop |
-| `blue-kc-ci-reviewer` | `CI_FAIL` | Back to stage 3, then stages 4 and 5 (each gate applies), push to the same PR, then stage 7 |
+| `blue-kc-ci-reviewer` | `CI_FAIL` | Back to stage 3, then stages 4 and 5 (each gate applies), then `blue-kc-publisher` pushes to the same PR, then stage 7 |
 
 ## Security Gate
 
@@ -81,6 +83,7 @@ Before stage 5, look for test files with read-only commands (`git ls-files`). Th
 | `blue-kc-reviewer` | `high` | Checks the diff against the task and plan for gaps |
 | `blue-kc-security` | `xhigh` | Missed findings are the costly error. Use `max` for auth, IAM, or secrets changes |
 | `blue-kc-test` | `low` | Runs commands and reports results |
+| `blue-kc-publisher` | `low` | Pushes, opens the PR, and fills a template from known results |
 | `blue-kc-ci-reviewer` | `low` | Reads check results and quotes the failing log |
 
 A model that doesn't support a level ignores it. On a fix-loop round, raise `blue-kc-dev` one level.
@@ -98,7 +101,7 @@ Findings go back to stage 3, and each fix reruns both the security gate and the 
 - the repo's absolute path
 - the branch name
 - the latest findings
-- the PR number, if one exists
+- the PR number, if one exists (`blue-kc-publisher` also needs the review, security, and test verdicts, and whether the PR is a draft)
 
 Give `blue-kc-reviewer` the original request as well as the plan, so it can check for anything missed.
 
