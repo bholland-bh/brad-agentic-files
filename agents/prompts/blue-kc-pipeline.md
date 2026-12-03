@@ -15,9 +15,9 @@ The pipeline that `blue-kc` runs for planned work. `blue-kc` is the only agent t
 
 1. `blue-kc-planner`: investigate the work and return either clarifying questions or an implementation plan.
 2. `blue-kc`: relay the planner's questions or plan to the user. Send the answers back to `blue-kc-planner` until it returns a plan, then get the user's explicit approval.
-3. `blue-kc-dev`: implement the approved plan on the ticket branch and commit. Don't push or open a PR yet.
+3. `blue-kc-dev`: implement the approved plan on the ticket branch. Before it commits, it runs the repo's local checks (pre-commit, linters, formatters) and fixes failures. Fix-loop reruns of this stage run them again. Don't push or open a PR yet.
 4. `blue-kc-reviewer`, plus `blue-kc-security` when the [Security Gate](#security-gate) passes, as parallel runs. Wait for all runs started.
-5. `blue-kc-test`, unless the [Test Gate](#test-gate) skips it.
+5. `blue-kc-test`: runs unit, integration, and UI tests and coverage only, unless the [Test Gate](#test-gate) skips it. It doesn't run pre-commit, linters, or formatters.
 6. `blue-kc-dev`: push and open a full PR, then do the Jira post-PR steps. Open a draft PR only if the user asked for a draft.
 7. `blue-kc-ci-reviewer`. Skip this stage for draft PRs.
 
@@ -37,7 +37,7 @@ The pipeline that `blue-kc` runs for planned work. `blue-kc` is the only agent t
 | `blue-kc-test` | `TESTS_FAIL` | Back to stage 3 with the failures |
 | `blue-kc-ci-reviewer` | `CI_PASS` | Report done |
 | `blue-kc-ci-reviewer` | `CI_PENDING` | Report and stop |
-| `blue-kc-ci-reviewer` | `CI_FAIL` | Back to stage 3, then stages 4 and 5, push to the same PR, then stage 7 |
+| `blue-kc-ci-reviewer` | `CI_FAIL` | Back to stage 3, then stages 4 and 5 (each gate applies), push to the same PR, then stage 7 |
 
 ## Security Gate
 
@@ -59,15 +59,16 @@ Before stage 4, run `git fetch origin` in the repo, then list the changed files 
 
 ## Test Gate
 
-Before stage 5, inspect the repo root with read-only commands (`ls`, `git ls-files`, reading config files). This gate is repo-level, not diff-level. Run `blue-kc-test` if at least one of these exists:
+Before stage 5, look for test files with read-only commands (`git ls-files`). This gate is repo-level, not diff-level, and it keys on tests only. Pre-commit, linters, and formatters belong to `blue-kc-dev` at stage 3. Run `blue-kc-test` if at least one of these exists:
 
 | Area | Matches |
 | -- | -- |
-| Local checks | `.pre-commit-config.yaml`; a task runner with lint, format, validate, or test tasks (`Makefile`, `mise.toml` tasks, `Taskfile.yml`, `justfile`); `package.json` scripts named `lint`, `format`, `typecheck`, `test`, or `check`; linter or formatter configs (`.eslintrc*`, `eslint.config.*`, `.rubocop.yml`, `checkstyle*.xml`, `spotless` in build files, `.tflint.hcl`, `.golangci.*`, `ruff.toml`, `pyproject.toml` with ruff or pytest tool sections) |
-| Tests | `src/test/`, `test/`, `tests/`, `spec/`, `__tests__/`, `e2e/`, `cypress/`, `playwright.config.*`, files named `*.test.*`, `*.spec.*`, `*_test.*`, `*_spec.rb`, `*Test.java`, `*IT.java`, and Terraform `*.tftest.hcl` |
+| Test directories and configs | `src/test/`, `test/`, `tests/`, `spec/`, `__tests__/`, `e2e/`, `cypress/`, `playwright.config.*` |
+| Test files | `*.test.*`, `*.spec.*`, `*_test.*`, `*_spec.rb`, `*Test.java`, `*IT.java`, `*.tftest.hcl` |
 
+- Directory and file patterns match at any depth, not only at the repo root. Find them with `git ls-files`.
 - When the gate passes, include the list of matching files in the `blue-kc-test` prompt so it knows what to run.
-- When nothing matches, skip `blue-kc-test`, say "tests skipped: no local checks or tests in this repo" in the report to the user, and continue to stage 6 as if it passed.
+- When nothing matches, skip `blue-kc-test`, say "tests skipped: no unit, integration, or UI tests in this repo" in the report to the user, and continue to stage 6 as if it passed.
 - CI (stage 7) is unaffected by this gate.
 
 ## Fix Loops
