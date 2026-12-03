@@ -1,6 +1,6 @@
 # Blue Planner Pipeline
 
-The delegation pipeline that `blue-kc-planner` runs after the user approves a plan. The implementer agent is `blue-kc`.
+The delegation pipeline that `blue-kc-planner` runs after the user approves a plan. The implementer agent is `blue-dev`.
 
 ## Rules
 
@@ -10,10 +10,10 @@ The delegation pipeline that `blue-kc-planner` runs after the user approves a pl
 
 ## Stages
 
-1. `blue-kc`: implement the approved plan on the ticket branch and commit.
+1. `blue-dev`: implement the approved plan on the ticket branch and commit.
 2. `blue-kc-reviewer` and `blue-kc-security`, in parallel.
 3. `blue-kc-test`.
-4. `blue-kc`: push and open a full PR, then do the Jira post-PR steps. Open a draft PR only if the user asked for a draft.
+4. `blue-dev`: push and open a full PR, then do the Jira post-PR steps. Open a draft PR only if the user asked for a draft.
 5. `blue-kc-ci-reviewer`. Skip this stage for draft PRs.
 
 ## Verdicts
@@ -36,7 +36,7 @@ Fix loops stop after 3 rounds. Then report the open findings and ask the user ho
 
 ## Prompts for the Implementer Agent
 
-`spawn_run` sessions don't keep context, so every prompt to `blue-kc` must include:
+`spawn_run` sessions don't keep context, so every prompt to `blue-dev` must include:
 
 - the full plan
 - the ticket key

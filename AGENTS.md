@@ -45,15 +45,17 @@ Ask before committing. Deleting something after it's pushed doesn't remove it: i
 
 ```
 agents/                   # Kiro agent configs, symlinked into ~/.kiro/agents
-  blue-kc.json            # KiroCrew implementer: commits, pushes, opens PRs; blue-kc.md stage contract
-  blue-kc-planner.json    # KiroCrew planner: no write tool, read-only shell, runs blue-kc and the stage agents with spawn_run
+  blue-kc.json            # main KiroCrew agent: ops and research, hands code to blue-dev and planned work to blue-kc-planner
+  blue-kc-planner.json    # KiroCrew planner: no write tool, read-only shell, runs blue-dev and the stage agents with spawn_run
+  blue-dev.json           # implementer: commits, pushes, opens PRs; atlassian, aws-knowledge, github, opentofu MCP only
   blue-kc-reviewer.json   # read-only diff review against ticket and plan
   blue-kc-security.json   # read-only security review with scanners
   blue-kc-test.json       # runs tests, linters, and coverage checks
   blue-kc-ci-reviewer.json  # reads GitHub, Jenkins, and Codecov results for the PR
   prompts/                # prompt files, symlinked into ~/.kiro/prompts
     blue-planner-pipeline.md  # blue-kc-planner delegation pipeline, verdicts, and fix-loop rules
-    blue-kc.md            # blue-kc stage contract and IMPLEMENTED/BLOCKED verdict
+    blue-kc.md            # blue-kc entrypoint rules and handoff table
+    blue-dev.md           # blue-dev workflow, origin/main base, IMPLEMENTED/BLOCKED verdict
     blue-kc-planner.md    # KiroCrew-specific rules for blue-kc-planner
 steering/                 # Kiro steering files, symlinked into ~/.kiro/steering
   blue-jira.md            # BLUE Jira ticket workflow and field rules

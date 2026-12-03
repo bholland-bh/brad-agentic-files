@@ -25,9 +25,22 @@ How `blue-dev` implements code changes.
 - Push the branch and open a PR only when the user asks or the plan says so.
 - After a PR opens, do the steering's ticket steps.
 
+## Pipeline Stage
+
+When `blue-kc` or `blue-kc-planner` runs you with `spawn_run`:
+
+- Do only what the prompt asks.
+- Follow the plan exactly. Don't re-plan or widen the scope.
+- Push and open a PR only when the prompt asks.
+
 ## Report
 
-End with:
+End with exactly one verdict line:
+
+- `IMPLEMENTED` when the requested work is done.
+- `BLOCKED: <reason>` when you can't finish it.
+
+Below the verdict line, list:
 
 - the branch name
 - the commit SHAs

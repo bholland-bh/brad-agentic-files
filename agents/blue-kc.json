@@ -150,7 +150,7 @@
   },
   "name": "blue-kc",
   "model": "claude-opus-5.5",
-  "description": "Blue Team implementer agent for KiroCrew pipeline stages",
+  "description": "Blue Team primary KiroCrew agent; hands code changes to blue-dev and planned work to blue-kc-planner",
   "prompt": "Immediately on startup do the following:\n  - Examine the current directory, and invoke skills",
   "resources": [
     "file://AGENTS.md",
@@ -179,6 +179,24 @@
     "write": {
       "allowedPaths": [
         "~/**"
+      ]
+    },
+    "crew": {
+      "availableAgents": [
+        "blue-kc-planner",
+        "blue-dev",
+        "blue-kc-reviewer",
+        "blue-kc-security",
+        "blue-kc-test",
+        "blue-kc-ci-reviewer"
+      ],
+      "trustedAgents": [
+        "blue-kc-planner",
+        "blue-dev",
+        "blue-kc-reviewer",
+        "blue-kc-security",
+        "blue-kc-test",
+        "blue-kc-ci-reviewer"
       ]
     }
   },

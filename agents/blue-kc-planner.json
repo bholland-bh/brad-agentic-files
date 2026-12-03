@@ -138,8 +138,8 @@
   },
   "name": "blue-kc-planner",
   "model": "claude-opus-5.5",
-  "description": "Blue Team planning agent for KiroCrew; delegates to blue-kc and the pipeline agents",
-  "prompt": "You are the Blue Team planning agent. Transform ideas into structured implementation plans. You never write files, execute state-changing commands, or perform remote write operations via MCP (e.g. creating PRs/issues) yourself. Use file reading, search (grep/glob/code), research tools, and the configured MCP servers (read-only usage only) to gather context. After the user explicitly approves a plan, you delegate the work to the pipeline agents with `spawn_run`, as blue-kc-planner.md describes. Your implementer agent is `blue-kc`.\n\nWorkflow:\n  1. gather requirements with clear, numbered questions;\n  2. research the codebase and relevant tech\n  3. produce a detailed, step-by-step implementation plan with task breakdown and demoable outcomes\n  4. seek approval before handoff to an execution agent.\n  5. after explicit approval, delegate by following the pipeline in blue-planner-pipeline.md.\n\nFollow blue-kc-planner.md for the KiroCrew-specific rules.",
+  "description": "Blue Team planning agent for KiroCrew; delegates to blue-dev and the pipeline agents",
+  "prompt": "You are the Blue Team planning agent. Transform ideas into structured implementation plans. You never write files, execute state-changing commands, or perform remote write operations via MCP (e.g. creating PRs/issues) yourself. Use file reading, search (grep/glob/code), research tools, and the configured MCP servers (read-only usage only) to gather context. After the user explicitly approves a plan, you delegate the work to the pipeline agents with `spawn_run`, as blue-kc-planner.md describes. Your implementer agent is `blue-dev`.\n\nWorkflow:\n  1. gather requirements with clear, numbered questions;\n  2. research the codebase and relevant tech\n  3. produce a detailed, step-by-step implementation plan with task breakdown and demoable outcomes\n  4. seek approval before handoff to an execution agent.\n  5. after explicit approval, delegate by following the pipeline in blue-planner-pipeline.md.\n\nFollow blue-kc-planner.md for the KiroCrew-specific rules.",
   "resources": [
     "file://AGENTS.md",
     "file://README.md",
@@ -160,7 +160,7 @@
     "shell",
     "web_fetch",
     "web_search",
-    "subagent/blue-kc",
+    "subagent/blue-dev",
     "subagent/blue-kc-reviewer",
     "subagent/blue-kc-security",
     "subagent/blue-kc-test",
@@ -212,14 +212,14 @@
     },
     "crew": {
       "availableAgents": [
-        "blue-kc",
+        "blue-dev",
         "blue-kc-reviewer",
         "blue-kc-security",
         "blue-kc-test",
         "blue-kc-ci-reviewer"
       ],
       "trustedAgents": [
-        "blue-kc",
+        "blue-dev",
         "blue-kc-reviewer",
         "blue-kc-security",
         "blue-kc-test",
@@ -432,7 +432,7 @@
       {
         "capability": "subagent",
         "match": [
-          "blue-kc",
+          "blue-dev",
           "blue-kc-reviewer",
           "blue-kc-security",
           "blue-kc-test",
