@@ -81,6 +81,8 @@ export KIRO_GH_TOKEN=<value>
 
 A running Kiro session doesn't see new variables. Restart it after editing `~/.zshenv`.
 
+`blue-kc` runs two AWS MCP servers, one per AWS profile: `aws-pmp-nonprod` uses `ah-nonprod-pmp@hd-pmp-developer`, and `aws-pmp-prod` uses `ah-prod-pmp@hp-pmp-developer`. Both servers run with `--read-only`. Both profiles must exist in `~/.aws/config`.
+
 #### KiroCrew secrets vault
 
 The agent specs (`blue-kc`, `blue-kc-planner`, `blue-kc-dev`, and the four `blue-kc-*` stage agents) read MCP credentials from the KiroCrew secrets vault instead. Their MCP `env` values use `secret://NAME`, for example:
