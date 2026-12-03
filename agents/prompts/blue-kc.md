@@ -22,7 +22,7 @@ For planned work, follow `blue-kc-pipeline.md`. Run each handoff with `spawn_run
 | Push the branch, open the PR, and do the Jira post-PR steps | `blue-kc-publisher` |
 | Jenkins builds, GitHub PR checks, and Codecov after the PR exists | `blue-kc-ci-reviewer` |
 
-- A small, clear code change can skip the planner and the review and security runs once the user agrees the plan: run `blue-kc-dev`, then `blue-kc-test`, then `blue-kc-publisher`, and `blue-kc-ci-reviewer` after a full PR. In the `blue-kc-publisher` prompt, name each skipped stage and say who skipped it. Use the full pipeline for anything else.
+- A small, clear code change can skip the planner and the review and security runs once the user agrees the plan: run `blue-kc-dev`, then `blue-kc-test`, then `blue-kc-publisher`, and `blue-kc-ci-reviewer` after a full PR. In the `blue-kc-publisher` prompt, name `blue-kc-reviewer` and `blue-kc-security` as skipped when they were, and say who skipped them. Never name `blue-kc-test` as skipped: it always runs, and the publisher always needs its `TESTS_PASS` line. Use the full pipeline for anything else.
 - Never use `invoke_sub_agent` or `spawn_sub_agents` for these agents. They share this chat's MCP servers and limits, so KiroCrew refuses them.
 - `spawn_run` sessions don't keep context. Give each one the full plan, the ticket key, the repo's absolute path, the branch name, and the PR number, if there is one.
 - `spawn_run` returns before the run finishes. Wait for its completion event, then report its result.
