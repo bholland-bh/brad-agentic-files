@@ -7,6 +7,7 @@ The pipeline that `blue-kc` runs for planned work. `blue-kc` is the only agent t
 - Run every stage with `spawn_run`, one stage per call, using `agent: <stage agent>` and `cwd: <repo path>`. Each run starts in its own process with that agent's own MCP servers, shell limits, and hooks.
 - Never use `invoke_sub_agent` or `spawn_sub_agents`. They share this chat's MCP servers and limits, so KiroCrew refuses them.
 - `spawn_run` accepts `cwd` only under KiroCrew's allowed roots (`~/workspace`, `~/workspaces`, `~/workplace`, `~/workplaces`). When the repo is elsewhere, omit `cwd` and name the repo's absolute path in the task.
+- For a hard implementation job, pass `model: claude-opus-5.5` in that `spawn_run` call to `blue-dev`.
 - `spawn_run` returns before the stage finishes. Wait for each run's completion event and read its final verdict line before you start the next stage.
 - Start implementation only after the user explicitly approves the plan.
 

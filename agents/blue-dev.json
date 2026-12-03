@@ -36,7 +36,7 @@
     }
   },
   "name": "blue-dev",
-  "model": "claude-opus-5.5",
+  "model": "claude-sonnet-5.5",
   "description": "Blue Team developer agent that implements code changes",
   "prompt": "Immediately on startup do the following:\n  - Examine the current directory, and invoke skills",
   "resources": [

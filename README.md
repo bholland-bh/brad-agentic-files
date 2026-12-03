@@ -19,15 +19,15 @@ This symlinks every `steering/*.md` file into `~/.kiro/steering` (plus every `ag
 
 `./install.sh` also symlinks every `agents/*.json` file into `~/.kiro/agents` and every `agents/prompts/*.md` file into `~/.kiro/prompts`, with the same backup and stale-link handling as steering files. Set `KIRO_AGENTS_DIR` or `KIRO_PROMPTS_DIR` to use other target dirs.
 
-| Agent | Role |
-| -- | -- |
-| `blue-kc` | Main KiroCrew agent and the only one that delegates. Does ops and research work, and runs the pipeline with `spawn_run` |
-| `blue-kc-planner` | Investigates, asks clarifying questions, and returns an implementation plan to `blue-kc`. No write tool, read-only shell, never spawns agents |
-| `blue-dev` | Implementer: commits, pushes, and opens PRs, with the workflow in `agents/prompts/blue-dev.md`. Only the atlassian, aws-knowledge, github, and opentofu MCP servers |
-| `blue-kc-reviewer` | Read-only check of the branch diff against the original task and plan, for anything missed or problematic |
-| `blue-kc-security` | Read-only security review of the diff, with scanners |
-| `blue-kc-test` | Runs the repo's tests, linters, and coverage checks without editing files |
-| `blue-kc-ci-reviewer` | Reads GitHub checks, Jenkins builds, and Codecov coverage for the PR |
+| Agent | Model | Role |
+| -- | -- | -- |
+| `blue-kc` | `claude-sonnet-5.5` | Main KiroCrew agent and the only one that delegates. Does ops and research work, and runs the pipeline with `spawn_run` |
+| `blue-kc-planner` | `claude-opus-5.5` | Investigates, asks clarifying questions, and returns an implementation plan to `blue-kc`. No write tool, read-only shell, never spawns agents |
+| `blue-dev` | `claude-sonnet-5.5` | Implementer: commits, pushes, and opens PRs, with the workflow in `agents/prompts/blue-dev.md`. Only the atlassian, aws-knowledge, github, and opentofu MCP servers |
+| `blue-kc-reviewer` | `claude-opus-5.5` | Read-only check of the branch diff against the original task and plan, for anything missed or problematic |
+| `blue-kc-security` | `claude-opus-5.5` | Read-only security review of the diff, with scanners |
+| `blue-kc-test` | `claude-haiku-5.5` | Runs the repo's tests, linters, and coverage checks without editing files |
+| `blue-kc-ci-reviewer` | `claude-haiku-5.5` | Reads GitHub checks, Jenkins builds, and Codecov coverage for the PR |
 
 ### runtimes
 
