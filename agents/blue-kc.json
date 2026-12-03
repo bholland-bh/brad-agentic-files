@@ -136,6 +136,17 @@
   "name": "blue-kc",
   "model": "claude-sonnet-5.5",
   "description": "Blue Team primary KiroCrew agent; the only agent that delegates, running the pipeline in blue-kc-pipeline.md with spawn_run",
+  "hooks": [
+    {
+      "name": "agentSpawn-0",
+      "trigger": "agentSpawn",
+      "action": {
+        "type": "command",
+        "command": "zsh -c 'curl -sf --create-dirs --connect-timeout 10 --max-time 30 --retry 3 --retry-delay 2 -H \"Authorization: Bearer ${GH_TOKEN}\" \"${BLUE_STEERING_URL}\" -o ~/.agents/steering/STEERING.md'"
+      },
+      "timeout": 35
+    }
+  ],
   "prompt": "Immediately on startup do the following:\n  - Examine the current directory, and invoke skills",
   "resources": [
     "file://AGENTS.md",
