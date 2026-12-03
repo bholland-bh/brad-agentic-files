@@ -1,95 +1,148 @@
 # Agent flow
 
-How `blue-kc` runs planned work. Source of truth: `agents/prompts/blue-kc-pipeline.md`. Update this page when that file changes.
+How `blue-kc` runs planned work, in small charts. Source of truth: `agents/prompts/blue-kc-pipeline.md`. Update this page when that file changes.
 
-## Who talks to whom
+## 1. Who talks to whom
 
 Only `blue-kc` starts other agents, with `spawn_run`. Stage agents never spawn anything.
 
 ```mermaid
 flowchart LR
-    User([Brad])
-    KC[blue-kc<br/>only delegator]
-    User <--> KC
-
-    KC -- spawn_run --> Planner[blue-kc-planner<br/>read-only]
-    KC -- spawn_run --> Dev[blue-kc-dev<br/>implement + commit]
-    KC -- spawn_run --> Reviewer[blue-kc-reviewer<br/>read-only]
-    KC -- spawn_run --> Security[blue-kc-security<br/>read-only + scanners]
-    KC -- spawn_run --> Test[blue-kc-test<br/>tests + coverage]
-    KC -- spawn_run --> Publisher[blue-kc-publisher<br/>push + PR + Jira]
-    KC -- spawn_run --> CI[blue-kc-ci-reviewer<br/>read-only]
+    User([Brad]) <--> KC[blue-kc]
+    KC --> Planner[blue-kc-planner]
+    KC --> Dev[blue-kc-dev]
+    KC --> Reviewer[blue-kc-reviewer]
+    KC --> Security[blue-kc-security]
+    KC --> Test[blue-kc-test]
+    KC --> Publisher[blue-kc-publisher]
+    KC --> CI[blue-kc-ci-reviewer]
 ```
 
-## Pipeline
+| Agent | Job | Writes? |
+| -- | -- | -- |
+| `blue-kc-planner` | Questions and the plan | No |
+| `blue-kc-dev` | Implement, run pre-commit, commit | Yes, never pushes |
+| `blue-kc-reviewer` | Check the diff against the request | No |
+| `blue-kc-security` | Security review with scanners | No |
+| `blue-kc-test` | Run tests and coverage | No |
+| `blue-kc-publisher` | Push, open the PR, Jira post-PR steps | Pushes only |
+| `blue-kc-ci-reviewer` | Read GitHub, Jenkins, and Codecov results | No |
 
-```mermaid
-flowchart TD
-    Start([Request]) --> Plan[1. blue-kc-planner]
-    Plan -- QUESTIONS --> Relay[2. blue-kc relays to user]
-    Relay -- answers --> Plan
-    Plan -- PLAN_READY --> Approve{User approves plan?}
-    Approve -- no --> Relay
-    Approve -- yes --> Dev[3. blue-kc-dev<br/>pre-commit, linters, commit]
+## 2. The whole pipeline at a glance
 
-    Dev -- BLOCKED --> AskUser([Ask user])
-    Dev -- IMPLEMENTED --> SecGate{Security gate:<br/>app or infra files?}
-
-    SecGate -- yes --> Rev[4. blue-kc-reviewer]
-    SecGate -- yes --> Sec[4. blue-kc-security]
-    SecGate -- no --> Rev2[4. blue-kc-reviewer only]
-
-    Rev -- NEEDS_CHANGES --> Dev
-    Sec -- SECURITY_FINDINGS --> Dev
-    Rev2 -- NEEDS_CHANGES --> Dev
-
-    Rev -- APPROVED --> Join((join))
-    Sec -- SECURITY_PASS --> Join
-    Rev2 -- APPROVED --> Join
-
-    Join --> TestGate{Test gate:<br/>repo has tests?}
-    TestGate -- yes --> Test[5. blue-kc-test]
-    TestGate -- no --> Pub
-    Test -- TESTS_FAIL --> Dev
-    Test -- TESTS_PASS --> Pub[6. blue-kc-publisher<br/>rebase if no overlap, push, PR]
-
-    Pub -- "BLOCKED: overlap, conflict, signing" --> Dev
-    Pub -- "BLOCKED: other" --> AskUser
-    Pub -- PUBLISHED --> Draft{Draft PR?}
-    Draft -- yes --> Done([Done])
-    Draft -- no --> CI[7. blue-kc-ci-reviewer]
-
-    CI -- CI_PASS --> Done
-    CI -- CI_PENDING --> Stop([Report and stop])
-    CI -- CI_FAIL --> Dev
-```
-
-## Fix loops
-
-- Findings from stages 4, 5, 6, and 7 go back to stage 3. Each fix reruns the security gate and the test gate.
-- A loop stops after 3 rounds. `blue-kc` then reports the open findings and asks the user.
-- On an unpublished branch, `blue-kc-dev` may rebase or amend. On a published branch it adds new commits.
-
-## Small-change path
-
-When the change is small and clear, and the user agrees to the plan, `blue-kc` skips the planner, reviewer, and security stages:
+The happy path, with no loops. The next four sections zoom in on one part each.
 
 ```mermaid
 flowchart LR
-    Dev[blue-kc-dev] --> Gate{Test gate}
-    Gate -- tests exist --> Test[blue-kc-test] --> Pub[blue-kc-publisher]
-    Gate -- no tests --> Pub
+    A[Plan] --> B[Build]
+    B --> C[Review]
+    C --> D[Test]
+    D --> E[Publish]
+    E --> F[CI check]
+```
+
+| Part | Stage | Agent |
+| -- | -- | -- |
+| Plan | 1-2 | `blue-kc-planner`, then `blue-kc` asks Brad |
+| Build | 3 | `blue-kc-dev` |
+| Review | 4 | `blue-kc-reviewer` and `blue-kc-security` |
+| Test | 5 | `blue-kc-test` |
+| Publish | 6 | `blue-kc-publisher` |
+| CI check | 7 | `blue-kc-ci-reviewer` |
+
+## 3. Plan (stages 1-2)
+
+```mermaid
+flowchart TD
+    Start([Request]) --> Planner[blue-kc-planner]
+    Planner -- QUESTIONS --> Ask[blue-kc asks Brad]
+    Ask -- answers --> Planner
+    Planner -- PLAN_READY --> Approve{Brad approves?}
+    Approve -- no, changes --> Ask
+    Approve -- yes --> Dev([Go to Build])
+```
+
+## 4. Build and review (stages 3-4)
+
+```mermaid
+flowchart TD
+    Dev[blue-kc-dev] -- IMPLEMENTED --> Gate{App or infra<br/>files changed?}
+    Dev -- BLOCKED --> Ask([Ask Brad])
+    Gate -- yes --> Both[reviewer + security<br/>run in parallel]
+    Gate -- no --> Rev[reviewer only]
+    Both --> Ok([Go to Test])
+    Rev --> Ok
+```
+
+A `NEEDS_CHANGES` or `SECURITY_FINDINGS` verdict sends the work back to `blue-kc-dev` (see [Fix loops](#7-fix-loops)).
+
+## 5. Test and publish (stages 5-6)
+
+```mermaid
+flowchart TD
+    Gate{Repo has tests?} -- yes --> Test[blue-kc-test]
+    Gate -- no --> Pub
+    Test -- TESTS_PASS --> Pub[blue-kc-publisher<br/>rebase if no overlap,<br/>push, open PR]
+    Pub -- PUBLISHED --> Next{Draft PR?}
+    Next -- no --> CI([Go to CI check])
+    Next -- yes --> Done([Done])
+```
+
+## 6. CI check (stage 7)
+
+```mermaid
+flowchart TD
+    CI[blue-kc-ci-reviewer] -- CI_PASS --> Done([Done])
+    CI -- CI_PENDING --> Stop([Report and stop])
+    CI -- CI_FAIL --> Dev([Back to blue-kc-dev])
+```
+
+## 7. Fix loops
+
+Almost every problem goes back to `blue-kc-dev`. Each fix reruns the security gate and the test gate. A loop stops after 3 rounds, then `blue-kc` reports the open findings and asks Brad.
+
+| Stage | Verdict | Goes to |
+| -- | -- | -- |
+| `blue-kc-reviewer` | `NEEDS_CHANGES` | `blue-kc-dev` |
+| `blue-kc-security` | `SECURITY_FINDINGS` | `blue-kc-dev` |
+| `blue-kc-test` | `TESTS_FAIL` | `blue-kc-dev` |
+| `blue-kc-publisher` | `BLOCKED`: file overlap, conflict, or signing error | `blue-kc-dev` (signing error: ask Brad) |
+| `blue-kc-publisher` | `BLOCKED`: anything else | Ask Brad |
+| `blue-kc-dev` | `BLOCKED` | Ask Brad |
+| `blue-kc-ci-reviewer` | `CI_FAIL` | `blue-kc-dev` |
+| `blue-kc-ci-reviewer` | `CI_PENDING` | Report and stop |
+
+On an unpublished branch, `blue-kc-dev` may rebase or amend. On a published branch it adds new commits.
+
+```mermaid
+flowchart LR
+    Finding[Finding or failure] --> Dev[blue-kc-dev fixes]
+    Dev --> Gates[Security and test gates rerun]
+    Gates --> Stages[Review, test, publish again]
+    Stages -- 3 rounds, still open --> Ask([Ask Brad])
+```
+
+## 8. Small-change path
+
+For a small, clear change that Brad agrees to, `blue-kc` skips the planner, reviewer, and security stages.
+
+```mermaid
+flowchart LR
+    Dev[blue-kc-dev] --> Gate{Repo has tests?}
+    Gate -- yes --> Test[blue-kc-test]
+    Gate -- no --> Pub[blue-kc-publisher]
+    Test --> Pub
     Pub --> CI[blue-kc-ci-reviewer<br/>full PR only]
 ```
 
-## Gates
+## 9. Gates
 
 | Gate | Runs stage | When |
 | -- | -- | -- |
 | Security | `blue-kc-security` | Diff touches Spring, Rails, JS/TS, Kubernetes, Terraform, Dockerfile, Jenkinsfile, or workflow files |
 | Test | `blue-kc-test` | Repo has any test directory or test file |
 
-## Effort per stage
+## 10. Effort per stage
 
 | Stage agent | `reasoning_effort` |
 | -- | -- |
