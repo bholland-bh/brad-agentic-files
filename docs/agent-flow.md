@@ -8,7 +8,7 @@ Only `blue-kc` starts other agents, with `spawn_run`. Stage agents never spawn a
 
 ```mermaid
 flowchart LR
-    User([Brad]) <--> KC[blue-kc]
+    User([User]) <--> KC[blue-kc]
     KC --> Planner[blue-kc-planner]
     KC --> Dev[blue-kc-dev]
     KC --> Reviewer[blue-kc-reviewer]
@@ -43,7 +43,7 @@ flowchart LR
 
 | Part | Stage | Agent |
 | -- | -- | -- |
-| Plan | 1-2 | `blue-kc-planner`, then `blue-kc` asks Brad |
+| Plan | 1-2 | `blue-kc-planner`, then `blue-kc` asks the user |
 | Build | 3 | `blue-kc-dev` |
 | Review | 4 | `blue-kc-reviewer` and `blue-kc-security` |
 | Test | 5 | `blue-kc-test` |
@@ -55,9 +55,9 @@ flowchart LR
 ```mermaid
 flowchart TD
     Start([Request]) --> Planner[blue-kc-planner]
-    Planner -- QUESTIONS --> Ask[blue-kc asks Brad]
+    Planner -- QUESTIONS --> Ask[blue-kc asks the user]
     Ask -- answers --> Planner
-    Planner -- PLAN_READY --> Approve{Brad approves?}
+    Planner -- PLAN_READY --> Approve{User approves?}
     Approve -- no, changes --> Ask
     Approve -- yes --> Dev([Go to Build])
 ```
@@ -67,7 +67,7 @@ flowchart TD
 ```mermaid
 flowchart TD
     Dev[blue-kc-dev] -- IMPLEMENTED --> Gate{App or infra<br/>files changed?}
-    Dev -- BLOCKED --> Ask([Ask Brad])
+    Dev -- BLOCKED --> Ask([Ask the user])
     Gate -- yes --> Both[reviewer + security<br/>run in parallel]
     Gate -- no --> Rev[reviewer only]
     Both --> Ok([Go to Test])
@@ -99,16 +99,16 @@ flowchart TD
 
 ## 7. Fix loops
 
-Almost every problem goes back to `blue-kc-dev`. Each fix reruns the security gate and the test gate. A loop stops after 3 rounds, then `blue-kc` reports the open findings and asks Brad.
+Almost every problem goes back to `blue-kc-dev`. Each fix reruns the security gate and the test gate. A loop stops after 3 rounds, then `blue-kc` reports the open findings and asks the user.
 
 | Stage | Verdict | Goes to |
 | -- | -- | -- |
 | `blue-kc-reviewer` | `NEEDS_CHANGES` | `blue-kc-dev` |
 | `blue-kc-security` | `SECURITY_FINDINGS` | `blue-kc-dev` |
 | `blue-kc-test` | `TESTS_FAIL` | `blue-kc-dev` |
-| `blue-kc-publisher` | `BLOCKED`: file overlap, conflict, or signing error | `blue-kc-dev` (signing error: ask Brad) |
-| `blue-kc-publisher` | `BLOCKED`: anything else | Ask Brad |
-| `blue-kc-dev` | `BLOCKED` | Ask Brad |
+| `blue-kc-publisher` | `BLOCKED`: file overlap, conflict, or signing error | `blue-kc-dev` (signing error: ask the user) |
+| `blue-kc-publisher` | `BLOCKED`: anything else | Ask the user |
+| `blue-kc-dev` | `BLOCKED` | Ask the user |
 | `blue-kc-ci-reviewer` | `CI_FAIL` | `blue-kc-dev` |
 | `blue-kc-ci-reviewer` | `CI_PENDING` | Report and stop |
 
@@ -119,12 +119,12 @@ flowchart LR
     Finding[Finding or failure] --> Dev[blue-kc-dev fixes]
     Dev --> Gates[Security and test gates rerun]
     Gates --> Stages[Review, test, publish again]
-    Stages -- 3 rounds, still open --> Ask([Ask Brad])
+    Stages -- 3 rounds, still open --> Ask([Ask the user])
 ```
 
 ## 8. Small-change path
 
-For a small, clear change that Brad agrees to, `blue-kc` skips the planner, reviewer, and security stages.
+For a small, clear change that the user agrees to, `blue-kc` skips the planner, reviewer, and security stages.
 
 ```mermaid
 flowchart LR
