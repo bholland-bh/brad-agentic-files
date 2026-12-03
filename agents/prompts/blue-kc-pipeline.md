@@ -8,6 +8,7 @@ The pipeline that `blue-kc` runs for planned work. `blue-kc` is the only agent t
 - Never use `invoke_sub_agent` or `spawn_sub_agents`. They share this chat's MCP servers and limits, so KiroCrew refuses them.
 - `spawn_run` accepts `cwd` only under KiroCrew's allowed roots (`~/workspace`, `~/workspaces`, `~/workplace`, `~/workplaces`). When the repo is elsewhere, omit `cwd` and name the repo's absolute path in the task.
 - For a hard implementation job, pass `model: claude-opus-5.5` in that `spawn_run` call to `blue-kc-dev`.
+- Pass `reasoning_effort` in every stage's `spawn_run` call, using the table in [Effort](#effort). Agent files have no effort field, and Kiro sets effort per model, so `spawn_run` is the only per-agent setting.
 - `spawn_run` returns before the stage finishes. Wait for each run's completion event and read its final verdict line before you start the next stage.
 - Start implementation only after the user explicitly approves the plan.
 
@@ -70,6 +71,19 @@ Before stage 5, look for test files with read-only commands (`git ls-files`). Th
 - When the gate passes, include the list of matching files in the `blue-kc-test` prompt so it knows what to run.
 - When nothing matches, skip `blue-kc-test`, say "tests skipped: no unit, integration, or UI tests in this repo" in the report to the user, and continue to stage 6 as if it passed.
 - CI (stage 7) is unaffected by this gate.
+
+## Effort
+
+| Stage agent | `reasoning_effort` | Why |
+| -- | -- | -- |
+| `blue-kc-planner` | `high` | A wrong plan costs every later stage |
+| `blue-kc-dev` | `medium` | The plan is already written. Use `high` for a hard job, together with `model: claude-opus-5.5` |
+| `blue-kc-reviewer` | `high` | Checks the diff against the task and plan for gaps |
+| `blue-kc-security` | `xhigh` | Missed findings are the costly error. Use `max` for auth, IAM, or secrets changes |
+| `blue-kc-test` | `low` | Runs commands and reports results |
+| `blue-kc-ci-reviewer` | `low` | Reads check results and quotes the failing log |
+
+A model that doesn't support a level ignores it. On a fix-loop round, raise `blue-kc-dev` one level.
 
 ## Fix Loops
 
