@@ -10,14 +10,14 @@ Agentic configuration for brad
 ./install.sh
 ```
 
-This symlinks every `steering/*.md` file into `~/.kiro/steering` (plus every `agents/*.json` file into `~/.kiro/agents` and every `agents/prompts/*.md` file into `~/.kiro/prompts`, see [agents](#agents)), so edits in this repo apply the next time the agent starts. Re-run it after adding or renaming steering files; it also removes links to files that no longer exist. An existing file in `~/.kiro/steering` that differs from the repo copy is backed up to `<name>.bak` before it is replaced.
+This copies every `steering/*.md` file into `~/.kiro/steering` (plus every `agents/*.json` file into `~/.kiro/agents` and every `agents/prompts/*.md` file into `~/.kiro/prompts`, see [agents](#agents)). Re-run it after every change in this repo, because the targets are copies and don't follow edits. It also removes copies of files that no longer exist here, and replaces links left by earlier versions of the script. An existing file in `~/.kiro/steering` that differs from the repo copy is backed up to `<name>.bak` before it is replaced.
 
-> [!NOTE]
-> `kiro-cli chat --v3` skips symlinked steering files ([kirodotdev/Kiro#9787](https://github.com/kirodotdev/Kiro/issues/9787)). The default v2 engine loads them.
+> [!IMPORTANT]
+> `install.sh` copies files and does not create symlinks. KiroCrew refuses a symlinked agent spec, so `kirocrew doctor` reports "default custom agent has no installed spec". `kiro-cli chat --v3` also skips symlinked steering files ([kirodotdev/Kiro#9787](https://github.com/kirodotdev/Kiro/issues/9787)). Edit files in this repo, never the copies in `~/.kiro`: the next `./install.sh` backs up and overwrites them. The script records what it installed in `.brad-agentic-files.manifest` in each target dir, which is how it finds copies to remove.
 
 ## agents
 
-`./install.sh` also symlinks every `agents/*.json` file into `~/.kiro/agents` and every `agents/prompts/*.md` file into `~/.kiro/prompts`, with the same backup and stale-link handling as steering files. Set `KIRO_AGENTS_DIR` or `KIRO_PROMPTS_DIR` to use other target dirs.
+`./install.sh` also copies every `agents/*.json` file into `~/.kiro/agents` and every `agents/prompts/*.md` file into `~/.kiro/prompts`, with the same backup and stale-copy handling as steering files. Set `KIRO_AGENTS_DIR` or `KIRO_PROMPTS_DIR` to use other target dirs.
 
 | Agent | Model | Role |
 | -- | -- | -- |
@@ -35,7 +35,7 @@ This symlinks every `steering/*.md` file into `~/.kiro/steering` (plus every `ag
 | -- | -- | -- | -- | -- |
 | KiroCrew | `blue-kc` | `blue-kc-planner` | `blue-kc-dev` | `blue-kc-reviewer`, `blue-kc-security`, `blue-kc-test`, `blue-kc-ci-reviewer` |
 
-After `./install.sh`, restart KiroCrew and confirm all seven `blue-kc*` agents appear in `~/.kiro/crew/mcp-gateway/agents/`. Rerunning `./install.sh` also removes links in `~/.kiro/agents` that point to deleted or renamed files in this repo.
+After `./install.sh`, restart KiroCrew and confirm all seven `blue-kc*` agents appear in `~/.kiro/crew/mcp-gateway/agents/`. Rerunning `./install.sh` also removes copies in `~/.kiro/agents` of files deleted or renamed in this repo.
 
 ### Kiro CLI V2 and V3 settings
 
@@ -44,7 +44,7 @@ Every agent file carries two sets of limits:
 - `toolsSettings` and `allowedTools`, read by Kiro CLI V2 and by KiroCrew's gate. KiroCrew enforces shell limits only through `denyByDefault: true` plus `allowedCommands`. Keep each `allowedCommands` entry to one command.
 - `permissions.rules`, read by Kiro CLI V3, which ignores `toolsSettings` and `allowedTools`. V3 also checks a sub-agent's tool calls against the parent's rules, so `blue-kc`, the only agent that spawns others, has no shell deny rules: they would block `blue-kc-dev` too. Shell commands an agent doesn't allow ask for approval.
 
-Edit both sets when you change an agent's limits. A V3 launch rewrites agent files it upgrades, and those are symlinks into this repo, so turn off the automatic upgrade:
+Edit both sets when you change an agent's limits. A V3 launch rewrites agent files it upgrades. Those are the copies in `~/.kiro/agents`, and the next `./install.sh` overwrites them, so turn off the automatic upgrade:
 
 ```shell
 kiro-cli settings chat.enableAutoAgentUpgrade false
