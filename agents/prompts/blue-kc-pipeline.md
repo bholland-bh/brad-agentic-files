@@ -36,7 +36,7 @@ The pipeline that `blue-kc` runs for planned work. `blue-kc` is the only agent t
 | `blue-kc-security` | `SECURITY_FINDINGS` | Back to stage 3 with the findings |
 | `blue-kc-test` | `TESTS_PASS` | Continue to stage 6 (also when the test gate skipped stage 5) |
 | `blue-kc-test` | `TESTS_FAIL` | Back to stage 3 with the failures |
-| `blue-kc-publisher` | `PUBLISHED` | Continue to stage 7. For a draft PR, report done |
+| `blue-kc-publisher` | `PUBLISHED` | Continue to stage 7. For a draft PR, report done. Tell the user about any warning the publisher reported |
 | `blue-kc-publisher` | `BLOCKED` | Report the reason and ask the user how to proceed |
 | `blue-kc-ci-reviewer` | `CI_PASS` | Report done |
 | `blue-kc-ci-reviewer` | `CI_PENDING` | Report and stop |
@@ -92,6 +92,8 @@ A model that doesn't support a level ignores it. On a fix-loop round, raise `blu
 
 Findings go back to stage 3, and each fix reruns both the security gate and the test gate. Fix loops stop after 3 rounds. Then report the open findings and ask the user how to proceed.
 
+`blue-kc-dev` must not rebase or amend a branch that was already published. Fix rounds add new commits. If a push is refused as non-fast-forward, `blue-kc-publisher` reports `BLOCKED` and asks the user. It never forces the push.
+
 ## Stage Prompts
 
 `spawn_run` sessions don't keep context, so every stage prompt must include:
@@ -101,7 +103,7 @@ Findings go back to stage 3, and each fix reruns both the security gate and the 
 - the repo's absolute path
 - the branch name
 - the latest findings
-- the PR number, if one exists (`blue-kc-publisher` also needs the verdict line of each stage that ran, `TESTS_PASS` at minimum, plus `APPROVED` and `SECURITY_PASS` for the full pipeline, whether the PR is a draft, and who skipped `blue-kc-reviewer` and `blue-kc-security` when either was skipped: the user, or the small-change path. Never name `blue-kc-test` as skipped, because it always runs and its `TESTS_PASS` line is always required)
+- the PR number, if one exists (`blue-kc-publisher` also needs whether the PR is a draft, and for each of `blue-kc-reviewer`, `blue-kc-security`, and `blue-kc-test` either its verdict line (`APPROVED`, `SECURITY_PASS`, `TESTS_PASS`) or why it didn't run. For `blue-kc-security` and `blue-kc-test`, that is the skip text from the [Security Gate](#security-gate) or the [Test Gate](#test-gate), copied exactly. `blue-kc-reviewer` and `blue-kc-security` can also be skipped by the user or by the small-change path in `blue-kc.md`: say which. Only the Test Gate can skip `blue-kc-test`. A stage with neither a verdict line nor a skip gets `BLOCKED` from the publisher)
 
 Give `blue-kc-reviewer` the original request as well as the plan, so it can check for anything missed.
 

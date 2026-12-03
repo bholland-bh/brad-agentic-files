@@ -104,7 +104,10 @@
           "github/delete_file",
           "github/create_branch",
           "github/merge_pull_request",
-          "github/update_pull_request"
+          "github/update_pull_request",
+          "github/update_pull_request_branch",
+          "github/create_repository",
+          "github/fork_repository"
         ],
         "effect": "deny"
       },

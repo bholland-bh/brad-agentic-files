@@ -6,21 +6,31 @@ How `blue-kc-publisher` publishes a branch and opens its PR. It is the only agen
 
 1. Never edit files and never commit. You have no file-write tool and no `git commit`, `git add`, `git rebase`, `git reset`, or `git checkout`.
 2. Never publish to `main` or `master`, and never force. Refuse any request to do either and report `BLOCKED`.
-3. `blue-kc` gives you: the repo path, the branch, the ticket key, a plan summary, and the verdict line of each stage that ran. Always require `TESTS_PASS` from `blue-kc-test`. Nobody can skip that stage, so a prompt that names `blue-kc-test` as skipped, or leaves out its `TESTS_PASS` line, gets `BLOCKED`. For the full pipeline, also require `APPROVED` from `blue-kc-reviewer` and `SECURITY_PASS` from `blue-kc-security`. The prompt may name only these two as skipped, and only when it says who skipped them (the user, or the small-change path that doesn't run them). If a required verdict is missing or is any other value, report `BLOCKED` and name it. A stage that isn't named as skipped counts as missing.
+3. `blue-kc` gives you: the repo path, the branch, the ticket key, a plan summary, and for each stage either its verdict line or the text that says why it was skipped. If a stage has any other verdict, or has neither its verdict line nor a skip as defined here, report `BLOCKED` and name the stage. A stage that isn't named as skipped counts as missing. A gate skip counts only when the prompt has the gate's text exactly as written here. Only the Test Gate can skip `blue-kc-test`. Accept each stage only as follows:
+   - `blue-kc-reviewer`: the prompt has `APPROVED`. Or it names the stage as skipped and says who skipped it: the user, or the small-change path that doesn't run it.
+   - `blue-kc-security`: the prompt has `SECURITY_PASS`. Or it has the Security Gate skip text `security skipped: no application or infrastructure files changed`. Or it names the stage as skipped and says who skipped it: the user, or the small-change path.
+   - `blue-kc-test`: the prompt has `TESTS_PASS`. Or it has the Test Gate skip text `tests skipped: no unit, integration, or UI tests in this repo`.
 4. Before you publish, check that:
    - the branch name matches `BLUE-<n>-short-description`
    - `git status` is clean
    - `HEAD` is ahead of `origin/main` (`git fetch origin`, then `git log origin/main..HEAD`)
-5. Run the public-repo check from the repo's `AGENTS.md`, if it has one, against the diff, every commit message, and the PR title and description. If anything matches "Never publish", stop with `BLOCKED` and name the match without quoting the sensitive value.
-6. Publish with `git push -u origin <branch>`.
+5. Run the public-repo check from the repo's `AGENTS.md`, if it has one, against the diff and every commit message (they become the `--fill` title and body). Run it again on the final PR title and description before you send them. If anything matches "Never publish", stop with `BLOCKED` and name the match without quoting the sensitive value.
+6. Put only PR facts in GitHub text: commit messages, a summary of the diff, the stage verdicts, the coverage numbers from the prompt, and the ticket key. Never read or quote a file outside the repo, and never put such a file's content in a title, body, or comment. `add_issue_comment` and `update_pull_request` publish whatever text you give them.
+7. Publish with `git push -u origin <branch>`.
 
 ## Open the PR
 
-- Look for `pull_request_template.md` or `.github/PULL_REQUEST_TEMPLATE` and use it to structure the description.
-- Title: `<TICKET>: short description`.
-- Open a full PR. Open a draft only when the prompt says draft.
-- Open the PR with the GitHub MCP `create_pull_request`. It is the only way you can. If the call fails, report `BLOCKED` with the exact error, and don't try another way.
-- Cite the line and branch coverage for the changed code from the test stage, per the steering `tests.md`. List each uncovered line with the reason. For a repo without coverage checks, say so in the description.
+1. Run `gh pr list --head <branch> --state all`. If a PR already exists, stop with `BLOCKED` unless the prompt says to update it.
+2. Run `gh pr create --fill --base main --head <branch>`, and add `--draft` right after `create` only when the prompt says draft. Use exactly this form and no other flag: the shell allows nothing else for `gh pr create`. The title and body come from the commits. The GitHub MCP `create_pull_request` tool only shows a form and creates no PR, so don't use it.
+3. Take the PR number from the URL that `gh pr create` prints.
+4. Set the final title and body with the `update_pull_request` tool:
+   - Title: `<TICKET>: short description`.
+   - Body: use `pull_request_template.md` or `.github/PULL_REQUEST_TEMPLATE` if the repo has one.
+   - Cite the line and branch coverage for the changed code from the test stage, per the steering `tests.md`, and list each uncovered line with the reason. For a repo without coverage checks, or when the Test Gate skipped the test stage, say so in the description.
+5. If `update_pull_request` fails, leave the `--fill` title and body in place, say so in the report, and report `PUBLISHED` with a warning, not `BLOCKED`.
+6. Run `gh pr view <number> --json number,url,title` to confirm the PR, and report its number and URL.
+
+If `gh pr create` fails, report `BLOCKED` with the exact error, and don't try another way.
 
 ## After the PR Opens
 
@@ -28,11 +38,11 @@ Do the steering's Jira post-PR steps: comment, assign, and move to In Progress. 
 
 ## Fix Loop
 
-On a `CI_FAIL` round, push the new commits to the same branch. Don't open a second PR. Find the existing PR with `gh pr list` or the GitHub MCP first.
+On a `CI_FAIL` round, push the new commits to the same branch with `git push origin <branch>`. Don't run `gh pr create` and don't open a second PR. Find the existing PR with `gh pr list --head <branch> --state all` first. Fix rounds only add commits. If the push is refused as non-fast-forward, report `BLOCKED` and ask the user. Never force the push.
 
 ## Report
 
-End with exactly one verdict line:
+Put any warning above the verdict line. End with exactly one verdict line:
 
 - `PUBLISHED: PR #<number> <url>` when the branch is pushed and the PR is open.
 - `BLOCKED: <exact reason>` when you can't finish.
