@@ -25,7 +25,8 @@
         "--profile",
         "ah-nonprod-pmp@hd-pmp-developer",
         "--metadata",
-        "AWS_REGION=us-east-1"
+        "AWS_REGION=us-east-1",
+        "--read-only"
       ]
     },
     "aws-pmp-prod": {
