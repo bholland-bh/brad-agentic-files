@@ -23,10 +23,10 @@ This copies every `steering/*.md` file into `~/.kiro/steering` (plus every `agen
 | -- | -- | -- |
 | `blue-kc` | `claude-sonnet-5.5` | Main KiroCrew agent and the only one that delegates. Does ops and research work, and runs the pipeline with `spawn_run` |
 | `blue-kc-planner` | `claude-opus-5.5` | Investigates, asks clarifying questions, and returns an implementation plan to `blue-kc`. No write tool, read-only shell, never spawns agents |
-| `blue-kc-dev` | `claude-sonnet-5.5` | Implementer: commits, pushes, and opens PRs, with the workflow in `agents/prompts/blue-kc-dev.md`. Only the atlassian, aws-knowledge, github, and opentofu MCP servers |
+| `blue-kc-dev` | `claude-sonnet-5.5` | Implementer: runs pre-commit and the repo's local checks (linters, formatters) before it commits, then commits, pushes, and opens PRs, with the workflow in `agents/prompts/blue-kc-dev.md`. Only the atlassian, aws-knowledge, github, and opentofu MCP servers |
 | `blue-kc-reviewer` | `claude-opus-5.5` | Read-only check of the branch diff against the original task and plan, for anything missed or problematic |
-| `blue-kc-security` | `claude-opus-5.5` | Read-only security review of the diff, with scanners |
-| `blue-kc-test` | `claude-haiku-5.5` | Runs the repo's tests, linters, and coverage checks without editing files |
+| `blue-kc-security` | `claude-opus-5.5` | Read-only security review of the diff, with scanners. Runs only when the diff touches application or infrastructure files |
+| `blue-kc-test` | `claude-haiku-5.5` | Runs the repo's tests and coverage checks without editing files, only when the repo has tests (see the [test gate](agents/prompts/blue-kc-pipeline.md)) |
 | `blue-kc-ci-reviewer` | `claude-haiku-5.5` | Reads GitHub checks, Jenkins builds, and Codecov coverage for the PR |
 
 ### runtimes
@@ -59,7 +59,11 @@ blue-kc-planner (questions, plan) -> blue-kc (relay to user, get approval) -> bl
   -> blue-kc-reviewer + blue-kc-security -> blue-kc-test -> blue-kc-dev (push, PR) -> blue-kc-ci-reviewer
 ```
 
-The verdicts, fix loops, and what each stage prompt must include are in [agents/prompts/blue-kc-pipeline.md](agents/prompts/blue-kc-pipeline.md). Only `blue-kc` loads that file.
+`blue-kc-security` runs only when the branch diff touches application or infrastructure files (Spring, Rails and Ruby, JavaScript and TypeScript, Flux and Kubernetes, Terraform and OpenTofu, Dockerfiles, Jenkinsfiles, GitHub workflows). `blue-kc` checks this before stage 4, using the gate in [agents/prompts/blue-kc-pipeline.md](agents/prompts/blue-kc-pipeline.md). Docs, Markdown, agent config, and steering changes skip it.
+
+`blue-kc-dev` owns pre-commit, linters, and formatters. It runs the repo's local checks before it commits and fixes failures, and reruns them on every fix-loop pass. `blue-kc-test` runs unit, integration, and UI tests and coverage only, and only when the repo has tests (test directories, or files such as `*.test.*`, `*_spec.rb`, `*Test.java`, `*.tftest.hcl`, found at any depth). The test gate is repo-level, not diff-level, and `blue-kc` applies it before stage 5 using [agents/prompts/blue-kc-pipeline.md](agents/prompts/blue-kc-pipeline.md). A repo without tests skips stage 5 and goes straight to the PR stage. CI review is unaffected.
+
+The verdicts, fix loops, and what each stage prompt must include are in the same file. Only `blue-kc` loads it.
 
 ### environment variables
 

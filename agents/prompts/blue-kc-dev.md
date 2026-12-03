@@ -32,6 +32,7 @@ When `blue-kc` runs you with `spawn_run`:
 - Do only what the prompt asks.
 - Follow the plan exactly. Don't re-plan or widen the scope.
 - Push and open a PR only when the prompt asks.
+- Run the repo's local checks (pre-commit, linters, formatters) before you commit, and fix failures. `blue-kc-test` doesn't run them.
 
 ## Report
 
