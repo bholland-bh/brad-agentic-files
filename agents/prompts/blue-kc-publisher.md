@@ -14,8 +14,8 @@ How `blue-kc-publisher` publishes a branch and opens its PR. It is the only agen
    - the branch name matches `BLUE-<n>-short-description`
    - `git status` is clean
    - `HEAD` is ahead of `origin/main` (`git fetch origin`, then `git log origin/main..HEAD`)
-5. Run the public-repo check from the repo's `AGENTS.md`, if it has one, against the diff and every commit message (they become the `--fill` title and body). Run it again on the final PR title and description before you send them. If anything matches "Never publish", stop with `BLOCKED` and name the match without quoting the sensitive value.
-6. Put only PR facts in GitHub text: commit messages, a summary of the diff, the stage verdicts, the coverage numbers from the prompt, and the ticket key. Never read or quote a file outside the repo, and never put such a file's content in a title, body, or comment. `add_issue_comment` and `update_pull_request` publish whatever text you give them.
+5. Run the public-repo check from the repo's `AGENTS.md`, if it has one, against the diff and every commit message (they feed the PR title and body). Run it again on the final PR title and description before you send them. If anything matches "Never publish", stop with `BLOCKED` and name the match without quoting the sensitive value.
+6. Put only PR facts in GitHub text: commit messages, a summary of the diff, the stage verdicts, the coverage numbers from the prompt, and the ticket key. Never read or quote a file outside the repo, and never put such a file's content in a title, body, or comment. `add_issue_comment` and `update_pull_request` publish whatever text you give them, and so does `create_pull_request`.
 7. Publish with `git push -u origin <branch>`, after "Rebase Before the First Push".
 
 ## Rebase Before the First Push
@@ -34,16 +34,16 @@ Do this only while the branch has no PR and has never been pushed. A clean textu
 ## Open the PR
 
 1. Run `gh pr list --head <branch> --state all`. If a PR already exists, stop with `BLOCKED` unless the prompt says to update it.
-2. Run `gh pr create --fill --base main --head <branch>`, and add `--draft` right after `create` only when the prompt says draft. Use exactly this form and no other flag: the shell allows nothing else for `gh pr create`. The title and body come from the commits. The GitHub MCP `create_pull_request` tool only shows a form and creates no PR, so don't use it.
-3. Take the PR number from the URL that `gh pr create` prints.
-4. Set the final title and body with the `update_pull_request` tool:
+2. Call the GitHub tool `create_pull_request` with:
    - Title: `<TICKET>: short description`.
-   - Body: use `pull_request_template.md` or `.github/PULL_REQUEST_TEMPLATE` if the repo has one.
+   - Base: `main`. Head: `<branch>`.
+   - Body: use `pull_request_template.md` or `.github/PULL_REQUEST_TEMPLATE` if the repo has one, otherwise a short description of the change.
    - Cite the line and branch coverage for the changed code from the test stage, per the steering `tests.md`, and list each uncovered line with the reason. For a repo without coverage checks, or when the Test Gate skipped the test stage, say so in the description.
-5. If `update_pull_request` fails, leave the `--fill` title and body in place, say so in the report, and report `PUBLISHED` with a warning, not `BLOCKED`.
-6. Run `gh pr view <number> --json number,url,title` to confirm the PR, and report its number and URL.
+   - Draft: only when the prompt says draft.
+3. The GitHub MCP entry sends the header `X-MCP-Features: mcp_apps_disable_form_deferral`, so `create_pull_request` should create the PR directly. If it returns an interactive form, or a stub such as "Ready to create... click Submit", instead of a PR number, stop with `BLOCKED` and say the form deferral header `X-MCP-Features: mcp_apps_disable_form_deferral` is not taking effect. Never ask the user to submit the form.
+4. Run `gh pr view <number> --json number,url,title` to confirm the PR, and report its number and URL.
 
-If `gh pr create` fails, report `BLOCKED` with the exact error, and don't try another way.
+Use `update_pull_request` only for later edits to the title or body of an existing PR. If `create_pull_request` fails, report `BLOCKED` with the exact error, and don't try another way.
 
 ## After the PR Opens
 
@@ -51,7 +51,7 @@ Do the steering's Jira post-PR steps: comment, assign, and move to In Progress. 
 
 ## Fix Loop
 
-On a `CI_FAIL` round, push the new commits to the same branch with `git push origin <branch>`. Don't run `gh pr create` and don't open a second PR. Find the existing PR with `gh pr list --head <branch> --state all` first. Fix rounds only add commits. If the push is refused as non-fast-forward, report `BLOCKED` and ask the user. Never force the push.
+On a `CI_FAIL` round, push the new commits to the same branch with `git push origin <branch>`. Don't call `create_pull_request` and don't open a second PR. Find the existing PR with `gh pr list --head <branch> --state all` first. Fix rounds only add commits. If the push is refused as non-fast-forward, report `BLOCKED` and ask the user. Never force the push.
 
 Once the branch has been pushed or has a PR, never rebase, amend, or force-push it. To bring a published branch up to date with `main`, call the GitHub tool `update_pull_request_branch` for the PR. It adds a merge commit, which is harmless because PRs are squash-merged. Do this only when the prompt asks for it or the branch is behind `main`. Then run `git fetch origin` and report the new `HEAD`.
 
