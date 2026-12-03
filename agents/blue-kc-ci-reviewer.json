@@ -128,6 +128,28 @@
         "effect": "allow"
       },
       {
+        "capability": "mcp",
+        "match": [
+          "github/*"
+        ],
+        "exclude": [
+          "github/get_commit",
+          "github/get_file_contents",
+          "github/get_me",
+          "github/list_branches",
+          "github/list_commits",
+          "github/list_pull_requests",
+          "github/pull_request_read",
+          "github/search_code",
+          "github/search_commits",
+          "github/search_pull_requests",
+          "github/actions_get",
+          "github/actions_list",
+          "github/get_job_logs"
+        ],
+        "effect": "deny"
+      },
+      {
         "capability": "skill",
         "effect": "allow"
       }
