@@ -102,6 +102,18 @@ Save each secret on the KiroCrew dashboard settings page, under the same name as
 
 Because `headers` can't use `secret://`, `github` and `scaleops` run through an `sh -c` wrapper around `mcp-remote` that reads the token from `env`.
 
+#### Atlassian MCP sign-in
+
+Every agent spec that lists the `atlassian` MCP server (`blue-kc`, `blue-kc-planner`, `blue-kc-dev`, `blue-kc-reviewer`, and `blue-kc-security`) uses one identical `atlassian` entry: the same `command`, `timeout`, and `args`, including the full read and write OAuth scopes. `mcp-remote` starts one process per distinct arg set, and all of them share one token store (`~/.mcp-auth/mcp-remote-v1`) and one callback port. Identical entries mean one process, one sign-in, and one token for all agents.
+
+The OAuth scopes no longer limit what a read-only agent can do. That limit comes from each agent's tool allowlist (`allowedTools` and `permissions.rules`) and its prompt. Keep the `atlassian` entry byte-identical across these specs. If one spec's args differ, that agent starts a second `mcp-remote` process and asks for a second sign-in. Check with:
+
+```shell
+jq -c '.mcpServers.atlassian // empty' agents/blue-kc*.json | sort | uniq -c
+```
+
+The output should show a single `atlassian` entry. After changing the entry, run `./install.sh`, start a new chat, and sign in once.
+
 ### security scanners
 
 `blue-kc-security` installs missing scanners with `mise use -g`. To install the common ones ahead of time:
