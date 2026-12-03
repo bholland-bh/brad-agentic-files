@@ -44,7 +44,7 @@ Ask before committing. Deleting something after it's pushed doesn't remove it: i
 ## Structure
 
 ```
-agents/                   # Kiro agent configs, symlinked into ~/.kiro/agents
+agents/                   # Kiro agent configs, copied into ~/.kiro/agents
   blue-kc.json            # main KiroCrew agent and only delegator: ops and research, runs the pipeline with spawn_run
   blue-kc-planner.json    # KiroCrew planner: no write tool, read-only shell, never spawns; returns questions or a plan to blue-kc
   blue-kc-dev.json           # implementer: commits, pushes, opens PRs; atlassian, aws-knowledge, github, opentofu MCP only
@@ -52,16 +52,16 @@ agents/                   # Kiro agent configs, symlinked into ~/.kiro/agents
   blue-kc-security.json   # read-only security review with scanners
   blue-kc-test.json       # runs tests, linters, and coverage checks
   blue-kc-ci-reviewer.json  # reads GitHub, Jenkins, and Codecov results for the PR
-  prompts/                # prompt files, symlinked into ~/.kiro/prompts
+  prompts/                # prompt files, copied into ~/.kiro/prompts
     blue-kc-pipeline.md   # blue-kc delegation pipeline, verdicts, and fix-loop rules
     blue-kc.md            # blue-kc entrypoint rules and handoff table
     blue-kc-dev.md           # blue-kc-dev workflow, origin/main base, IMPLEMENTED/BLOCKED verdict
     blue-kc-planner.md    # blue-kc-planner rules and QUESTIONS/PLAN_READY verdict
-steering/                 # Kiro steering files, symlinked into ~/.kiro/steering
+steering/                 # Kiro steering files, copied into ~/.kiro/steering
   blue-jira.md            # BLUE Jira ticket workflow and field rules
   cab.md                  # CAB change ticket workflow and field rules
   tests.md                # test and coverage rules
-install.sh                # steering, agent, and prompt symlink installer
+install.sh                # steering, agent, and prompt copy installer (no symlinks)
 README.md                 # setup for steering, agents, env vars, skills, and dev tools
 mise.toml / mise.lock     # dev tool pins
 .pre-commit-config.yaml   # pre-commit hooks
@@ -73,7 +73,7 @@ mise.toml / mise.lock     # dev tool pins
 
 | File | Purpose |
 | -- | -- |
-| `install.sh` | Symlinks `steering/*.md` into `${KIRO_STEERING_DIR:-~/.kiro/steering}`, `agents/*.json` into `${KIRO_AGENTS_DIR:-~/.kiro/agents}`, and `agents/prompts/*.md` into `${KIRO_PROMPTS_DIR:-~/.kiro/prompts}`, backs up differing files to `.bak`, removes stale links that point into this repo |
+| `install.sh` | Copies `steering/*.md` into `${KIRO_STEERING_DIR:-~/.kiro/steering}`, `agents/*.json` into `${KIRO_AGENTS_DIR:-~/.kiro/agents}`, and `agents/prompts/*.md` into `${KIRO_PROMPTS_DIR:-~/.kiro/prompts}`, backs up differing files to `.bak`, replaces links from earlier versions, and removes copies of deleted files using `.brad-agentic-files.manifest` in each target dir |
 | `agents/prompts/blue-kc-pipeline.md` | Delegation pipeline that `blue-kc` runs for planned work, loaded through its `resources` |
 
 ## Build & Run
@@ -130,11 +130,11 @@ npx skills update
 
 ## Gotchas
 
-- `kiro-cli chat --v3` skips symlinked steering files (kirodotdev/Kiro#9787). The default v2 engine loads them.
+- `install.sh` copies files and must not create symlinks. KiroCrew refuses a symlinked agent spec (`kirocrew doctor`: "default custom agent has no installed spec"), and `kiro-cli chat --v3` skips symlinked steering files (kirodotdev/Kiro#9787). Re-run `./install.sh` after every change here, and edit this repo, never the copies in `~/.kiro`.
 - The `mise-lock` hook comes from the private `bamboohealth/blue-precommit-hooks` repo, so `pre-commit` fails for anyone without access.
 - The `exclude: ^(\.md)$` on the whitespace hooks matches only a file named `.md`, so those hooks still run on markdown files.
 - The `README.md` skills install command expects skill directories, and this repo has none yet. Check any new skill against the Public Repository Rules before committing it.
-- `/mcp add`, `/mcp remove`, and Kiro upgrades write to the active agent file, which is a symlink into `agents/`. Review `git diff` for literal hostnames and tokens before committing.
+- `/mcp add`, `/mcp remove`, and Kiro upgrades write to the active agent file, which is a copy of the file in `agents/`. Copy useful changes back into `agents/` before the next `./install.sh` overwrites them, then review `git diff` for literal hostnames and tokens before committing.
 - Kiro expands `${VAR}` only in MCP `env` and `headers` values, not in `url` or `args`. That's why ScaleOps runs through an `sh -c` wrapper around `mcp-remote`.
 - The `atlassian` MCP entry must stay byte-identical in `blue-kc`, `blue-kc-dev`, `blue-kc-planner`, `blue-kc-reviewer`, and `blue-kc-security`. `mcp-remote` starts one process per distinct arg set, and all of them share one token store and callback port, so a differing entry causes a second sign-in prompt. All five use the full read and write scopes, so read-only limits come from each agent's tool allowlist and prompt, not OAuth scopes. Check with `jq -c '.mcpServers.atlassian // empty' agents/blue-kc*.json | sort | uniq -c`, which should print one line.
 - Kiro doesn't reload a change that only touches an agent's `resources` files in a running session. Restart the session after editing `agents/prompts/blue-kc-pipeline.md`.
