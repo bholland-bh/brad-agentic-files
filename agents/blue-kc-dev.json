@@ -24,7 +24,7 @@
       "timeout": 120000,
       "args": [
         "-c",
-        "exec npx -y mcp-remote https://api.githubcopilot.com/mcp/ --transport http-only --header \"Authorization: Bearer $GH_MCP_TOKEN\""
+        "exec npx -y mcp-remote https://api.githubcopilot.com/mcp/ --transport http-only --header \"Authorization: Bearer $GH_MCP_TOKEN\" --header \"X-MCP-Toolsets: default,actions,code_security,dependabot,secret_protection\" --header \"X-MCP-Features: mcp_apps_disable_form_deferral\""
       ],
       "env": {
         "GH_MCP_TOKEN": "secret://KIRO_GH_TOKEN"
@@ -84,6 +84,44 @@
           "~/**"
         ],
         "effect": "allow"
+      },
+      {
+        "capability": "mcp",
+        "match": [
+          "github/actions_run_trigger",
+          "github/update_code_scanning_alert",
+          "github/update_dependabot_alert",
+          "github/update_secret_scanning_alert"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "mcp",
+        "match": [
+          "github/create_pull_request",
+          "github/push_files",
+          "github/create_or_update_file",
+          "github/delete_file",
+          "github/create_branch",
+          "github/merge_pull_request",
+          "github/update_pull_request",
+          "github/update_pull_request_branch",
+          "github/create_repository",
+          "github/fork_repository"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "git push",
+          "git push *",
+          "gh pr create",
+          "gh pr create *",
+          "gh pr merge",
+          "gh pr merge *"
+        ],
+        "effect": "deny"
       },
       {
         "capability": "all",

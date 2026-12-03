@@ -67,7 +67,7 @@
       "timeout": 120000,
       "args": [
         "-c",
-        "exec npx -y mcp-remote https://api.githubcopilot.com/mcp/ --transport http-only --header \"Authorization: Bearer $GH_MCP_TOKEN\""
+        "exec npx -y mcp-remote https://api.githubcopilot.com/mcp/ --transport http-only --header \"Authorization: Bearer $GH_MCP_TOKEN\" --header \"X-MCP-Toolsets: default,actions,code_security,dependabot,secret_protection\" --header \"X-MCP-Features: mcp_apps_disable_form_deferral\""
       ],
       "env": {
         "GH_MCP_TOKEN": "secret://KIRO_GH_TOKEN"
@@ -203,6 +203,7 @@
         "blue-kc-reviewer",
         "blue-kc-security",
         "blue-kc-test",
+        "blue-kc-publisher",
         "blue-kc-ci-reviewer"
       ],
       "trustedAgents": [
@@ -211,6 +212,7 @@
         "blue-kc-reviewer",
         "blue-kc-security",
         "blue-kc-test",
+        "blue-kc-publisher",
         "blue-kc-ci-reviewer"
       ]
     }
@@ -230,6 +232,16 @@
           "~/**"
         ],
         "effect": "allow"
+      },
+      {
+        "capability": "mcp",
+        "match": [
+          "github/actions_run_trigger",
+          "github/update_code_scanning_alert",
+          "github/update_dependabot_alert",
+          "github/update_secret_scanning_alert"
+        ],
+        "effect": "deny"
       },
       {
         "capability": "all",

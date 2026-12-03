@@ -15,13 +15,14 @@ For planned work, follow `blue-kc-pipeline.md`. Run each handoff with `spawn_run
 | Work | Agent |
 | -- | -- |
 | Investigation, clarifying questions, and the implementation plan | `blue-kc-planner` |
-| Implement the plan, run pre-commit and the repo's local checks, commit, push, open the PR | `blue-kc-dev` |
+| Implement the plan, run pre-commit and the repo's local checks, and commit | `blue-kc-dev` |
 | Review the diff against the original task for anything missed or problematic | `blue-kc-reviewer` |
 | Security review with scanners, only when the diff touches application or infrastructure files (see the gate in `blue-kc-pipeline.md`) | `blue-kc-security` |
 | Unit, integration, and UI tests and coverage, only when the repo has tests (see the test gate in `blue-kc-pipeline.md`) | `blue-kc-test` |
+| Rebase an unpublished branch when no files overlap with `origin/main` (otherwise it returns `BLOCKED` and `blue-kc-dev` resolves it), push the branch, open the PR, and do the Jira post-PR steps. For a published branch it never rebases, and uses `update_pull_request_branch` only when the prompt asks for it and says why a merge commit is acceptable | `blue-kc-publisher` |
 | Jenkins builds, GitHub PR checks, and Codecov after the PR exists | `blue-kc-ci-reviewer` |
 
-- A small, clear code change can go straight to `blue-kc-dev` once the user agrees the plan. Use the full pipeline for anything else.
+- A small, clear code change can skip the planner and the review and security runs once the user agrees the plan: run `blue-kc-dev`, then `blue-kc-test` (unless the Test Gate skips it), then `blue-kc-publisher`, and `blue-kc-ci-reviewer` after a full PR. In the `blue-kc-publisher` prompt, give each stage's verdict line, or say why it didn't run: name `blue-kc-reviewer` and `blue-kc-security` as skipped and say who skipped them (the user, or this path), or copy the Security Gate or Test Gate skip text exactly from `blue-kc-pipeline.md`. Only the Test Gate can skip `blue-kc-test`. A stage with neither gets `BLOCKED` from the publisher. Use the full pipeline for anything else.
 - Never use `invoke_sub_agent` or `spawn_sub_agents` for these agents. They share this chat's MCP servers and limits, so KiroCrew refuses them.
 - `spawn_run` sessions don't keep context. Give each one the full plan, the ticket key, the repo's absolute path, the branch name, and the PR number, if there is one.
 - `spawn_run` returns before the run finishes. Wait for its completion event, then report its result.
