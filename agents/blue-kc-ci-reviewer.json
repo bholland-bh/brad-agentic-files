@@ -1,11 +1,12 @@
 {
   "mcpServers": {
     "github": {
+      "disabled": false,
       "command": "sh",
       "timeout": 120000,
       "args": [
         "-c",
-        "exec npx -y mcp-remote https://api.githubcopilot.com/mcp/ --transport http-only --header \"Authorization: Bearer $GH_MCP_TOKEN\" --header \"X-MCP-Readonly: true\" --header \"X-MCP-Toolsets: repos,pull_requests,actions\""
+        "exec npx -y mcp-remote https://api.githubcopilot.com/mcp/ --transport http-only --header \"Authorization: Bearer $GH_MCP_TOKEN\" --header \"X-MCP-Toolsets: default,actions,code_security,dependabot,secret_protection\""
       ],
       "env": {
         "GH_MCP_TOKEN": "secret://KIRO_GH_TOKEN"
@@ -58,7 +59,19 @@
     "read",
     "grep",
     "glob",
-    "@github",
+    "@github/get_commit",
+    "@github/get_file_contents",
+    "@github/get_me",
+    "@github/list_branches",
+    "@github/list_commits",
+    "@github/list_pull_requests",
+    "@github/pull_request_read",
+    "@github/search_code",
+    "@github/search_commits",
+    "@github/search_pull_requests",
+    "@github/actions_get",
+    "@github/actions_list",
+    "@github/get_job_logs",
     "@jenkins",
     "@codecov"
   ],
@@ -66,7 +79,19 @@
     "read",
     "grep",
     "glob",
-    "@github",
+    "@github/get_commit",
+    "@github/get_file_contents",
+    "@github/get_me",
+    "@github/list_branches",
+    "@github/list_commits",
+    "@github/list_pull_requests",
+    "@github/pull_request_read",
+    "@github/search_code",
+    "@github/search_commits",
+    "@github/search_pull_requests",
+    "@github/actions_get",
+    "@github/actions_list",
+    "@github/get_job_logs",
     "@jenkins",
     "@codecov"
   ],
@@ -85,7 +110,19 @@
         "capability": "mcp",
         "match": [
           "codecov/*",
-          "github/*",
+          "github/get_commit",
+          "github/get_file_contents",
+          "github/get_me",
+          "github/list_branches",
+          "github/list_commits",
+          "github/list_pull_requests",
+          "github/pull_request_read",
+          "github/search_code",
+          "github/search_commits",
+          "github/search_pull_requests",
+          "github/actions_get",
+          "github/actions_list",
+          "github/get_job_logs",
           "jenkins/*"
         ],
         "effect": "allow"

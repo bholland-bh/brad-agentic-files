@@ -110,17 +110,21 @@ Because `headers` can't use `secret://`, `github` and `scaleops` run through an 
 
 `blue-kc` also has an `agentSpawn` hook that downloads the steering file at spawn. Kiro doesn't expand `${VAR}` in hook commands, so the command runs through `zsh -c` with single quotes. zsh sources `~/.zshenv`, which must define `BLUE_STEERING_URL` and `GH_TOKEN`.
 
-#### Atlassian MCP sign-in
+#### Identical atlassian, github, and aws-knowledge entries
 
 Every agent spec that lists the `atlassian` MCP server (`blue-kc`, `blue-kc-planner`, `blue-kc-dev`, `blue-kc-reviewer`, and `blue-kc-security`) uses one identical `atlassian` entry: the same `command`, `timeout`, and `args`, including the full read and write OAuth scopes. `mcp-remote` starts one process per distinct arg set, and all of them share one token store (`~/.mcp-auth/mcp-remote-v1`) and one callback port. Identical entries mean one process, one sign-in, and one token for all agents.
 
-The OAuth scopes no longer limit what a read-only agent can do. That limit comes from each agent's tool allowlist (`allowedTools` and `permissions.rules`) and its prompt. Keep the `atlassian` entry byte-identical across these specs. If one spec's args differ, that agent starts a second `mcp-remote` process and asks for a second sign-in. Check with:
+The `github` entry (`blue-kc`, `blue-kc-dev`, `blue-kc-planner`, `blue-kc-reviewer`, `blue-kc-security`, and `blue-kc-ci-reviewer`) and the `aws-knowledge` entry are identical for the same reason: KiroCrew refuses to run an agent as an in-chat helper when its MCP server entry differs from the copy the chat's agent loads. The `github` entry enables the `default`, `actions`, `code_security`, `dependabot`, and `secret_protection` toolsets and has no `X-MCP-Readonly` header.
+
+The server entries no longer limit what a read-only agent can do. That limit comes from each agent's tool allowlist (`tools` and `allowedTools` for V2, `permissions.rules` for V3) and its prompt. The read-only agents name each GitHub tool they may use (for example `@github/get_commit` and `github/get_commit`) instead of granting `@github` or `github/*`. Keep these entries byte-identical across the specs. If one spec's entry differs, that agent is refused as a helper, and a differing `atlassian` entry also starts a second `mcp-remote` process and asks for a second sign-in. Check with:
 
 ```shell
 jq -c '.mcpServers.atlassian // empty' agents/blue-kc*.json | sort | uniq -c
+jq -c '.mcpServers.github // empty' agents/blue-kc*.json | sort | uniq -c
+jq -c '.mcpServers["aws-knowledge"] // empty' agents/blue-kc*.json | sort | uniq -c
 ```
 
-The output should show a single `atlassian` entry. After changing the entry, run `./install.sh`, start a new chat, and sign in once.
+Each command should print one line. After changing an entry, run `./install.sh`, start a new chat, and sign in once.
 
 ### security scanners
 
