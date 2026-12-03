@@ -22,7 +22,7 @@ How `blue-kc-dev` implements code changes.
 
 - Run the repo's formatters, linters, tests, and coverage task. Fix what fails.
 - Read your full diff once more against the plan.
-- Leave all work committed. Publishing is not your job: `blue-kc-publisher` pushes and opens the PR.
+- Leave all work committed. You can't push or open a PR: `git push`, `gh pr create`, `gh pr merge`, and the GitHub tools that write branches, files, or PRs are denied for you. If the task needs one of them, stop and report `BLOCKED`. `blue-kc-publisher` pushes and opens the PR.
 
 ## Pipeline Stage
 

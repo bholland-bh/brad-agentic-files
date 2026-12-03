@@ -19,7 +19,7 @@ How `blue-kc-publisher` publishes a branch and opens its PR. It is the only agen
 - Look for `pull_request_template.md` or `.github/PULL_REQUEST_TEMPLATE` and use it to structure the description.
 - Title: `<TICKET>: short description`.
 - Open a full PR. Open a draft only when the prompt says draft.
-- Prefer the GitHub MCP `create_pull_request`. Use `gh pr create` only if the MCP call fails.
+- Open the PR with the GitHub MCP `create_pull_request`. It is the only way you can. If the call fails, report `BLOCKED` with the exact error, and don't try another way.
 - Cite the line and branch coverage for the changed code from the test stage, per the steering `tests.md`. List each uncovered line with the reason. For a repo without coverage checks, say so in the description.
 
 ## After the PR Opens

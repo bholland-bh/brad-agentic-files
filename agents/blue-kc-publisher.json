@@ -136,18 +136,17 @@
   "toolsSettings": {
     "shell": {
       "allowedCommands": [
-        "git status( [^\\s\"'\\\\$`;&|<>(){}]+)*",
-        "git log( ([^-\\s\"'\\\\$`;&|<>(){}][^\\s\"'\\\\$`;&|<>(){}]*|-([^-\\s\"'\\\\$`;&|<>(){}][^\\s\"'\\\\$`;&|<>(){}]*)?|--|--[^o\\s\"'\\\\$`;&|<>(){}][^\\s\"'\\\\$`;&|<>(){}]*|--o([^u\\s\"'\\\\$`;&|<>(){}][^\\s\"'\\\\$`;&|<>(){}]*)?))*",
-        "git diff( ([^-\\s\"'\\\\$`;&|<>(){}][^\\s\"'\\\\$`;&|<>(){}]*|-([^-\\s\"'\\\\$`;&|<>(){}][^\\s\"'\\\\$`;&|<>(){}]*)?|--|--[^o\\s\"'\\\\$`;&|<>(){}][^\\s\"'\\\\$`;&|<>(){}]*|--o([^u\\s\"'\\\\$`;&|<>(){}][^\\s\"'\\\\$`;&|<>(){}]*)?))*",
+        "git status( [^\\s\"'\\\\$`;&|<>(){}*?\\[]+)*",
+        "git log( ([^-\\s\"'\\\\$`;&|<>(){}*?\\[][^\\s\"'\\\\$`;&|<>(){}*?\\[]*|-([^-\\s\"'\\\\$`;&|<>(){}*?\\[][^\\s\"'\\\\$`;&|<>(){}*?\\[]*)?|--|--[^o\\s\"'\\\\$`;&|<>(){}*?\\[][^\\s\"'\\\\$`;&|<>(){}*?\\[]*|--o([^u\\s\"'\\\\$`;&|<>(){}*?\\[][^\\s\"'\\\\$`;&|<>(){}*?\\[]*)?))*",
+        "git diff( ([^-\\s\"'\\\\$`;&|<>(){}*?\\[][^\\s\"'\\\\$`;&|<>(){}*?\\[]*|-([^-\\s\"'\\\\$`;&|<>(){}*?\\[][^\\s\"'\\\\$`;&|<>(){}*?\\[]*)?|--|--[^o\\s\"'\\\\$`;&|<>(){}*?\\[][^\\s\"'\\\\$`;&|<>(){}*?\\[]*|--o([^u\\s\"'\\\\$`;&|<>(){}*?\\[][^\\s\"'\\\\$`;&|<>(){}*?\\[]*)?))*",
         "git branch --show-current",
-        "git rev-parse( [^\\s\"'\\\\$`;&|<>(){}]+)*",
+        "git rev-parse( [^\\s\"'\\\\$`;&|<>(){}*?\\[]+)*",
         "git remote( -v)?",
-        "git remote get-url( [^\\s\"'\\\\$`;&|<>(){}]+)+",
+        "git remote get-url( [^\\s\"'\\\\$`;&|<>(){}*?\\[]+)+",
         "git fetch origin",
         "git push( -u)? origin BLUE-[0-9]+-[A-Za-z0-9._/-]+",
-        "gh pr create( [^\\t\\n$`;&|<>\\\\]*)?",
-        "gh pr view( [^\\s\"'\\\\$`;&|<>(){}]+)*",
-        "gh pr list( [^\\s\"'\\\\$`;&|<>(){}]+)*",
+        "gh pr view( [^\\s\"'\\\\$`;&|<>(){}*?\\[]+)*",
+        "gh pr list( [^\\s\"'\\\\$`;&|<>(){}*?\\[]+)*",
         "gh auth status"
       ],
       "denyByDefault": true
@@ -194,8 +193,6 @@
           "git push origin BLUE-7*",
           "git push origin BLUE-8*",
           "git push origin BLUE-9*",
-          "gh pr create *",
-          "gh pr create",
           "gh pr view *",
           "gh pr view",
           "gh pr list *",
@@ -238,7 +235,9 @@
           "*<*",
           "*>*",
           "*\\*",
-          "*\\\\*"
+          "*\\\\*",
+          "*[*",
+          "*?*"
         ],
         "effect": "deny"
       },
@@ -252,10 +251,6 @@
           "*{*",
           "*}*"
         ],
-        "exclude": [
-          "gh pr create",
-          "gh pr create *"
-        ],
         "effect": "deny"
       },
       {
@@ -265,8 +260,6 @@
         ],
         "exclude": [
           "gh auth status",
-          "gh pr create",
-          "gh pr create *",
           "gh pr list",
           "gh pr list *",
           "gh pr view",
@@ -392,6 +385,26 @@
           "github/search_repositories",
           "github/search_users",
           "github/update_pull_request"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "mcp",
+        "match": [
+          "atlassian/*"
+        ],
+        "exclude": [
+          "atlassian/addCommentToJiraIssue",
+          "atlassian/addOrEditJiraIssueComment",
+          "atlassian/atlassianUserInfo",
+          "atlassian/discover",
+          "atlassian/editJiraIssue",
+          "atlassian/executeRead",
+          "atlassian/getAccessibleAtlassianResources",
+          "atlassian/getJiraIssue",
+          "atlassian/getTransitionsForJiraIssue",
+          "atlassian/searchJiraIssuesUsingJql",
+          "atlassian/transitionJiraIssue"
         ],
         "effect": "deny"
       },
