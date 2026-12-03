@@ -15,13 +15,13 @@ For planned work, follow `blue-kc-pipeline.md`. Run each handoff with `spawn_run
 | Work | Agent |
 | -- | -- |
 | Investigation, clarifying questions, and the implementation plan | `blue-kc-planner` |
-| Implement the plan, commit, push, open the PR | `blue-dev` |
+| Implement the plan, commit, push, open the PR | `blue-kc-dev` |
 | Review the diff against the original task for anything missed or problematic | `blue-kc-reviewer` |
 | Security review with scanners | `blue-kc-security` |
 | Tests, linters, coverage | `blue-kc-test` |
 | Jenkins builds, GitHub PR checks, and Codecov after the PR exists | `blue-kc-ci-reviewer` |
 
-- A small, clear code change can go straight to `blue-dev` once the user agrees the plan. Use the full pipeline for anything else.
+- A small, clear code change can go straight to `blue-kc-dev` once the user agrees the plan. Use the full pipeline for anything else.
 - Never use `invoke_sub_agent` or `spawn_sub_agents` for these agents. They share this chat's MCP servers and limits, so KiroCrew refuses them.
 - `spawn_run` sessions don't keep context. Give each one the full plan, the ticket key, the repo's absolute path, the branch name, and the PR number, if there is one.
 - `spawn_run` returns before the run finishes. Wait for its completion event, then report its result.
@@ -29,5 +29,5 @@ For planned work, follow `blue-kc-pipeline.md`. Run each handoff with `spawn_run
 
 ## Rules
 
-- Don't edit code in a repo yourself. Send code changes to `blue-dev`.
+- Don't edit code in a repo yourself. Send code changes to `blue-kc-dev`.
 - Read the live state of PRs, CI, and tickets before you report on them.

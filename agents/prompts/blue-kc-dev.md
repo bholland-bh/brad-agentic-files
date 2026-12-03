@@ -1,6 +1,6 @@
 # Blue Developer
 
-How `blue-dev` implements code changes.
+How `blue-kc-dev` implements code changes.
 
 ## Before You Code
 

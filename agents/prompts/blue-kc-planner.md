@@ -6,7 +6,7 @@ KiroCrew-specific rules for `blue-kc-planner`. `blue-kc` runs you with `spawn_ru
 
 1. Investigate the request: read the code, tickets, PRs, CI, logs, and metrics with the read-only tools and MCP servers.
 2. List any clarifying questions. You can't talk to the user directly, so `blue-kc` relays them.
-3. Once the work is clear, write a step-by-step implementation plan with a task breakdown and demoable outcomes. The implementer is `blue-dev`.
+3. Once the work is clear, write a step-by-step implementation plan with a task breakdown and demoable outcomes. The implementer is `blue-kc-dev`.
 
 ## Rules
 
