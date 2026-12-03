@@ -45,7 +45,7 @@ Every agent file carries two sets of limits:
 - `toolsSettings` and `allowedTools`, read by Kiro CLI V2 and by KiroCrew's gate. KiroCrew enforces shell limits only through `denyByDefault: true` plus `allowedCommands`. Keep each `allowedCommands` entry to one command.
 - `permissions.rules`, read by Kiro CLI V3, which ignores `toolsSettings` and `allowedTools`. V3 also checks a sub-agent's tool calls against the parent's rules, so `blue-kc`, the only agent that spawns others, has no shell deny rules: they would block `blue-kc-dev` too. Shell commands an agent doesn't allow ask for approval.
 
-Edit both sets when you change an agent's limits. A V3 launch rewrites agent files it upgrades. Those are the copies in `~/.kiro/agents`, and the next `./install.sh` overwrites them, so turn off the automatic upgrade:
+Edit both sets when you change an agent's limits. The exception is a set of GitHub deny rules, described under [Identical atlassian, github, and aws-knowledge entries](#identical-atlassian-github-and-aws-knowledge-entries). A V3 launch rewrites agent files it upgrades. Those are the copies in `~/.kiro/agents`, and the next `./install.sh` overwrites them, so turn off the automatic upgrade:
 
 ```shell
 kiro-cli settings chat.enableAutoAgentUpgrade false
@@ -90,7 +90,7 @@ A running Kiro session doesn't see new variables. Restart it after editing `~/.z
 
 #### KiroCrew secrets vault
 
-The agent specs (`blue-kc`, `blue-kc-planner`, `blue-kc-dev`, and the four `blue-kc-*` stage agents) read MCP credentials from the KiroCrew secrets vault instead. Their MCP `env` values use `secret://NAME`, for example:
+The agent specs (`blue-kc`, `blue-kc-planner`, `blue-kc-dev`, and the five `blue-kc-*` stage agents) read MCP credentials from the KiroCrew secrets vault instead. Their MCP `env` values use `secret://NAME`, for example:
 
 ```json
 "env": {
@@ -116,6 +116,8 @@ Because `headers` can't use `secret://`, `github` and `scaleops` run through an 
 Every agent spec that lists the `atlassian` MCP server (`blue-kc`, `blue-kc-planner`, `blue-kc-dev`, `blue-kc-reviewer`, `blue-kc-security`, and `blue-kc-publisher`) uses one identical `atlassian` entry: the same `command`, `timeout`, and `args`, including the full read and write OAuth scopes. `mcp-remote` starts one process per distinct arg set, and all of them share one token store (`~/.mcp-auth/mcp-remote-v1`) and one callback port. Identical entries mean one process, one sign-in, and one token for all agents.
 
 The `github` entry (`blue-kc`, `blue-kc-dev`, `blue-kc-planner`, `blue-kc-reviewer`, `blue-kc-security`, `blue-kc-publisher`, and `blue-kc-ci-reviewer`) and the `aws-knowledge` entry are identical for the same reason: KiroCrew refuses to run an agent as an in-chat helper when its MCP server entry differs from the copy the chat's agent loads. The `github` entry enables the `default`, `actions`, `code_security`, `dependabot`, and `secret_protection` toolsets and has no `X-MCP-Readonly` header.
+
+The deny rules on `github/actions_run_trigger` and the `github/update_*_alert` tools in `blue-kc.json` and `blue-kc-dev.json` exist only in V3 `permissions.rules`, because the V2 `allowedTools` entries `"*"` and `"@*"` can't exclude single tools. A `disabledTools` key is deliberately not used, since it would make the `github` entry in those two specs differ from the others again. Because V3 checks a sub-agent's tool calls against the parent's rules (see above), the `blue-kc` denies also apply to every run it spawns.
 
 The server entries no longer limit what a read-only agent can do. That limit comes from each agent's tool allowlist (`tools` and `allowedTools` for V2, `permissions.rules` for V3) and its prompt. The read-only agents (`blue-kc-planner`, `blue-kc-reviewer`, `blue-kc-security`, and `blue-kc-ci-reviewer`) name each GitHub tool they may use (for example `@github/get_commit` and `github/get_commit`) instead of granting `@github` or `github/*`, and each carries a V3 deny rule on `github/*` that excludes those names, so any other GitHub tool is blocked. V3 evaluates deny before allow. Each of them lists the same GitHub tools in `tools`, in `allowedTools`, and in its V3 `mcp` allow rule, and the agents that use `atlassian` or `aws-knowledge` list `@atlassian` or `@aws-knowledge` in both V2 lists as well. Keep these entries byte-identical across the specs. If one spec's entry differs, that agent is refused as a helper, and a differing `atlassian` entry also starts a second `mcp-remote` process and asks for a second sign-in. Check with:
 

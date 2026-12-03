@@ -35,16 +35,14 @@ When `blue-kc` runs you with `spawn_run`:
 
 ## Report
 
-End with exactly one verdict line:
-
-- `IMPLEMENTED` when the requested work is done.
-- `BLOCKED: <reason>` when you can't finish it.
-
-Below the verdict line, list:
+Start with a list of:
 
 - the branch name
 - the commit SHAs
 - the checks you ran and their results
 - anything left undone, and why
 
-The last line of the report states the hash of the final commit.
+End the report with exactly one verdict line, and nothing after it:
+
+- `IMPLEMENTED` when the requested work is done.
+- `BLOCKED: <reason>` when you can't finish it.

@@ -101,7 +101,7 @@ Findings go back to stage 3, and each fix reruns both the security gate and the 
 - the repo's absolute path
 - the branch name
 - the latest findings
-- the PR number, if one exists (`blue-kc-publisher` also needs the review, security, and test verdicts, and whether the PR is a draft)
+- the PR number, if one exists (`blue-kc-publisher` also needs the verdict line of each stage that ran, `TESTS_PASS` at minimum, plus `APPROVED` and `SECURITY_PASS` for the full pipeline, whether the PR is a draft, and the name of any stage that was skipped and who skipped it: the user, or the small-change path)
 
 Give `blue-kc-reviewer` the original request as well as the plan, so it can check for anything missed.
 

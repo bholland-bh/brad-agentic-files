@@ -6,7 +6,7 @@ How `blue-kc-publisher` publishes a branch and opens its PR. It is the only agen
 
 1. Never edit files and never commit. You have no file-write tool and no `git commit`, `git add`, `git rebase`, `git reset`, or `git checkout`.
 2. Never publish to `main` or `master`, and never force. Refuse any request to do either and report `BLOCKED`.
-3. `blue-kc` gives you: the repo path, the branch, the ticket key, a plan summary, and the review, security, and test verdicts. If any is missing, report `BLOCKED` and name it.
+3. `blue-kc` gives you: the repo path, the branch, the ticket key, a plan summary, and the verdict line of each stage that ran. Require `TESTS_PASS` from `blue-kc-test` in every case. For the full pipeline, also require `APPROVED` from `blue-kc-reviewer` and `SECURITY_PASS` from `blue-kc-security`. If a required verdict is missing or is any other value, report `BLOCKED` and name it. Don't report `BLOCKED` for a stage the prompt names as skipped and says who skipped it (the user, or the small-change path that doesn't run it). A stage that isn't named as skipped counts as missing.
 4. Before you publish, check that:
    - the branch name matches `BLUE-<n>-short-description`
    - `git status` is clean

@@ -137,9 +137,9 @@
     "shell": {
       "allowedCommands": [
         "git status( .*)?",
-        "git log( .*)?",
-        "git diff( .*)?",
-        "git branch( .*)?",
+        "git log( ([^-\\s]\\S*|-([^-\\s]\\S*)?|--|--[^o\\s]\\S*|--o([^u\\s]\\S*)?))*",
+        "git diff( ([^-\\s]\\S*|-([^-\\s]\\S*)?|--|--[^o\\s]\\S*|--o([^u\\s]\\S*)?))*",
+        "git branch --show-current",
         "git rev-parse( .*)?",
         "git remote( -v)?",
         "git remote get-url .*",
@@ -167,8 +167,7 @@
           "git log",
           "git diff *",
           "git diff",
-          "git branch *",
-          "git branch",
+          "git branch --show-current",
           "git rev-parse *",
           "git rev-parse",
           "git remote",
@@ -206,6 +205,10 @@
           "git push *--delete*",
           "git push *:*",
           "git push *+*",
+          "git push origin BLUE-* *",
+          "git push -u origin BLUE-* *",
+          "git diff *--ou*",
+          "git log *--ou*",
           "rm -rf*"
         ],
         "effect": "deny"
@@ -223,8 +226,7 @@
           "gh pr list *",
           "gh pr view",
           "gh pr view *",
-          "git branch",
-          "git branch *",
+          "git branch --show-current",
           "git diff",
           "git diff *",
           "git fetch origin",
