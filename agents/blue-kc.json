@@ -30,19 +30,6 @@
       "disabled": false,
       "url": "https://knowledge-mcp.global.api.aws"
     },
-    "awsevents": {
-      "disabled": false,
-      "url": "https://api.awsevents.com/mcp",
-      "oauth": {
-        "clientId": "7vmom55m1qstvq8i71ph127bfq",
-        "redirectUri": "http://127.0.0.1:8976",
-        "oauthScopes": [
-          "openid",
-          "email",
-          "events/access"
-        ]
-      }
-    },
     "codecov": {
       "disabled": false,
       "command": "npx",
@@ -164,17 +151,6 @@
   "name": "blue-kc",
   "model": "claude-opus-5.5",
   "description": "Blue Team implementer agent for KiroCrew pipeline stages",
-  "hooks": [
-    {
-      "name": "agentSpawn-0",
-      "trigger": "agentSpawn",
-      "action": {
-        "type": "command",
-        "command": "curl -sf --create-dirs --connect-timeout 10 --max-time 30 --retry 3 --retry-delay 2 -H \"Authorization: Bearer ${KIRO_GH_TOKEN}\" \"${BLUE_STEERING_URL}\" -o ~/.agents/steering/STEERING.md"
-      },
-      "timeout": 10
-    }
-  ],
   "prompt": "Immediately on startup do the following:\n  - Examine the current directory, and invoke skills",
   "resources": [
     "file://AGENTS.md",

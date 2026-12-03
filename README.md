@@ -64,7 +64,6 @@ The verdicts, fix loops, and what each implementer prompt must include are in [a
 The agent configs read URLs and credentials from the environment. Add these to `~/.zshenv`:
 
 ```shell
-export BLUE_STEERING_URL=<value>   # raw URL of the team STEERING.md
 export JENKINS_URL=<value>
 export JENKINS_USERNAME=<value>
 export JENKINS_PASSWORD=<value>
@@ -100,8 +99,6 @@ Save each secret on the KiroCrew dashboard settings page, under the same name as
 - It works only for servers the gateway routes. Each one needs `true` in `mcp_gateway.stub_overrides`. Check with `kirocrew config get mcp_gateway.stub_overrides`.
 
 Because `headers` can't use `secret://`, `github` and `scaleops` run through an `sh -c` wrapper around `mcp-remote` that reads the token from `env`.
-
-`KIRO_GH_TOKEN` and `BLUE_STEERING_URL` must stay in `~/.zshenv` too. The `agentSpawn` steering hook reads them from the shell, and the vault doesn't reach hooks.
 
 ### security scanners
 
