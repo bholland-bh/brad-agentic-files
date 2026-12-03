@@ -25,7 +25,7 @@ This symlinks every `steering/*.md` file into `~/.kiro/steering` (plus every `ag
 | `blue-kc-planner` | `claude-opus-5.5` | Investigates, asks clarifying questions, and returns an implementation plan to `blue-kc`. No write tool, read-only shell, never spawns agents |
 | `blue-kc-dev` | `claude-sonnet-5.5` | Implementer: commits, pushes, and opens PRs, with the workflow in `agents/prompts/blue-kc-dev.md`. Only the atlassian, aws-knowledge, github, and opentofu MCP servers |
 | `blue-kc-reviewer` | `claude-opus-5.5` | Read-only check of the branch diff against the original task and plan, for anything missed or problematic |
-| `blue-kc-security` | `claude-opus-5.5` | Read-only security review of the diff, with scanners |
+| `blue-kc-security` | `claude-opus-5.5` | Read-only security review of the diff, with scanners. Runs only when the diff touches application or infrastructure files |
 | `blue-kc-test` | `claude-haiku-5.5` | Runs the repo's tests, linters, and coverage checks without editing files |
 | `blue-kc-ci-reviewer` | `claude-haiku-5.5` | Reads GitHub checks, Jenkins builds, and Codecov coverage for the PR |
 
@@ -59,7 +59,9 @@ blue-kc-planner (questions, plan) -> blue-kc (relay to user, get approval) -> bl
   -> blue-kc-reviewer + blue-kc-security -> blue-kc-test -> blue-kc-dev (push, PR) -> blue-kc-ci-reviewer
 ```
 
-The verdicts, fix loops, and what each stage prompt must include are in [agents/prompts/blue-kc-pipeline.md](agents/prompts/blue-kc-pipeline.md). Only `blue-kc` loads that file.
+`blue-kc-security` runs only when the branch diff touches application or infrastructure files (Spring, Rails and Ruby, JavaScript and TypeScript, Flux and Kubernetes, Terraform and OpenTofu, Dockerfiles, Jenkinsfiles, GitHub workflows). `blue-kc` checks this before stage 4, using the gate in [agents/prompts/blue-kc-pipeline.md](agents/prompts/blue-kc-pipeline.md). Docs, Markdown, agent config, and steering changes skip it.
+
+The verdicts, fix loops, and what each stage prompt must include are in the same file. Only `blue-kc` loads it.
 
 ### environment variables
 

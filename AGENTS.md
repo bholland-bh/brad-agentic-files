@@ -49,7 +49,7 @@ agents/                   # Kiro agent configs, symlinked into ~/.kiro/agents
   blue-kc-planner.json    # KiroCrew planner: no write tool, read-only shell, never spawns; returns questions or a plan to blue-kc
   blue-kc-dev.json           # implementer: commits, pushes, opens PRs; atlassian, aws-knowledge, github, opentofu MCP only
   blue-kc-reviewer.json   # read-only diff review against the original task and plan
-  blue-kc-security.json   # read-only security review with scanners
+  blue-kc-security.json   # read-only security review with scanners, gated on app and infra diffs
   blue-kc-test.json       # runs tests, linters, and coverage checks
   blue-kc-ci-reviewer.json  # reads GitHub, Jenkins, and Codecov results for the PR
   prompts/                # prompt files, symlinked into ~/.kiro/prompts
