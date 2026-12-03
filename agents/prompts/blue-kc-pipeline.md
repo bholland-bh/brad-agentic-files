@@ -17,7 +17,7 @@ The pipeline that `blue-kc` runs for planned work. `blue-kc` is the only agent t
 2. `blue-kc`: relay the planner's questions or plan to the user. Send the answers back to `blue-kc-planner` until it returns a plan, then get the user's explicit approval.
 3. `blue-kc-dev`: implement the approved plan on the ticket branch and commit. Don't push or open a PR yet.
 4. `blue-kc-reviewer`, plus `blue-kc-security` when the [Security Gate](#security-gate) passes, as parallel runs. Wait for all runs started.
-5. `blue-kc-test`.
+5. `blue-kc-test`, unless the [Test Gate](#test-gate) skips it.
 6. `blue-kc-dev`: push and open a full PR, then do the Jira post-PR steps. Open a draft PR only if the user asked for a draft.
 7. `blue-kc-ci-reviewer`. Skip this stage for draft PRs.
 
@@ -33,7 +33,7 @@ The pipeline that `blue-kc` runs for planned work. `blue-kc` is the only agent t
 | `blue-kc-reviewer` | `NEEDS_CHANGES` | Back to stage 3 with the findings |
 | `blue-kc-security` | `SECURITY_PASS` | Continue once `blue-kc-reviewer` also approves |
 | `blue-kc-security` | `SECURITY_FINDINGS` | Back to stage 3 with the findings |
-| `blue-kc-test` | `TESTS_PASS` | Continue to stage 6 |
+| `blue-kc-test` | `TESTS_PASS` | Continue to stage 6 (also when the test gate skipped stage 5) |
 | `blue-kc-test` | `TESTS_FAIL` | Back to stage 3 with the failures |
 | `blue-kc-ci-reviewer` | `CI_PASS` | Report done |
 | `blue-kc-ci-reviewer` | `CI_PENDING` | Report and stop |
@@ -54,11 +54,25 @@ Before stage 4, run `git fetch origin` in the repo, then list the changed files 
 
 - When the gate passes, include the matching file list in the `blue-kc-security` prompt so it knows its scope.
 - When no file matches (docs, Markdown, agent config, steering), skip `blue-kc-security`, say "security skipped: no application or infrastructure files changed" in the report to the user, and continue as if it passed.
+- File names without a leading dot (`Dockerfile*`, `Gemfile`, `Jenkinsfile*`) match the last path segment at any depth.
 - Security stays at stage 4, in parallel with `blue-kc-reviewer`. A later security fix would force reviewer and test reruns.
+
+## Test Gate
+
+Before stage 5, inspect the repo root with read-only commands (`ls`, `git ls-files`, reading config files). This gate is repo-level, not diff-level. Run `blue-kc-test` if at least one of these exists:
+
+| Area | Matches |
+| -- | -- |
+| Local checks | `.pre-commit-config.yaml`; a task runner with lint, format, validate, or test tasks (`Makefile`, `mise.toml` tasks, `Taskfile.yml`, `justfile`); `package.json` scripts named `lint`, `format`, `typecheck`, `test`, or `check`; linter or formatter configs (`.eslintrc*`, `eslint.config.*`, `.rubocop.yml`, `checkstyle*.xml`, `spotless` in build files, `.tflint.hcl`, `.golangci.*`, `ruff.toml`, `pyproject.toml` with ruff or pytest tool sections) |
+| Tests | `src/test/`, `test/`, `tests/`, `spec/`, `__tests__/`, `e2e/`, `cypress/`, `playwright.config.*`, files named `*.test.*`, `*.spec.*`, `*_test.*`, `*_spec.rb`, `*Test.java`, `*IT.java`, and Terraform `*.tftest.hcl` |
+
+- When the gate passes, include the list of matching files in the `blue-kc-test` prompt so it knows what to run.
+- When nothing matches, skip `blue-kc-test`, say "tests skipped: no local checks or tests in this repo" in the report to the user, and continue to stage 6 as if it passed.
+- CI (stage 7) is unaffected by this gate.
 
 ## Fix Loops
 
-Findings go back to stage 3, and stage 4 reruns the gate. Fix loops stop after 3 rounds. Then report the open findings and ask the user how to proceed.
+Findings go back to stage 3, and each fix reruns both the security gate and the test gate. Fix loops stop after 3 rounds. Then report the open findings and ask the user how to proceed.
 
 ## Stage Prompts
 

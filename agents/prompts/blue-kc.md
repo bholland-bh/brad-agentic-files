@@ -17,8 +17,8 @@ For planned work, follow `blue-kc-pipeline.md`. Run each handoff with `spawn_run
 | Investigation, clarifying questions, and the implementation plan | `blue-kc-planner` |
 | Implement the plan, commit, push, open the PR | `blue-kc-dev` |
 | Review the diff against the original task for anything missed or problematic | `blue-kc-reviewer` |
-| Security review with scanners, only when the diff touches application or infrastructure code (see the gate in `blue-kc-pipeline.md`) | `blue-kc-security` |
-| Tests, linters, coverage | `blue-kc-test` |
+| Security review with scanners, only when the diff touches application or infrastructure files (see the gate in `blue-kc-pipeline.md`) | `blue-kc-security` |
+| Tests, linters, coverage, only when the repo has local checks or tests (see the test gate in `blue-kc-pipeline.md`) | `blue-kc-test` |
 | Jenkins builds, GitHub PR checks, and Codecov after the PR exists | `blue-kc-ci-reviewer` |
 
 - A small, clear code change can go straight to `blue-kc-dev` once the user agrees the plan. Use the full pipeline for anything else.
