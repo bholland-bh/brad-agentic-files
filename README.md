@@ -70,6 +70,29 @@ export KIRO_GH_TOKEN=<value>
 
 A running Kiro session doesn't see new variables. Restart it after editing `~/.zshenv`.
 
+#### KiroCrew secrets vault
+
+The KiroCrew specs (`blue-kc`, `blue-kc-planner`, and the four stage agents) read MCP credentials from the KiroCrew secrets vault instead. Their MCP `env` values use `secret://NAME`, for example:
+
+```json
+"env": {
+  "JENKINS_URL": "secret://JENKINS_URL",
+  "JENKINS_PASSWORD": "secret://JENKINS_PASSWORD"
+}
+```
+
+Save each secret on the KiroCrew dashboard settings page, under the same name as the `~/.zshenv` variable: `JENKINS_URL`, `JENKINS_USERNAME`, `JENKINS_PASSWORD`, `GRAFANA_URL`, `GRAFANA_SERVICE_ACCOUNT_TOKEN`, `SCALEOPS_URL`, `SCALEOPS_TOKEN`, `SUMO_ACCESS_ID`, `SUMO_ACCESS_KEY`, `CODECOV_API_TOKEN`, and `KIRO_GH_TOKEN`, each set to `<value>`.
+
+`secret://` rules:
+
+- It resolves only in an MCP server's `env` map, not in `headers`, `args`, `url`, or hooks.
+- The whole value must start with `secret://`.
+- It works only for servers the gateway routes. Each one needs `true` in `mcp_gateway.stub_overrides`. Check with `kirocrew config get mcp_gateway.stub_overrides`.
+
+Because `headers` can't use `secret://`, `github` and `scaleops` run through an `sh -c` wrapper around `mcp-remote` that reads the token from `env`.
+
+`KIRO_GH_TOKEN` and `BLUE_STEERING_URL` must stay in `~/.zshenv` too. The `agentSpawn` steering hook reads them from the shell, and the vault doesn't reach hooks.
+
 ### security scanners
 
 `blue-security` installs missing scanners with `mise use -g`. To install the common ones ahead of time:
