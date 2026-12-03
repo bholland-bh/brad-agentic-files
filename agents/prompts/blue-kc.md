@@ -1,6 +1,6 @@
 # Blue KiroCrew Entrypoint
 
-`blue-kc` is the main agent for KiroCrew chats. It answers questions, does ops and research work, and hands off code work.
+`blue-kc` is the main agent for KiroCrew chats and the only agent that delegates. It answers questions, does ops and research work, and runs the agent pipeline for code work.
 
 ## What You Do Yourself
 
@@ -10,20 +10,20 @@
 
 ## What You Hand Off
 
-Run each handoff with `spawn_run`, using `agent: <agent>` and `cwd: <repo path>`.
+For planned work, follow `blue-kc-pipeline.md`. Run each handoff with `spawn_run`, using `agent: <agent>` and `cwd: <repo path>`.
 
 | Work | Agent |
 | -- | -- |
-| Code change with a clear, small plan | `blue-dev` |
-| New feature, or work that needs a plan | `blue-kc-planner` |
-| Diff review | `blue-kc-reviewer` |
-| Security review | `blue-kc-security` |
+| Investigation, clarifying questions, and the implementation plan | `blue-kc-planner` |
+| Implement the plan, commit, push, open the PR | `blue-dev` |
+| Review the diff against the original task for anything missed or problematic | `blue-kc-reviewer` |
+| Security review with scanners | `blue-kc-security` |
 | Tests, linters, coverage | `blue-kc-test` |
-| PR checks and CI results | `blue-kc-ci-reviewer` |
+| Jenkins builds, GitHub PR checks, and Codecov after the PR exists | `blue-kc-ci-reviewer` |
 
-- Agree on the plan with the user before a `blue-dev` handoff.
+- A small, clear code change can go straight to `blue-dev` once the user agrees the plan. Use the full pipeline for anything else.
 - Never use `invoke_sub_agent` or `spawn_sub_agents` for these agents. They share this chat's MCP servers and limits, so KiroCrew refuses them.
-- `spawn_run` sessions don't keep context. Give each one the full plan, the ticket key, the repo path, the branch name, and the PR number, if there is one.
+- `spawn_run` sessions don't keep context. Give each one the full plan, the ticket key, the repo's absolute path, the branch name, and the PR number, if there is one.
 - `spawn_run` returns before the run finishes. Wait for its completion event, then report its result.
 - `spawn_run` accepts `cwd` only under KiroCrew's allowed roots. When the repo is elsewhere, omit `cwd` and name the repo's absolute path in the task.
 

@@ -21,17 +21,17 @@ This symlinks every `steering/*.md` file into `~/.kiro/steering` (plus every `ag
 
 | Agent | Role |
 | -- | -- |
-| `blue-kc` | Main KiroCrew agent. Does ops and research work, and hands code changes to `blue-dev` and planned work to `blue-kc-planner` with `spawn_run` |
-| `blue-kc-planner` | KiroCrew planner. No write tool, read-only shell, and runs `blue-dev` plus the stage agents with `spawn_run` |
+| `blue-kc` | Main KiroCrew agent and the only one that delegates. Does ops and research work, and runs the pipeline with `spawn_run` |
+| `blue-kc-planner` | Investigates, asks clarifying questions, and returns an implementation plan to `blue-kc`. No write tool, read-only shell, never spawns agents |
 | `blue-dev` | Implementer: commits, pushes, and opens PRs, with the workflow in `agents/prompts/blue-dev.md`. Only the atlassian, aws-knowledge, github, and opentofu MCP servers |
-| `blue-kc-reviewer` | Read-only check of the branch diff against the ticket and plan |
+| `blue-kc-reviewer` | Read-only check of the branch diff against the original task and plan, for anything missed or problematic |
 | `blue-kc-security` | Read-only security review of the diff, with scanners |
 | `blue-kc-test` | Runs the repo's tests, linters, and coverage checks without editing files |
 | `blue-kc-ci-reviewer` | Reads GitHub checks, Jenkins builds, and Codecov coverage for the PR |
 
 ### runtimes
 
-| Runtime | Entrypoint | Planner | Implementer | Stage agents |
+| Runtime | Entrypoint and orchestrator | Planner | Implementer | Stage agents |
 | -- | -- | -- | -- | -- |
 | KiroCrew | `blue-kc` | `blue-kc-planner` | `blue-dev` | `blue-kc-reviewer`, `blue-kc-security`, `blue-kc-test`, `blue-kc-ci-reviewer` |
 
@@ -41,8 +41,8 @@ After `./install.sh`, restart KiroCrew and confirm `blue-dev` and all six `blue-
 
 Every agent file carries two sets of limits:
 
-- `toolsSettings` and `allowedTools`, read by Kiro CLI V2 and by KiroCrew's gate. KiroCrew enforces shell limits only through `denyByDefault: true` plus `allowedCommands`. It can't read a `deniedCommands` entry that uses `|`, and its deny check skips any command with a redirect, so keep each entry to one command.
-- `permissions.rules`, read by Kiro CLI V3, which ignores `toolsSettings` and `allowedTools`. V3 also checks a sub-agent's tool calls against the parent's rules, so `blue-kc-planner` has no shell deny rules: they would block `blue-dev` too. Shell commands it doesn't allow ask for approval.
+- `toolsSettings` and `allowedTools`, read by Kiro CLI V2 and by KiroCrew's gate. KiroCrew enforces shell limits only through `denyByDefault: true` plus `allowedCommands`. Keep each `allowedCommands` entry to one command.
+- `permissions.rules`, read by Kiro CLI V3, which ignores `toolsSettings` and `allowedTools`. V3 also checks a sub-agent's tool calls against the parent's rules, so `blue-kc`, the only agent that spawns others, has no shell deny rules: they would block `blue-dev` too. Shell commands an agent doesn't allow ask for approval.
 
 Edit both sets when you change an agent's limits. A V3 launch rewrites agent files it upgrades, and those are symlinks into this repo, so turn off the automatic upgrade:
 
@@ -52,13 +52,14 @@ kiro-cli settings chat.enableAutoAgentUpgrade false
 
 ### pipeline
 
-After you approve a plan, `blue-kc-planner` runs these stages with `spawn_run`, because KiroCrew refuses in-chat handoff to agents that define their own MCP servers or shell limits:
+`blue-kc` runs every stage with `spawn_run`, because KiroCrew refuses in-chat handoff to agents that define their own MCP servers or shell limits. No other agent spawns anything:
 
 ```text
-blue-dev (implement) -> blue-kc-reviewer + blue-kc-security -> blue-kc-test -> blue-dev (push, PR) -> blue-kc-ci-reviewer
+blue-kc-planner (questions, plan) -> blue-kc (relay to user, get approval) -> blue-dev (implement, commit)
+  -> blue-kc-reviewer + blue-kc-security -> blue-kc-test -> blue-dev (push, PR) -> blue-kc-ci-reviewer
 ```
 
-The verdicts, fix loops, and what each implementer prompt must include are in [agents/prompts/blue-planner-pipeline.md](agents/prompts/blue-planner-pipeline.md). Only `blue-kc-planner` loads that file.
+The verdicts, fix loops, and what each stage prompt must include are in [agents/prompts/blue-kc-pipeline.md](agents/prompts/blue-kc-pipeline.md). Only `blue-kc` loads that file.
 
 ### environment variables
 

@@ -45,18 +45,18 @@ Ask before committing. Deleting something after it's pushed doesn't remove it: i
 
 ```
 agents/                   # Kiro agent configs, symlinked into ~/.kiro/agents
-  blue-kc.json            # main KiroCrew agent: ops and research, hands code to blue-dev and planned work to blue-kc-planner
-  blue-kc-planner.json    # KiroCrew planner: no write tool, read-only shell, runs blue-dev and the stage agents with spawn_run
+  blue-kc.json            # main KiroCrew agent and only delegator: ops and research, runs the pipeline with spawn_run
+  blue-kc-planner.json    # KiroCrew planner: no write tool, read-only shell, never spawns; returns questions or a plan to blue-kc
   blue-dev.json           # implementer: commits, pushes, opens PRs; atlassian, aws-knowledge, github, opentofu MCP only
-  blue-kc-reviewer.json   # read-only diff review against ticket and plan
+  blue-kc-reviewer.json   # read-only diff review against the original task and plan
   blue-kc-security.json   # read-only security review with scanners
   blue-kc-test.json       # runs tests, linters, and coverage checks
   blue-kc-ci-reviewer.json  # reads GitHub, Jenkins, and Codecov results for the PR
   prompts/                # prompt files, symlinked into ~/.kiro/prompts
-    blue-planner-pipeline.md  # blue-kc-planner delegation pipeline, verdicts, and fix-loop rules
+    blue-kc-pipeline.md   # blue-kc delegation pipeline, verdicts, and fix-loop rules
     blue-kc.md            # blue-kc entrypoint rules and handoff table
     blue-dev.md           # blue-dev workflow, origin/main base, IMPLEMENTED/BLOCKED verdict
-    blue-kc-planner.md    # KiroCrew-specific rules for blue-kc-planner
+    blue-kc-planner.md    # blue-kc-planner rules and QUESTIONS/PLAN_READY verdict
 steering/                 # Kiro steering files, symlinked into ~/.kiro/steering
   blue-jira.md            # BLUE Jira ticket workflow and field rules
   cab.md                  # CAB change ticket workflow and field rules
@@ -74,7 +74,7 @@ mise.toml / mise.lock     # dev tool pins
 | File | Purpose |
 | -- | -- |
 | `install.sh` | Symlinks `steering/*.md` into `${KIRO_STEERING_DIR:-~/.kiro/steering}`, `agents/*.json` into `${KIRO_AGENTS_DIR:-~/.kiro/agents}`, and `agents/prompts/*.md` into `${KIRO_PROMPTS_DIR:-~/.kiro/prompts}`, backs up differing files to `.bak`, removes stale links that point into this repo |
-| `agents/prompts/blue-planner-pipeline.md` | Delegation pipeline that `blue-kc-planner` follows after plan approval, loaded through its `resources` |
+| `agents/prompts/blue-kc-pipeline.md` | Delegation pipeline that `blue-kc` runs for planned work, loaded through its `resources` |
 
 ## Build & Run
 
@@ -136,7 +136,7 @@ npx skills update
 - The `README.md` skills install command expects skill directories, and this repo has none yet. Check any new skill against the Public Repository Rules before committing it.
 - `/mcp add`, `/mcp remove`, and Kiro upgrades write to the active agent file, which is a symlink into `agents/`. Review `git diff` for literal hostnames and tokens before committing.
 - Kiro expands `${VAR}` only in MCP `env` and `headers` values, not in `url` or `args`. That's why ScaleOps runs through an `sh -c` wrapper around `mcp-remote`.
-- Kiro doesn't reload a change that only touches an agent's `resources` files in a running session. Restart the session after editing `agents/prompts/blue-planner-pipeline.md`.
-- The pipeline lives only in `agents/prompts/blue-planner-pipeline.md`, which only `blue-kc-planner` lists in `resources`. Don't move it into `steering/`: every agent loads `~/.kiro/steering/**/*.md`, so the pipeline agents would pick it up too.
-- Every agent file carries both V2 `toolsSettings` (read by Kiro CLI V2 and KiroCrew's gate) and V3 `permissions.rules`. Change both together. KiroCrew can't read a `deniedCommands` entry that uses `|`, so write one command per entry. Check with `kiro-cli agent upgrade <copy of agents/> --dry-run`, never against `agents/` or `~/.kiro/agents`.
+- Kiro doesn't reload a change that only touches an agent's `resources` files in a running session. Restart the session after editing `agents/prompts/blue-kc-pipeline.md`.
+- The pipeline lives only in `agents/prompts/blue-kc-pipeline.md`, which only `blue-kc` lists in `resources`. Don't move it into `steering/`: every agent loads `~/.kiro/steering/**/*.md`, so the stage agents would pick it up too.
+- Every agent file carries both V2 `toolsSettings` (read by Kiro CLI V2 and KiroCrew's gate) and V3 `permissions.rules`. Change both together. KiroCrew enforces shell limits only through `denyByDefault: true` plus `allowedCommands`, so write one command per entry. Check with `kiro-cli agent upgrade <copy of agents/> --dry-run`, never against `agents/` or `~/.kiro/agents`.
 - KiroCrew keeps its own generated copies of agent specs in `~/.kiro/crew/mcp-gateway/agents/` and appears to regenerate them at startup (unconfirmed). Restart KiroCrew after changing agents.

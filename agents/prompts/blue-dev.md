@@ -27,7 +27,7 @@ How `blue-dev` implements code changes.
 
 ## Pipeline Stage
 
-When `blue-kc` or `blue-kc-planner` runs you with `spawn_run`:
+When `blue-kc` runs you with `spawn_run`:
 
 - Do only what the prompt asks.
 - Follow the plan exactly. Don't re-plan or widen the scope.

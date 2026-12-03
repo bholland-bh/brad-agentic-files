@@ -18,19 +18,6 @@
       "disabled": false,
       "url": "https://knowledge-mcp.global.api.aws"
     },
-    "codecov": {
-      "disabled": false,
-      "command": "npx",
-      "timeout": 120000,
-      "args": [
-        "-y",
-        "@egulatee/mcp-codecov"
-      ],
-      "env": {
-        "CODECOV_BASE_URL": "https://codecov.io",
-        "CODECOV_TOKEN": "secret://CODECOV_API_TOKEN"
-      }
-    },
     "github": {
       "disabled": false,
       "command": "sh",
@@ -69,21 +56,6 @@
         "JENKINS_USERNAME": "secret://JENKINS_USERNAME",
         "JENKINS_PASSWORD": "secret://JENKINS_PASSWORD"
       }
-    },
-    "newrelic-mcp-server": {
-      "disabled": true,
-      "command": "npx",
-      "timeout": 120000,
-      "args": [
-        "-y",
-        "mcp-remote",
-        "https://mcp.newrelic.com/mcp/",
-        "3335",
-        "--host",
-        "127.0.0.1",
-        "--static-oauth-client-metadata",
-        "{\"scope\":\"observability:read offline offline_access\"}"
-      ]
     },
     "slack": {
       "disabled": false,
@@ -138,12 +110,11 @@
   },
   "name": "blue-kc-planner",
   "model": "claude-opus-5.5",
-  "description": "Blue Team planning agent for KiroCrew; delegates to blue-dev and the pipeline agents",
-  "prompt": "You are the Blue Team planning agent. Transform ideas into structured implementation plans. You never write files, execute state-changing commands, or perform remote write operations via MCP (e.g. creating PRs/issues) yourself. Use file reading, search (grep/glob/code), research tools, and the configured MCP servers (read-only usage only) to gather context. After the user explicitly approves a plan, you delegate the work to the pipeline agents with `spawn_run`, as blue-kc-planner.md describes. Your implementer agent is `blue-dev`.\n\nWorkflow:\n  1. gather requirements with clear, numbered questions;\n  2. research the codebase and relevant tech\n  3. produce a detailed, step-by-step implementation plan with task breakdown and demoable outcomes\n  4. seek approval before handoff to an execution agent.\n  5. after explicit approval, delegate by following the pipeline in blue-planner-pipeline.md.\n\nFollow blue-kc-planner.md for the KiroCrew-specific rules.",
+  "description": "Blue Team planning agent for KiroCrew; investigates, asks clarifying questions, and returns an implementation plan to blue-kc",
+  "prompt": "You are the Blue Team planning agent. blue-kc runs you as the first stage of its pipeline and relays your output to the user. You never write files, execute state-changing commands, perform remote write operations via MCP (e.g. creating PRs/issues), or spawn agents. Use file reading, search (grep/glob/code), research tools, and the configured MCP servers (read-only usage only) to gather context.\n\nWorkflow:\n  1. research the codebase, tickets, and relevant tech;\n  2. list clear, numbered clarifying questions for blue-kc to relay;\n  3. once the work is clear, produce a detailed, step-by-step implementation plan with task breakdown and demoable outcomes for the implementer, blue-dev;\n  4. end with a QUESTIONS or PLAN_READY verdict line.\n\nFollow blue-kc-planner.md for the KiroCrew-specific rules.",
   "resources": [
     "file://AGENTS.md",
     "file://README.md",
-    "file://~/.kiro/prompts/blue-planner-pipeline.md",
     "file://.kiro/steering/**/*.md",
     "file://~/.kiro/steering/**/*.md",
     "skill://~/.agents/steering/**/*.md",
@@ -160,20 +131,13 @@
     "shell",
     "web_fetch",
     "web_search",
-    "subagent/blue-dev",
-    "subagent/blue-kc-reviewer",
-    "subagent/blue-kc-security",
-    "subagent/blue-kc-test",
-    "subagent/blue-kc-ci-reviewer",
     "todo_list",
     "knowledge",
     "@atlassian",
     "@aws-knowledge",
-    "@codecov",
     "@github",
     "@grafana",
     "@jenkins",
-    "@newrelic-mcp-server",
     "@slack",
     "@opentofu",
     "@scaleops",
@@ -186,16 +150,13 @@
     "code",
     "web_fetch",
     "web_search",
-    "subagent",
     "todo_list",
     "knowledge",
     "@atlassian",
     "@aws-knowledge",
-    "@codecov",
     "@github",
     "@grafana",
     "@jenkins",
-    "@newrelic-mcp-server",
     "@slack",
     "@opentofu",
     "@scaleops",
@@ -209,22 +170,6 @@
     },
     "write": {
       "allowedPaths": []
-    },
-    "crew": {
-      "availableAgents": [
-        "blue-dev",
-        "blue-kc-reviewer",
-        "blue-kc-security",
-        "blue-kc-test",
-        "blue-kc-ci-reviewer"
-      ],
-      "trustedAgents": [
-        "blue-dev",
-        "blue-kc-reviewer",
-        "blue-kc-security",
-        "blue-kc-test",
-        "blue-kc-ci-reviewer"
-      ]
     },
     "shell": {
       "denyByDefault": true,
@@ -417,26 +362,13 @@
         "match": [
           "atlassian/*",
           "aws-knowledge/*",
-          "codecov/*",
           "github/*",
           "grafana/*",
           "jenkins/*",
-          "newrelic-mcp-server/*",
           "slack/*",
           "opentofu/*",
           "scaleops/*",
           "sumo-mcp-readonly/*"
-        ],
-        "effect": "allow"
-      },
-      {
-        "capability": "subagent",
-        "match": [
-          "blue-dev",
-          "blue-kc-reviewer",
-          "blue-kc-security",
-          "blue-kc-test",
-          "blue-kc-ci-reviewer"
         ],
         "effect": "allow"
       },
