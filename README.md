@@ -21,27 +21,24 @@ This symlinks every `steering/*.md` file into `~/.kiro/steering` (plus every `ag
 
 | Agent | Role |
 | -- | -- |
-| `blue` | Implements, commits, pushes, and opens PRs |
-| `blue-planner` | Plans with the user, then runs the pipeline below with the `subagent` tool. Never writes files or performs remote writes itself |
-| `blue-reviewer` | Read-only check of the branch diff against the ticket and plan |
-| `blue-security` | Read-only security review of the diff, with scanners |
-| `blue-test` | Runs the repo's tests, linters, and coverage checks without editing files |
-| `blue-ci-reviewer` | Reads GitHub checks, Jenkins builds, and Codecov coverage for the PR |
-| `blue-kc` | KiroCrew copy of `blue`, with the stage contract in `agents/prompts/blue-kc.md` |
 | `blue-kc-planner` | KiroCrew planner. No write tool, read-only shell, and runs `blue-kc` plus the stage agents with `spawn_run` |
+| `blue-kc` | KiroCrew implementer: commits, pushes, and opens PRs, with the stage contract in `agents/prompts/blue-kc.md` |
+| `blue-kc-reviewer` | Read-only check of the branch diff against the ticket and plan |
+| `blue-kc-security` | Read-only security review of the diff, with scanners |
+| `blue-kc-test` | Runs the repo's tests, linters, and coverage checks without editing files |
+| `blue-kc-ci-reviewer` | Reads GitHub checks, Jenkins builds, and Codecov coverage for the PR |
 
 ### runtimes
 
 | Runtime | Planner | Implementer | Stage agents |
 | -- | -- | -- | -- |
-| Kiro CLI | `blue-planner` | `blue` | `blue-reviewer`, `blue-security`, `blue-test`, `blue-ci-reviewer` |
-| KiroCrew | `blue-kc-planner` | `blue-kc` | `blue-reviewer`, `blue-security`, `blue-test`, `blue-ci-reviewer` |
+| KiroCrew | `blue-kc-planner` | `blue-kc` | `blue-kc-reviewer`, `blue-kc-security`, `blue-kc-test`, `blue-kc-ci-reviewer` |
 
-After `./install.sh`, restart KiroCrew and confirm all eight `blue*` agents appear in `~/.kiro/crew/mcp-gateway/agents/`.
+After `./install.sh`, restart KiroCrew and confirm all six `blue-kc*` agents appear in `~/.kiro/crew/mcp-gateway/agents/`. Rerunning `./install.sh` also removes links in `~/.kiro/agents` that point to deleted or renamed files in this repo.
 
 ### Kiro CLI V2 and V3 settings
 
-The `blue-kc*` and stage agent files carry two sets of limits:
+Every agent file carries two sets of limits:
 
 - `toolsSettings` and `allowedTools`, read by Kiro CLI V2 and by KiroCrew's gate. KiroCrew enforces shell limits only through `denyByDefault: true` plus `allowedCommands`. It can't read a `deniedCommands` entry that uses `|`, and its deny check skips any command with a redirect, so keep each entry to one command.
 - `permissions.rules`, read by Kiro CLI V3, which ignores `toolsSettings` and `allowedTools`. V3 also checks a sub-agent's tool calls against the parent's rules, so `blue-kc-planner` has no shell deny rules: they would block `blue-kc` too. Shell commands it doesn't allow ask for approval.
@@ -54,13 +51,13 @@ kiro-cli settings chat.enableAutoAgentUpgrade false
 
 ### pipeline
 
-After you approve a plan, `blue-planner` runs these stages with the `subagent` tool. `blue-kc-planner` runs the same stages with `spawn_run`, with `blue-kc` as the implementer, because KiroCrew refuses in-chat handoff to agents that define their own MCP servers or shell limits:
+After you approve a plan, `blue-kc-planner` runs these stages with `spawn_run`, because KiroCrew refuses in-chat handoff to agents that define their own MCP servers or shell limits:
 
 ```text
-blue (implement) -> blue-reviewer + blue-security -> blue-test -> blue (push, PR) -> blue-ci-reviewer
+blue-kc (implement) -> blue-kc-reviewer + blue-kc-security -> blue-kc-test -> blue-kc (push, PR) -> blue-kc-ci-reviewer
 ```
 
-The verdicts, fix loops, and what each implementer prompt must include are in [agents/prompts/blue-planner-pipeline.md](agents/prompts/blue-planner-pipeline.md). Only the two planners load that file.
+The verdicts, fix loops, and what each implementer prompt must include are in [agents/prompts/blue-planner-pipeline.md](agents/prompts/blue-planner-pipeline.md). Only `blue-kc-planner` loads that file.
 
 ### environment variables
 
@@ -85,7 +82,7 @@ A running Kiro session doesn't see new variables. Restart it after editing `~/.z
 
 #### KiroCrew secrets vault
 
-The KiroCrew specs (`blue-kc`, `blue-kc-planner`, and the four stage agents) read MCP credentials from the KiroCrew secrets vault instead. Their MCP `env` values use `secret://NAME`, for example:
+The agent specs (`blue-kc`, `blue-kc-planner`, and the four `blue-kc-*` stage agents) read MCP credentials from the KiroCrew secrets vault instead. Their MCP `env` values use `secret://NAME`, for example:
 
 ```json
 "env": {
@@ -108,7 +105,7 @@ Because `headers` can't use `secret://`, `github` and `scaleops` run through an 
 
 ### security scanners
 
-`blue-security` installs missing scanners with `mise use -g`. To install the common ones ahead of time:
+`blue-kc-security` installs missing scanners with `mise use -g`. To install the common ones ahead of time:
 
 ```shell
 mise use -g gitleaks osv-scanner pipx:semgrep
