@@ -53,14 +53,19 @@
       ],
       "env": {
         "CODECOV_BASE_URL": "https://codecov.io",
-        "CODECOV_TOKEN": "${CODECOV_API_TOKEN}"
+        "CODECOV_TOKEN": "secret://CODECOV_API_TOKEN"
       }
     },
     "github": {
       "disabled": false,
-      "url": "https://api.githubcopilot.com/mcp/",
-      "headers": {
-        "Authorization": "Bearer ${KIRO_GH_TOKEN}"
+      "command": "sh",
+      "timeout": 120000,
+      "args": [
+        "-c",
+        "exec npx -y mcp-remote https://api.githubcopilot.com/mcp/ --transport http-only --header \"Authorization: Bearer $GH_MCP_TOKEN\""
+      ],
+      "env": {
+        "GH_MCP_TOKEN": "secret://KIRO_GH_TOKEN"
       }
     },
     "grafana": {
@@ -71,8 +76,8 @@
         "--disable-write"
       ],
       "env": {
-        "GRAFANA_URL": "${GRAFANA_URL}",
-        "GRAFANA_SERVICE_ACCOUNT_TOKEN": "${GRAFANA_SERVICE_ACCOUNT_TOKEN}"
+        "GRAFANA_URL": "secret://GRAFANA_URL",
+        "GRAFANA_SERVICE_ACCOUNT_TOKEN": "secret://GRAFANA_SERVICE_ACCOUNT_TOKEN"
       }
     },
     "jenkins": {
@@ -85,9 +90,9 @@
         "--read-only"
       ],
       "env": {
-        "JENKINS_URL": "${JENKINS_URL}",
-        "JENKINS_USERNAME": "${JENKINS_USERNAME}",
-        "JENKINS_PASSWORD": "${JENKINS_PASSWORD}"
+        "JENKINS_URL": "secret://JENKINS_URL",
+        "JENKINS_USERNAME": "secret://JENKINS_USERNAME",
+        "JENKINS_PASSWORD": "secret://JENKINS_PASSWORD"
       }
     },
     "newrelic-mcp-server": {
@@ -136,7 +141,11 @@
       "args": [
         "-c",
         "exec npx -y mcp-remote \"$SCALEOPS_URL\" --header \"Authorization: Bearer $SCALEOPS_TOKEN\""
-      ]
+      ],
+      "env": {
+        "SCALEOPS_URL": "secret://SCALEOPS_URL",
+        "SCALEOPS_TOKEN": "secret://SCALEOPS_TOKEN"
+      }
     },
     "sumo-mcp-readonly": {
       "disabled": false,
@@ -146,8 +155,8 @@
         "sumo-mcp-readonly"
       ],
       "env": {
-        "SUMO_ACCESS_ID": "${SUMO_ACCESS_ID}",
-        "SUMO_ACCESS_KEY": "${SUMO_ACCESS_KEY}",
+        "SUMO_ACCESS_ID": "secret://SUMO_ACCESS_ID",
+        "SUMO_ACCESS_KEY": "secret://SUMO_ACCESS_KEY",
         "SUMO_API_BASE_URL": "https://api.sumologic.com/api"
       }
     }
