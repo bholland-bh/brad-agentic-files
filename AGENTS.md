@@ -50,7 +50,7 @@ agents/                   # Kiro agent configs, symlinked into ~/.kiro/agents
   blue-kc-dev.json           # implementer: commits, pushes, opens PRs; atlassian, aws-knowledge, github, opentofu MCP only
   blue-kc-reviewer.json   # read-only diff review against the original task and plan
   blue-kc-security.json   # read-only security review with scanners, gated on app and infra diffs
-  blue-kc-test.json       # runs tests, linters, and coverage checks
+  blue-kc-test.json       # runs tests and coverage, gated on repo tests
   blue-kc-ci-reviewer.json  # reads GitHub, Jenkins, and Codecov results for the PR
   prompts/                # prompt files, symlinked into ~/.kiro/prompts
     blue-kc-pipeline.md   # blue-kc delegation pipeline, verdicts, and fix-loop rules
