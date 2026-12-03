@@ -85,7 +85,8 @@
     "@github/search_pull_requests",
     "@github/search_repositories",
     "@github/search_users",
-    "@github/update_pull_request"
+    "@github/update_pull_request",
+    "@github/update_pull_request_branch"
   ],
   "allowedTools": [
     "read",
@@ -129,7 +130,8 @@
     "@github/search_pull_requests",
     "@github/search_repositories",
     "@github/search_users",
-    "@github/update_pull_request"
+    "@github/update_pull_request",
+    "@github/update_pull_request_branch"
   ],
   "toolsSettings": {
     "shell": {
@@ -142,6 +144,8 @@
         "git remote( -v)?",
         "git remote get-url( [^\\s\"'\\\\$`;&|<>(){}*?\\[]+)+",
         "git fetch origin",
+        "git rebase -S origin/main",
+        "git rebase --abort",
         "git push( -u)? origin BLUE-[0-9]+-[A-Za-z0-9._/-]+",
         "gh pr create( --draft)? --fill --base main --head BLUE-[0-9]+-[A-Za-z0-9._/-]+",
         "gh pr view( [^\\s\"'\\\\$`;&|<>(){}*?\\[]+)*",
@@ -172,6 +176,8 @@
           "git remote -v",
           "git remote get-url *",
           "git fetch origin",
+          "git rebase -S origin/main",
+          "git rebase --abort",
           "git push -u origin BLUE-0*",
           "git push -u origin BLUE-1*",
           "git push -u origin BLUE-2*",
@@ -227,8 +233,8 @@
           "git add",
           "git commit *",
           "git commit",
-          "git rebase *",
-          "git rebase",
+          "git rebase -S origin/main *",
+          "git rebase --abort *",
           "git reset *",
           "git reset",
           "git checkout *",
@@ -309,6 +315,8 @@
           "git diff",
           "git diff *",
           "git fetch origin",
+          "git rebase -S origin/main",
+          "git rebase --abort",
           "git log",
           "git log *",
           "git push -u origin BLUE-0*",
@@ -386,7 +394,8 @@
           "github/search_pull_requests",
           "github/search_repositories",
           "github/search_users",
-          "github/update_pull_request"
+          "github/update_pull_request",
+          "github/update_pull_request_branch"
         ],
         "effect": "allow"
       },
@@ -423,7 +432,8 @@
           "github/search_pull_requests",
           "github/search_repositories",
           "github/search_users",
-          "github/update_pull_request"
+          "github/update_pull_request",
+          "github/update_pull_request_branch"
         ],
         "effect": "deny"
       },

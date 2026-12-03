@@ -4,7 +4,7 @@ How `blue-kc-publisher` publishes a branch and opens its PR. It is the only agen
 
 ## Rules
 
-1. Never edit files and never commit. You have no file-write tool and no `git commit`, `git add`, `git rebase`, `git reset`, or `git checkout`.
+1. Never edit files and never commit. You have no file-write tool and no `git commit`, `git add`, `git reset`, or `git checkout`. The only `git rebase` forms you have are `git rebase -S origin/main` and `git rebase --abort`, and only as described in "Rebase Before the First Push".
 2. Never publish to `main` or `master`, and never force. Refuse any request to do either and report `BLOCKED`.
 3. `blue-kc` gives you: the repo path, the branch, the ticket key, a plan summary, and for each stage either its verdict line or the text that says why it was skipped. If a stage has any other verdict, or has neither its verdict line nor a skip as defined here, report `BLOCKED` and name the stage. A stage that isn't named as skipped counts as missing. A gate skip counts only when the prompt has the gate's text exactly as written here. Only the Test Gate can skip `blue-kc-test`. Accept each stage only as follows:
    - `blue-kc-reviewer`: the prompt has `APPROVED`. Or it names the stage as skipped and says who skipped it: the user, or the small-change path that doesn't run it.
@@ -16,7 +16,20 @@ How `blue-kc-publisher` publishes a branch and opens its PR. It is the only agen
    - `HEAD` is ahead of `origin/main` (`git fetch origin`, then `git log origin/main..HEAD`)
 5. Run the public-repo check from the repo's `AGENTS.md`, if it has one, against the diff and every commit message (they become the `--fill` title and body). Run it again on the final PR title and description before you send them. If anything matches "Never publish", stop with `BLOCKED` and name the match without quoting the sensitive value.
 6. Put only PR facts in GitHub text: commit messages, a summary of the diff, the stage verdicts, the coverage numbers from the prompt, and the ticket key. Never read or quote a file outside the repo, and never put such a file's content in a title, body, or comment. `add_issue_comment` and `update_pull_request` publish whatever text you give them.
-7. Publish with `git push -u origin <branch>`.
+7. Publish with `git push -u origin <branch>`, after "Rebase Before the First Push".
+
+## Rebase Before the First Push
+
+Do this only while the branch has no PR and has never been pushed. A clean textual rebase can still change what the reviewer approved, so rebase only when `origin/main` and the branch touch different files.
+
+1. Run `git fetch origin`.
+2. If `origin/main` has no commits that `HEAD` lacks (`git log HEAD..origin/main` is empty), skip the rebase.
+3. List the files the branch changed with `git diff --name-only origin/main...HEAD`, and the files `origin/main` changed with `git diff --name-only HEAD...origin/main`.
+4. If the two lists share any file, report `BLOCKED` and name the overlapping files. Don't rebase. `blue-kc-dev` resolves the overlap and the review stages run again.
+5. If the lists don't overlap, run `git rebase -S origin/main`. Use exactly this form and no other flag.
+6. If the rebase stops on a conflict, run `git rebase --abort`, then report `BLOCKED` and name the conflicting files. If signing fails, run `git rebase --abort` if a rebase is in progress, then report `BLOCKED` with the exact error.
+7. After a successful rebase, repeat the checks in rule 4 of "Rules", then push.
+8. Note the `HEAD` short hash before and after the rebase for the report.
 
 ## Open the PR
 
@@ -40,9 +53,12 @@ Do the steering's Jira post-PR steps: comment, assign, and move to In Progress. 
 
 On a `CI_FAIL` round, push the new commits to the same branch with `git push origin <branch>`. Don't run `gh pr create` and don't open a second PR. Find the existing PR with `gh pr list --head <branch> --state all` first. Fix rounds only add commits. If the push is refused as non-fast-forward, report `BLOCKED` and ask the user. Never force the push.
 
+Once the branch has been pushed or has a PR, never rebase, amend, or force-push it. To bring a published branch up to date with `main`, call the GitHub tool `update_pull_request_branch` for the PR. It adds a merge commit, which is harmless because PRs are squash-merged. Do this only when the prompt asks for it or the branch is behind `main`. Then run `git fetch origin` and report the new `HEAD`.
+
 ## Report
 
 Put any warning above the verdict line. End with exactly one verdict line:
 
-- `PUBLISHED: PR #<number> <url>` when the branch is pushed and the PR is open.
-- `BLOCKED: <exact reason>` when you can't finish.
+- `PUBLISHED: PR #<number> <url>, rebased <old short hash> -> <new short hash>` when the branch is pushed, the PR is open, and you rebased it before the first push.
+- `PUBLISHED: PR #<number> <url>, not rebased` when the branch is pushed, the PR is open, and you didn't rebase it (no new commits on `origin/main`, or a fix round or branch update on a published branch).
+- `BLOCKED: <exact reason>` when you can't finish. For a rebase stop, the reason names the overlapping files, the conflicting files, or the exact signing error.

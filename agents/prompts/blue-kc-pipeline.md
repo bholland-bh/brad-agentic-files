@@ -19,7 +19,7 @@ The pipeline that `blue-kc` runs for planned work. `blue-kc` is the only agent t
 3. `blue-kc-dev`: implement the approved plan on the ticket branch. Before it commits, it runs the repo's local checks (pre-commit, linters, formatters) and fixes failures. Fix-loop reruns of this stage run them again. It never pushes or opens a PR.
 4. `blue-kc-reviewer`, plus `blue-kc-security` when the [Security Gate](#security-gate) passes, as parallel runs. Wait for all runs started.
 5. `blue-kc-test`: runs unit, integration, and UI tests and coverage only, unless the [Test Gate](#test-gate) skips it. It doesn't run pre-commit, linters, or formatters.
-6. `blue-kc-publisher`: push the branch and open a full PR, then do the Jira post-PR steps. Open a draft PR only if the user asked for a draft.
+6. `blue-kc-publisher`: rebase the unpublished branch onto `origin/main` when no changed files overlap (otherwise it returns `BLOCKED` naming the overlap or conflict, and stage 3 resolves it and the review stages run again), push the branch, and open a full PR, then do the Jira post-PR steps. Open a draft PR only if the user asked for a draft. For a published branch it never rebases: it uses `update_pull_request_branch`.
 7. `blue-kc-ci-reviewer`. Skip this stage for draft PRs.
 
 ## Verdicts
@@ -36,8 +36,9 @@ The pipeline that `blue-kc` runs for planned work. `blue-kc` is the only agent t
 | `blue-kc-security` | `SECURITY_FINDINGS` | Back to stage 3 with the findings |
 | `blue-kc-test` | `TESTS_PASS` | Continue to stage 6 (also when the test gate skipped stage 5) |
 | `blue-kc-test` | `TESTS_FAIL` | Back to stage 3 with the failures |
-| `blue-kc-publisher` | `PUBLISHED` | Continue to stage 7. For a draft PR, report done. Tell the user about any warning the publisher reported |
-| `blue-kc-publisher` | `BLOCKED` | Report the reason and ask the user how to proceed |
+| `blue-kc-publisher` | `PUBLISHED` | Continue to stage 7. For a draft PR, report done. Tell the user about any warning the publisher reported, and whether it rebased (the verdict line gives the old and new `HEAD`) |
+| `blue-kc-publisher` | `BLOCKED` naming overlapping or conflicting files from the pre-push rebase, or a rebase signing error | Back to stage 3 with the files (or ask the user about the signing error). After the fix, run stages 4 and 5 again (each gate applies), then stage 6 |
+| `blue-kc-publisher` | `BLOCKED` for any other reason | Report the reason and ask the user how to proceed |
 | `blue-kc-ci-reviewer` | `CI_PASS` | Report done |
 | `blue-kc-ci-reviewer` | `CI_PENDING` | Report and stop |
 | `blue-kc-ci-reviewer` | `CI_FAIL` | Back to stage 3, then stages 4 and 5 (each gate applies), then `blue-kc-publisher` pushes to the same PR, then stage 7 |
@@ -92,7 +93,7 @@ A model that doesn't support a level ignores it. On a fix-loop round, raise `blu
 
 Findings go back to stage 3, and each fix reruns both the security gate and the test gate. Fix loops stop after 3 rounds. Then report the open findings and ask the user how to proceed.
 
-`blue-kc-dev` must not rebase or amend a branch that was already published. Fix rounds add new commits. If a push is refused as non-fast-forward, `blue-kc-publisher` reports `BLOCKED` and asks the user. It never forces the push.
+`blue-kc-dev` must not rebase or amend a branch that was already published, but it may on an unpublished one (for example to resolve a rebase `BLOCKED` from stage 6). Fix rounds on a published branch add new commits. `blue-kc-publisher` rebases an unpublished branch only when no files overlap with `origin/main`, and otherwise returns `BLOCKED` so stage 3 resolves it. For a published branch it uses `update_pull_request_branch`, never a rebase. If a push is refused as non-fast-forward, `blue-kc-publisher` reports `BLOCKED` and asks the user. It never forces the push.
 
 ## Stage Prompts
 
