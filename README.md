@@ -102,6 +102,8 @@ Save each secret on the KiroCrew dashboard settings page, under the same name as
 
 Because `headers` can't use `secret://`, `github` and `scaleops` run through an `sh -c` wrapper around `mcp-remote` that reads the token from `env`.
 
+`blue-kc` also has an `agentSpawn` hook that downloads the steering file at spawn. Kiro doesn't expand `${VAR}` in hook commands, so the command runs through `zsh -c` with single quotes. zsh sources `~/.zshenv`, which must define `BLUE_STEERING_URL` and `GH_TOKEN`.
+
 #### Atlassian MCP sign-in
 
 Every agent spec that lists the `atlassian` MCP server (`blue-kc`, `blue-kc-planner`, `blue-kc-dev`, `blue-kc-reviewer`, and `blue-kc-security`) uses one identical `atlassian` entry: the same `command`, `timeout`, and `args`, including the full read and write OAuth scopes. `mcp-remote` starts one process per distinct arg set, and all of them share one token store (`~/.mcp-auth/mcp-remote-v1`) and one callback port. Identical entries mean one process, one sign-in, and one token for all agents.
