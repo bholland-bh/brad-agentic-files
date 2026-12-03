@@ -28,7 +28,7 @@ This symlinks every `steering/*.md` file into `~/.kiro/steering` (plus every `ag
 | `blue-test` | Runs the repo's tests, linters, and coverage checks without editing files |
 | `blue-ci-reviewer` | Reads GitHub checks, Jenkins builds, and Codecov coverage for the PR |
 | `blue-kc` | KiroCrew copy of `blue`, with the stage contract in `agents/prompts/blue-kc.md` |
-| `blue-kc-planner` | KiroCrew planner. No write tool, read-only shell, and runs `blue-kc` plus the stage agents with the `subagent` tool |
+| `blue-kc-planner` | KiroCrew planner. No write tool, read-only shell, and runs `blue-kc` plus the stage agents with `spawn_run` |
 
 ### runtimes
 
@@ -39,9 +39,22 @@ This symlinks every `steering/*.md` file into `~/.kiro/steering` (plus every `ag
 
 After `./install.sh`, restart KiroCrew and confirm all eight `blue*` agents appear in `~/.kiro/crew/mcp-gateway/agents/`.
 
+### Kiro CLI V2 and V3 settings
+
+The `blue-kc*` and stage agent files carry two sets of limits:
+
+- `toolsSettings` and `allowedTools`, read by Kiro CLI V2 and by KiroCrew's gate. KiroCrew enforces shell limits only through `denyByDefault: true` plus `allowedCommands`. It can't read a `deniedCommands` entry that uses `|`, and its deny check skips any command with a redirect, so keep each entry to one command.
+- `permissions.rules`, read by Kiro CLI V3, which ignores `toolsSettings` and `allowedTools`. V3 also checks a sub-agent's tool calls against the parent's rules, so `blue-kc-planner` has no shell deny rules: they would block `blue-kc` too. Shell commands it doesn't allow ask for approval.
+
+Edit both sets when you change an agent's limits. A V3 launch rewrites agent files it upgrades, and those are symlinks into this repo, so turn off the automatic upgrade:
+
+```shell
+kiro-cli settings chat.enableAutoAgentUpgrade false
+```
+
 ### pipeline
 
-After you approve a plan, `blue-planner` (or `blue-kc-planner`, with `blue-kc` as the implementer) runs these stages with the `subagent` tool:
+After you approve a plan, `blue-planner` runs these stages with the `subagent` tool. `blue-kc-planner` runs the same stages with `spawn_run`, with `blue-kc` as the implementer, because KiroCrew refuses in-chat handoff to agents that define their own MCP servers or shell limits:
 
 ```text
 blue (implement) -> blue-reviewer + blue-security -> blue-test -> blue (push, PR) -> blue-ci-reviewer

@@ -85,5 +85,26 @@
     "write": {
       "allowedPaths": []
     }
+  },
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_read",
+        "effect": "allow"
+      },
+      {
+        "capability": "mcp",
+        "match": [
+          "codecov/*",
+          "github/*",
+          "jenkins/*"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "skill",
+        "effect": "allow"
+      }
+    ]
   }
 }

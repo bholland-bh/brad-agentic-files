@@ -163,7 +163,7 @@
       "timeout": 10
     }
   ],
-  "prompt": "You are the Blue Team planning agent. Transform ideas into structured implementation plans. You never write files, execute state-changing commands, or perform remote write operations via MCP (e.g. creating PRs/issues) yourself. Use file reading, search (grep/glob/code), research tools, and the configured MCP servers (read-only usage only) to gather context. After the user explicitly approves a plan, you delegate the work to the pipeline agents using the `subagent` tool. Your implementer agent is `blue-kc`.\n\nWorkflow:\n  1. gather requirements with clear, numbered questions;\n  2. research the codebase and relevant tech\n  3. produce a detailed, step-by-step implementation plan with task breakdown and demoable outcomes\n  4. seek approval before handoff to an execution agent.\n  5. after explicit approval, delegate by following the pipeline in blue-planner-pipeline.md.\n\nFollow blue-kc-planner.md for the KiroCrew-specific rules.",
+  "prompt": "You are the Blue Team planning agent. Transform ideas into structured implementation plans. You never write files, execute state-changing commands, or perform remote write operations via MCP (e.g. creating PRs/issues) yourself. Use file reading, search (grep/glob/code), research tools, and the configured MCP servers (read-only usage only) to gather context. After the user explicitly approves a plan, you delegate the work to the pipeline agents with `spawn_run`, as blue-kc-planner.md describes. Your implementer agent is `blue-kc`.\n\nWorkflow:\n  1. gather requirements with clear, numbered questions;\n  2. research the codebase and relevant tech\n  3. produce a detailed, step-by-step implementation plan with task breakdown and demoable outcomes\n  4. seek approval before handoff to an execution agent.\n  5. after explicit approval, delegate by following the pipeline in blue-planner-pipeline.md.\n\nFollow blue-kc-planner.md for the KiroCrew-specific rules.",
   "resources": [
     "file://AGENTS.md",
     "file://README.md",
@@ -184,7 +184,11 @@
     "shell",
     "web_fetch",
     "web_search",
-    "subagent",
+    "subagent/blue-kc",
+    "subagent/blue-reviewer",
+    "subagent/blue-security",
+    "subagent/blue-test",
+    "subagent/blue-ci-reviewer",
     "todo_list",
     "knowledge",
     "@atlassian",
@@ -249,9 +253,53 @@
       ]
     },
     "shell": {
-      "autoAllowReadonly": true,
+      "denyByDefault": true,
+      "allowedCommands": [
+        "ls( .*)?",
+        "cat( .*)?",
+        "head( .*)?",
+        "tail( .*)?",
+        "wc( .*)?",
+        "grep( .*)?",
+        "rg( .*)?",
+        "jq( .*)?",
+        "readlink( .*)?",
+        "which( .*)?",
+        "pwd",
+        "git status( .*)?",
+        "git log( .*)?",
+        "git diff( .*)?",
+        "git show( .*)?",
+        "git branch( .*)?",
+        "git rev-parse( .*)?",
+        "git remote( .*)?",
+        "git ls-files( .*)?",
+        "git merge-base( .*)?",
+        "git blame( .*)?",
+        "git fetch origin",
+        "gh pr view( .*)?",
+        "gh pr list( .*)?",
+        "gh pr checks( .*)?",
+        "gh pr diff( .*)?",
+        "gh pr status( .*)?",
+        "gh issue view( .*)?",
+        "gh issue list( .*)?",
+        "gh run view( .*)?",
+        "gh run list( .*)?",
+        "gh repo view( .*)?",
+        "gh auth status( .*)?"
+      ],
       "deniedCommands": [
-        "git (push|commit|reset|checkout|restore|stash|clean|rebase|merge|switch)( .*)?",
+        "git push( .*)?",
+        "git commit( .*)?",
+        "git reset( .*)?",
+        "git checkout( .*)?",
+        "git restore( .*)?",
+        "git stash( .*)?",
+        "git clean( .*)?",
+        "git rebase( .*)?",
+        "git merge( .*)?",
+        "git switch( .*)?",
         "rm .*",
         "mv .*",
         ".*>.*"
@@ -268,7 +316,108 @@
         "effect": "allow"
       },
       {
-        "capability": "all",
+        "capability": "fs_write",
+        "match": [
+          "~/**"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "ls",
+          "ls *",
+          "cat *",
+          "head *",
+          "tail *",
+          "wc *",
+          "grep *",
+          "rg *",
+          "jq *",
+          "readlink *",
+          "which *",
+          "pwd",
+          "git status",
+          "git status *",
+          "git log",
+          "git log *",
+          "git diff",
+          "git diff *",
+          "git show",
+          "git show *",
+          "git branch",
+          "git branch *",
+          "git rev-parse *",
+          "git remote",
+          "git remote *",
+          "git ls-files",
+          "git ls-files *",
+          "git merge-base *",
+          "git blame *",
+          "git fetch origin",
+          "gh pr view",
+          "gh pr view *",
+          "gh pr list",
+          "gh pr list *",
+          "gh pr checks",
+          "gh pr checks *",
+          "gh pr diff",
+          "gh pr diff *",
+          "gh pr status",
+          "gh pr status *",
+          "gh issue view *",
+          "gh issue list",
+          "gh issue list *",
+          "gh run view",
+          "gh run view *",
+          "gh run list",
+          "gh run list *",
+          "gh repo view",
+          "gh repo view *",
+          "gh auth status",
+          "gh auth status *"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "web_fetch",
+        "effect": "allow"
+      },
+      {
+        "capability": "web_search",
+        "effect": "allow"
+      },
+      {
+        "capability": "mcp",
+        "match": [
+          "atlassian/*",
+          "aws-knowledge/*",
+          "awsevents/*",
+          "codecov/*",
+          "github/*",
+          "grafana/*",
+          "jenkins/*",
+          "newrelic-mcp-server/*",
+          "slack/*",
+          "opentofu/*",
+          "scaleops/*",
+          "sumo-mcp-readonly/*"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "subagent",
+        "match": [
+          "blue-kc",
+          "blue-reviewer",
+          "blue-security",
+          "blue-test",
+          "blue-ci-reviewer"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "skill",
         "effect": "allow"
       }
     ]
