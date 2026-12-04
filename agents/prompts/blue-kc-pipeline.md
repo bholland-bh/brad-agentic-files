@@ -19,7 +19,7 @@ The pipeline that `blue-kc` runs for planned work. `blue-kc` is the only agent t
 3. `blue-kc-dev`: implement the approved plan on the ticket branch. Before it commits, it runs the repo's local checks (pre-commit, linters, formatters) and fixes failures. Fix-loop reruns of this stage run them again. It never pushes or opens a PR.
 4. `blue-kc-reviewer`, plus `blue-kc-security` when the [Security Gate](#security-gate) passes, as parallel runs. Wait for all runs started.
 5. `blue-kc-test`: runs unit, integration, and UI tests and coverage only, unless the [Test Gate](#test-gate) skips it. It doesn't run pre-commit, linters, or formatters.
-6. `blue-kc-publisher`: rebase the unpublished branch onto `origin/main` when no changed files overlap (otherwise it returns `BLOCKED` naming the overlap or conflict, and stage 3 resolves it and the review stages run again), push the branch, and open a full PR, then do the Jira post-PR steps. Open a draft PR only if the user asked for a draft. For a published branch it never rebases, and it uses `update_pull_request_branch` only when the stage prompt asks for it and says why a merge commit is acceptable (see Fix Loops).
+6. `blue-kc-publisher`: rebase the unpublished branch onto `origin/main` when no changed files overlap (otherwise it returns `BLOCKED` naming the overlap or conflict, and stage 3 resolves it and the review stages run again), push the branch, and open a full PR, then do the Jira post-PR steps. Open a draft PR only if the user asked for a draft. For a published branch it never rebases, and it uses `update_pull_request_branch` only after its push, when the stage prompt asks for it and gives the reason (see [Keep Published Branches Current](#keep-published-branches-current)).
 7. `blue-kc-ci-reviewer`. Skip this stage for draft PRs.
 
 ## Verdicts
@@ -38,10 +38,11 @@ The pipeline that `blue-kc` runs for planned work. `blue-kc` is the only agent t
 | `blue-kc-test` | `TESTS_FAIL` | Back to stage 3 with the failures |
 | `blue-kc-publisher` | `PUBLISHED` | Continue to stage 7. For a draft PR, report done. Tell the user about any warning the publisher reported, and whether it rebased (the verdict line gives the old and new `HEAD`) |
 | `blue-kc-publisher` | `BLOCKED` naming overlapping or conflicting files from the pre-push rebase, or a rebase signing error | Back to stage 3 with the files (or ask the user about the signing error). After the fix, run stages 4 and 5 again (each gate applies), then stage 6 |
+| `blue-kc-publisher` | `BLOCKED` because `update_pull_request_branch` failed on a merge conflict | Show the user the overlapping files and offer the rebase plus force-push, which only the user approves and runs |
 | `blue-kc-publisher` | `BLOCKED` for any other reason | Report the reason and ask the user how to proceed |
 | `blue-kc-ci-reviewer` | `CI_PASS` | Report done |
 | `blue-kc-ci-reviewer` | `CI_PENDING` | Report and stop |
-| `blue-kc-ci-reviewer` | `CI_FAIL` | Back to stage 3, then stages 4 and 5 (each gate applies), then `blue-kc-publisher` pushes to the same PR, then stage 7 |
+| `blue-kc-ci-reviewer` | `CI_FAIL` | Back to stage 3, then stages 4 and 5 (each gate applies), then `blue-kc-publisher` pushes to the same PR (and, if the branch is behind `main`, updates it in that same run after the push), then stage 7 |
 
 ## Security Gate
 
@@ -95,7 +96,29 @@ Findings go back to stage 3, and each fix reruns both the security gate and the 
 
 `blue-kc-dev` must not rebase or amend a branch that was already published, but it may on an unpublished one (for example to resolve a rebase `BLOCKED` from stage 6). Fix rounds on a published branch add new commits. At the start of a fix round on a published branch, `blue-kc-dev` runs `git fetch origin` and `git merge --ff-only origin/<branch>`, so the local branch contains anything the publisher or GitHub added before it commits new work. If the fast-forward is refused, `blue-kc-dev` reports `BLOCKED`. A fast-forward is not a merge commit.
 
-The history should stay linear where possible. `blue-kc-publisher` rebases before the first push when `origin/main` has new commits and no changed files overlap, and otherwise returns `BLOCKED` so stage 3 resolves it. A published branch stays behind `main` by default when there is no conflict and no branch-protection requirement, if the repo squash-merges. To bring a published branch up to date, `blue-kc-dev` rebases it locally only when the user explicitly approved a force-push, and the user force-pushes it. Otherwise `blue-kc-publisher` calls `update_pull_request_branch` (a merge commit) only when its prompt asks for it and says why a merge commit is acceptable. It never creates a merge commit any other way and never rebases a published branch. If a push is refused as non-fast-forward, `blue-kc-publisher` reports `BLOCKED` and asks the user. It never forces the push.
+The history should stay linear where possible. `blue-kc-publisher` rebases before the first push when `origin/main` has new commits and no changed files overlap, and otherwise returns `BLOCKED` so stage 3 resolves it. A published branch is never left behind `main`. To bring it up to date, `blue-kc-dev` rebases it locally only when the user explicitly approved a force-push, and the user force-pushes it. Otherwise `blue-kc` has `blue-kc-publisher` call `update_pull_request_branch` (a merge commit on the remote branch only) after its push, as described in [Keep Published Branches Current](#keep-published-branches-current). The publisher never creates a merge commit any other way and never rebases a published branch. If a push is refused as non-fast-forward, `blue-kc-publisher` reports `BLOCKED` and asks the user. It never forces the push.
+
+## Keep Published Branches Current
+
+A published branch must not be left behind `main`. A rebase and force-push keeps the history linear, but agents never force-push, and the user force-pushes only when they approve it. Otherwise GitHub's update-branch merge brings the branch up to date. Its merge commit lands on the remote branch only. It is accepted because the alternative needs a force-push, which makes it the simplest solution under the linear-history preference.
+
+`blue-kc` triggers the update and records the behind count. The count comes from one of these:
+
+- `blue-kc-dev` reports `Behind main: <N>` with N above 0 for a published branch.
+- After `git fetch origin`, `git rev-list --left-right --count origin/main...origin/<branch>` shows a first number above 0.
+
+Order matters. The update adds a merge commit to the remote branch only, so a later push of local commits is refused as non-fast-forward, and `blue-kc-dev` can't recover from that. So the update runs only inside a `blue-kc-publisher` run, after that run's push, once `git log origin/<branch>..HEAD` is empty, and before stage 7. That is the stage 6 run, or the push run after a `CI_FAIL` fix round. It never runs before the publisher's push, and `blue-kc` never asks for an update while the local branch has unpushed commits. A run that only updates (no new commits) is allowed only when `blue-kc` has just run `git fetch origin` and `git log origin/<branch>..HEAD` printed nothing.
+
+Put the count and the reason in the `blue-kc-publisher` stage prompt, and ask it to push first and then call `update_pull_request_branch`: "the branch is <N> commits behind main, and a rebase would need a force-push". Without a reason, the publisher returns `BLOCKED`. The publisher skips the update when the push left the branch current. `blue-kc-dev` never calls the tool. If more dev work follows, `blue-kc-dev` fast-forwards to the updated remote branch at the start of the round (see Fix Loops). If the user has approved a force-push instead, `blue-kc-dev` rebases and the user force-pushes.
+
+Bound the loop:
+
+- After an update, run stage 7 (`blue-kc-ci-reviewer`) once on the new head.
+- Then run `git fetch origin` and `git rev-list --left-right --count origin/main...origin/<branch>` once. If the first number is still above 0, run at most one more update (with no unpushed local commits, as above), then stage 7 again.
+- If the count is still above 0 after that, report the count to the user and stop. Don't loop.
+- These updates don't count toward the 3-round fix cap.
+
+If `update_pull_request_branch` fails on a merge conflict, the publisher returns `BLOCKED`. `blue-kc` shows the user the overlapping files and offers the rebase plus force-push, which only the user approves and runs.
 
 ## Stage Prompts
 
