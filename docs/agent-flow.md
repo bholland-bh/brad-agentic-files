@@ -25,7 +25,7 @@ flowchart LR
 | `blue-kc-reviewer` | Check the diff against the request | No |
 | `blue-kc-security` | Security review with scanners | No |
 | `blue-kc-test` | Run tests and coverage | No |
-| `blue-kc-publisher` | Push, open the PR, Jira post-PR steps | Pushes only |
+| `blue-kc-publisher` | Push, open the PR, Jira post-PR steps, reply on CodeRabbit threads | Pushes only |
 | `blue-kc-ci-reviewer` | Read GitHub, Jenkins, and Codecov results | No |
 
 ## 2. The whole pipeline at a glance
@@ -97,6 +97,8 @@ flowchart TD
     CI -- CI_FAIL --> Dev([Back to blue-kc-dev])
 ```
 
+An unresolved CodeRabbit review thread also gives `CI_FAIL` (see [CodeRabbit loop](#7a-coderabbit-loop)).
+
 ## 7. Fix loops
 
 Almost every problem goes back to `blue-kc-dev`. Each fix reruns the security gate and the test gate. A loop stops after 3 rounds, then `blue-kc` reports the open findings and asks the user.
@@ -109,7 +111,7 @@ Almost every problem goes back to `blue-kc-dev`. Each fix reruns the security ga
 | `blue-kc-publisher` | `BLOCKED`: file overlap, conflict, or signing error | `blue-kc-dev` (signing error: ask the user) |
 | `blue-kc-publisher` | `BLOCKED`: anything else | Ask the user |
 | `blue-kc-dev` | `BLOCKED` | Ask the user |
-| `blue-kc-ci-reviewer` | `CI_FAIL` | `blue-kc-dev` |
+| `blue-kc-ci-reviewer` | `CI_FAIL` (also for an open CodeRabbit thread) | `blue-kc-dev` |
 | `blue-kc-ci-reviewer` | `CI_PENDING` | Report and stop |
 
 On an unpublished branch, `blue-kc-dev` may rebase or amend. On a published branch it adds new commits.
@@ -120,6 +122,20 @@ flowchart LR
     Dev --> Gates[Security and test gates rerun]
     Gates --> Stages[Review, test, publish again]
     Stages -- 3 rounds, still open --> Ask([Ask the user])
+```
+
+## 7a. CodeRabbit loop
+
+Every CodeRabbit review thread is addressed or dismissed, and gets a reply on its own thread. Replies don't count toward the 3-round cap.
+
+```mermaid
+flowchart TD
+    CI[blue-kc-ci-reviewer<br/>lists open threads] -- CI_FAIL --> Dev[blue-kc-dev<br/>fix or dismiss each]
+    Dev --> Gates[Review and test gates]
+    Gates --> User{User approves<br/>dismissals?}
+    User -- no --> Dev
+    User -- yes --> Pub[blue-kc-publisher<br/>push, then reply per thread]
+    Pub --> CI
 ```
 
 ## 8. Small-change path
