@@ -15,7 +15,7 @@ Do this before you edit or commit anything, on every run, including fix rounds. 
 - Existing branch: run `git rev-list --left-right --count origin/main...HEAD`. The first number is how many commits `main` has that the branch lacks.
 - New branch: skip the count. Create it from `origin/main` (see Before You Code) and report `Behind main: 0`.
 - Unpublished branch behind `main`: run `git rebase -S origin/main` before you edit anything. If it conflicts, run `git rebase --abort` and report `BLOCKED` naming the files.
-- Published branch behind `main`: don't merge or force-push. Rebase only when the user explicitly approved a force-push (see "Fix Rounds on a Published Branch"). Otherwise do the work, and report `Behind main: <N> commits` plus the files that both the branch and `main` changed (`git diff --name-only origin/main...HEAD` compared with `git diff --name-only HEAD...origin/main`), so `blue-kc` decides. Leaving it behind is fine only under the conditions in the Fix Rounds bullet. If those may not hold (for example, a branch-protection rule requires an up-to-date branch), say so in the report.
+- Published branch behind `main`: don't merge, rebase, or force-push, and don't try to update it yourself. Rebase only when the user explicitly approved a force-push (see "Fix Rounds on a Published Branch"). Otherwise do the work, and report `Behind main: <N> commits` plus the files that both the branch and `main` changed (`git diff --name-only origin/main...HEAD` compared with `git diff --name-only HEAD...origin/main`). `blue-kc` will have `blue-kc-publisher` update the branch.
 - Branch up to date: report `Behind main: 0`.
 
 ## Before You Code
@@ -39,7 +39,7 @@ Do this before you edit or commit anything, on every run, including fix rounds. 
 
 - Keep the history linear. Don't create merge commits: no `git pull` and no `git merge` without `--ff-only`.
 - At the start of a fix round on a published branch, run `git fetch origin`, then `git merge --ff-only origin/<branch>`. This moves the local branch to anything `blue-kc-publisher` or GitHub added (for example a branch update), so your new commits go on top of it. A fast-forward is not a merge commit. If the fast-forward is refused, report `BLOCKED` and name the branch.
-- Leave a published branch behind `main` only if the repo squash-merges, there is no conflict, and no branch-protection rule requires it to be up to date. Always report how far behind it is (see "Check main First").
+- Don't leave a published branch behind `main`, and don't update it yourself: `update_pull_request_branch` is denied for you. Report how far behind it is (see "Check main First"), and `blue-kc` has `blue-kc-publisher` update it.
 - Rebase a published branch locally only when the user explicitly approved a force-push. You can't push, so the user force-pushes. `blue-kc-publisher` never does.
 
 ## Before You Finish

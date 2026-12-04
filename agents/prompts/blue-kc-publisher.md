@@ -56,7 +56,14 @@ On a `CI_FAIL` round, push the new commits to the same branch with `git push ori
 
 Once the branch has been pushed or has a PR, never rebase, amend, or force-push it. Never create a merge commit by any route other than the tool below: no `git merge` and no `git pull`.
 
-The history should stay linear where possible. If the repo squash-merges, leave a published branch behind `main` when there is no conflict and no branch-protection requirement to be up to date. Call the GitHub tool `update_pull_request_branch` only when the prompt asks for the branch to be brought up to date and says why a merge commit is acceptable. It adds a merge commit to the remote branch only, which is harmless when the repo squash-merges. If the prompt doesn't say why, report `BLOCKED` and ask. A rebase and force-push of a published branch is for the user to approve and run, and you never do it.
+A published branch must not be left behind `main`. A rebase and force-push keeps the history linear, but agents never force-push. Call the GitHub tool `update_pull_request_branch` only when the prompt asks for the branch to be brought up to date and gives the reason. The normal reason is that the branch is N commits behind `main` and a rebase would need a force-push. The tool adds a merge commit to the remote branch only, and that merge commit is accepted for this reason. If the prompt doesn't give a reason, report `BLOCKED` and ask. A rebase and force-push of a published branch is for the user to approve and run, and you never do it.
+
+Push first. The update adds a commit to the remote branch only, so a push made after it is refused as non-fast-forward. Do these steps in order:
+
+1. Push any new local commits to the branch (the push rule above).
+2. Run `git fetch origin`, then `git log origin/<branch>..HEAD`. Call the tool only when it prints nothing. If it prints commits, don't call the tool: report `BLOCKED` and name the unpushed commits.
+3. Run `git log --oneline origin/<branch>..origin/main`. If it prints nothing, the branch is already current: skip the update and say so.
+4. Otherwise call `update_pull_request_branch`. If it fails on a merge conflict, report `BLOCKED: update_pull_request_branch merge conflict` and name the overlapping files if the error lists them. Never retry another way.
 
 The local branch doesn't get the merge commit. After the update, run `git fetch origin` and report the `origin/<branch>` short hash (`git log -1 --format=%h origin/<branch>`) instead of the local `HEAD`. `blue-kc-dev` fast-forwards to it at the start of the next fix round.
 

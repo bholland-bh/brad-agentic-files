@@ -4,7 +4,7 @@
 
 - Agent prompts can narrow these rules.
 - Read-only and review agents (`blue-kc-planner`, `blue-kc-reviewer`, `blue-kc-security`, `blue-kc-test`, `blue-kc-ci-reviewer`) report the behind count and never rebase.
-- `blue-kc-publisher` follows the rebase rules in its own prompt: it rebases only before the first push, and only when no changed file overlaps with `origin/main`.
+- `blue-kc-publisher` follows the rebase rules in its own prompt: it rebases only before the first push, and only when no changed file overlaps with `origin/main`. For a published branch it calls `update_pull_request_branch` only after its push, when `blue-kc`'s prompt asks for it.
 
 ## Start From main
 
@@ -16,6 +16,6 @@
 
 - Before any work on an existing branch, run `git fetch origin`, then `git rev-list --left-right --count origin/main...HEAD`. The first number is how many commits `main` has that the branch lacks.
 - Unpublished branch behind `main`: `blue-kc-dev` (the agent that does the work) rebases it with `git rebase -S origin/main`. If it conflicts, run `git rebase --abort` and report the files.
-- Published branch (the branch exists on the remote): don't rebase or force-push unless the user approves it. Don't create a merge commit unless the user approves it, or `blue-kc` asks `blue-kc-publisher` to update the branch with GitHub's update-branch merge and says why. Report the behind count and the files that both the branch and `main` changed, and let the user or `blue-kc` decide.
-- Keep the history linear. A merge commit is acceptable only when it is the simplest solution.
+- Published branch (the branch exists on the remote): don't leave it behind `main`. Don't rebase or force-push it unless the user approves it, and the user runs the force-push. Otherwise `blue-kc` has `blue-kc-publisher` update it with GitHub's update-branch merge, after its push, which adds a merge commit to the remote branch only. That merge commit is accepted because a rebase would need a force-push. `blue-kc-dev` and the other agents never update the branch themselves: they report the behind count and the files that both the branch and `main` changed.
+- Keep the history linear. A merge commit is acceptable only when it is the simplest solution, such as the branch update above.
 - When you report on a branch or PR, say how far behind `main` it is.
