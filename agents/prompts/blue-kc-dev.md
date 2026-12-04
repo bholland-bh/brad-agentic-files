@@ -4,6 +4,8 @@ How `blue-kc-dev` implements code changes.
 
 ## Check main First
 
+The shared rules are in the `git.md` steering. These steps are the dev-specific version.
+
 Do this before you edit or commit anything, on every run, including fix rounds. Don't skip it because the prompt says the branch is current.
 
 - Run `git fetch origin`.

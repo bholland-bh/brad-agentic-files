@@ -62,6 +62,7 @@ agents/                   # Kiro agent configs, copied into ~/.kiro/agents
 steering/                 # Kiro steering files, copied into ~/.kiro/steering
   blue-jira.md            # BLUE Jira ticket workflow and field rules
   cab.md                  # CAB change ticket workflow and field rules
+  git.md                  # branch base and staying up to date with main
   tests.md                # test and coverage rules
 install.sh                # steering, agent, and prompt copy installer (no symlinks)
 README.md                 # setup for steering, agents, env vars, skills, and dev tools
