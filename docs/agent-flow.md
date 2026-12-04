@@ -21,12 +21,12 @@ flowchart LR
 | Agent | Job | Writes? |
 | -- | -- | -- |
 | `blue-kc-planner` | Questions and the plan | No |
-| `blue-kc-dev` | Implement, run pre-commit, commit | Yes, never pushes |
+| `blue-kc-dev` | Implement, run pre-commit, commit, fix or dismiss CodeRabbit threads | Yes, never pushes or replies |
 | `blue-kc-reviewer` | Check the diff against the request | No |
 | `blue-kc-security` | Security review with scanners | No |
 | `blue-kc-test` | Run tests and coverage | No |
 | `blue-kc-publisher` | Push, open the PR, Jira post-PR steps, reply on CodeRabbit threads | Pushes only |
-| `blue-kc-ci-reviewer` | Read GitHub, Jenkins, and Codecov results | No |
+| `blue-kc-ci-reviewer` | Read GitHub, Jenkins, and Codecov results, list open CodeRabbit threads | No |
 
 ## 2. The whole pipeline at a glance
 
@@ -88,16 +88,18 @@ flowchart TD
     Next -- yes --> Done([Done])
 ```
 
+On a CodeRabbit round, the publisher pushes first and then replies on each thread (see [CodeRabbit loop](#7a-coderabbit-loop)).
+
 ## 6. CI check (stage 7)
 
 ```mermaid
 flowchart TD
-    CI[blue-kc-ci-reviewer] -- CI_PASS --> Done([Done])
+    CI[blue-kc-ci-reviewer<br/>lists open CodeRabbit threads] -- CI_PASS --> Done([Done])
     CI -- CI_PENDING --> Stop([Report and stop])
-    CI -- CI_FAIL --> Dev([Back to blue-kc-dev])
+    CI -- "CI_FAIL (also for an open CodeRabbit thread)" --> Dev([Back to blue-kc-dev])
 ```
 
-An unresolved CodeRabbit review thread also gives `CI_FAIL` (see [CodeRabbit loop](#7a-coderabbit-loop)).
+An unresolved CodeRabbit review thread gives `CI_FAIL` even when every check is green (see [CodeRabbit loop](#7a-coderabbit-loop)).
 
 ## 7. Fix loops
 
@@ -120,7 +122,7 @@ On an unpublished branch, `blue-kc-dev` may rebase or amend. On a published bran
 flowchart LR
     Finding[Finding or failure] --> Dev[blue-kc-dev fixes]
     Dev --> Gates[Security and test gates rerun]
-    Gates --> Stages[Review, test, publish again]
+    Gates --> Stages[Review, test, publish again<br/>user approves CodeRabbit dismissals first]
     Stages -- 3 rounds, still open --> Ask([Ask the user])
 ```
 
@@ -130,11 +132,11 @@ Every CodeRabbit review thread is addressed or dismissed, and gets a reply on it
 
 ```mermaid
 flowchart TD
-    CI[blue-kc-ci-reviewer<br/>lists open threads] -- CI_FAIL --> Dev[blue-kc-dev<br/>fix or dismiss each]
+    CI[blue-kc-ci-reviewer<br/>lists open CodeRabbit threads] -- CI_FAIL --> Dev[blue-kc-dev<br/>fix or dismiss each thread,<br/>ADDRESSED/DISMISSED table]
     Dev --> Gates[Review and test gates]
     Gates --> User{User approves<br/>dismissals?}
     User -- no --> Dev
-    User -- yes --> Pub[blue-kc-publisher<br/>push, then reply per thread]
+    User -- yes --> Pub[blue-kc-publisher<br/>push, then reply on each thread]
     Pub --> CI
 ```
 
@@ -148,7 +150,7 @@ flowchart LR
     Gate -- yes --> Test[blue-kc-test]
     Gate -- no --> Pub[blue-kc-publisher]
     Test --> Pub
-    Pub --> CI[blue-kc-ci-reviewer<br/>full PR only]
+    Pub --> CI[blue-kc-ci-reviewer<br/>full PR only, lists open CodeRabbit threads]
 ```
 
 ## 9. Gates
