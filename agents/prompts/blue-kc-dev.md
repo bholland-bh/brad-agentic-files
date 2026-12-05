@@ -38,7 +38,7 @@ Do this before you edit or commit anything, on every run, including fix rounds. 
 
 ## Fix Rounds on a Published Branch
 
-- No merge commits and no rebase or amend of a published branch (see `git.md`).
+- No merge commits and no rebase or amend of a published branch (see `git.md`), except as below.
 - At the start of a fix round on a published branch, run `git fetch origin`, then `git merge --ff-only origin/<branch>`. This moves the local branch to anything `blue-kc-publisher` or GitHub added (for example a branch update), so your new commits go on top of it. If the fast-forward is refused, report `BLOCKED` and name the branch.
 - `update_pull_request_branch` is denied for you. Report how far behind the branch is (see "Check main First"), and `blue-kc` has `blue-kc-publisher` update it.
 - Rebase a published branch locally only when the user explicitly approved a force-push. You can't push, so the user force-pushes.
