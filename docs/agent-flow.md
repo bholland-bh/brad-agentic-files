@@ -123,7 +123,7 @@ flowchart LR
     Finding[Finding or failure] --> Dev[blue-kc-dev fixes]
     Dev --> Gates[Security and test gates rerun]
     Gates --> Stages[Review, test, publish again<br/>user approves CodeRabbit dismissals first]
-    Stages -- 3 rounds, still open --> Ask([Ask the user])
+    Stages -- loop limit, still open --> Ask([Ask the user])
 ```
 
 ## 7a. CodeRabbit loop
