@@ -280,7 +280,8 @@ fi
 
 # (g2) The test agent runs webpacker, shakapacker, rails, rubocop, brakeman, sam validate, and a few
 # Python commands, and nothing near them. The pip rule is a V2 regex that accepts only
-# `pip install -r <file name>`: V3 can only say `pip install -r *`, so V2 is the real gate there.
+# `pip install -r <file name>`. V3 can only say `pip install -r *`, plus a deny on
+# `pip install -r * *` for extra words, so V2 is the real gate for everything else.
 TEST_AGENT="agents/blue-kc-test.json"
 check_shell_rules "$TEST_AGENT" '[
   "./bin/webpacker",
@@ -311,6 +312,8 @@ check_shell_rules "$TEST_AGENT" '[
   "./bin/shakapackerx",
   "bin/webpacker",
   "bin/shakapacker",
+  "x/bin/webpacker",
+  "x/bin/shakapacker",
   "bundle exec rubocop; rm x",
   "bundle exec rubop",
   "bundle exec rubocopx",
@@ -328,15 +331,18 @@ check_shell_rules "$TEST_AGENT" '[
   "pip install",
   "pip install -r",
   "pip install -rx a",
+  "pip install -r a b",
+  "pip install -r a; rm x",
   "make test",
   "yamllint .",
   "kubectl get pods"
 ]' "test agent runs webpacker, shakapacker, rails, rubocop, brakeman, sam validate, and Python test commands"
 
-# V3 can't limit what follows `pip install -r`, so extra words and chained commands are denied by
-# the V2 regex only.
+# V3 denies extra words after `pip install -r <file>` but can't limit a chain written without a
+# space (`a&&rm x`), a substitution, or the characters in the file name, so the V2 regex also
+# denies each of these on its own.
 v2_pip_leaks="$(jq -r '
-  ["pip install -r a b", "pip install -r a; rm x", "pip install -r a && rm x", "pip install -r $(id)"] as $cases
+  ["pip install -r a b", "pip install -r a; rm x", "pip install -r a && rm x", "pip install -r a&&rm x", "pip install -r $(id)"] as $cases
   | (.toolsSettings.shell.allowedCommands) as $rules
   | $cases[] | . as $c | select([$rules[] | select(. as $r | $c | test("\\A(" + $r + ")\\z"))] | length > 0)
   | "V2 should deny: \(.)"

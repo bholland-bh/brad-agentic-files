@@ -195,6 +195,7 @@
           "git merge",
           "git switch *",
           "git switch",
+          "pip install -r * *",
           "rm -rf*"
         ],
         "effect": "deny"
