@@ -17,6 +17,7 @@ flowchart LR
     KC --> Publisher[blue-kc-publisher]
     KC --> CI[blue-kc-ci-reviewer]
     KC --> Flaky[blue-kc-flaky-triage]
+    KC --> Renovate[blue-kc-renovate-triage]
 ```
 
 | Agent | Job | Writes? |
@@ -29,6 +30,7 @@ flowchart LR
 | `blue-kc-publisher` | Push, open the PR, Jira post-PR steps, reply on CodeRabbit threads | Pushes only |
 | `blue-kc-ci-reviewer` | Read GitHub, Jenkins, and Codecov results, list open CodeRabbit threads | No |
 | `blue-kc-flaky-triage` | Weekly flaky test report and ticket drafts, one ticket per application. Started by `blue-kc-orchestrator` on the weekly cron or on request | No |
+| `blue-kc-renovate-triage` | Stale Renovate PR report and ticket drafts, one ticket per root cause. Started by `blue-kc-orchestrator` on request | No |
 
 ## 2. The whole pipeline at a glance
 
@@ -186,3 +188,27 @@ flowchart TD
 Each ticket is a checklist with one item per flaky or always-failing test (evidence, signature, likely cause, resolution steps, done condition). Tickets are numbered per repository.
 
 Fix convention: when the user later asks to fix a ticket's tests, `blue-kc-orchestrator` runs the normal pipeline with ONE branch per ticket (`<TICKET>-short-description`, created from `origin/main` as `steering/git.md` says) and MULTIPLE flaky-test fixes on it, with ONE SEPARATE COMMIT PER TEST FIX. Each commit message names the test fix, and the commits are not squashed together. The bot never starts that work by itself.
+
+## 12. Stale Renovate PR triage
+
+The user starts `blue-kc-orchestrator`, which runs `blue-kc-renovate-triage`. The agent is read-only and has no shell: it searches GitHub for open Renovate PRs older than a cutoff date, reads their status, Jenkins builds, and Jira, groups the failures by root cause, and drafts tickets with the `renovate-pr-triage` skill (installed separately from a private skills repo). It never creates a ticket, edits `renovate.json`, or comments on or closes a PR.
+
+```mermaid
+flowchart TD
+    User([User]) --> KC[blue-kc-orchestrator]
+    KC -- spawn_run --> Triage[blue-kc-renovate-triage]
+    Triage -- RENOVATE_REPORT_READY --> Show[blue-kc-orchestrator shows the report,<br/>the numbered tickets, and the decisions]
+    Triage -- NO_STALE_PRS_FOUND or RENOVATE_REPORT_FAILED --> Stop([Report and stop])
+    Show --> Approve{User approves<br/>tickets by number?}
+    Approve -- no --> Stop
+    Approve -- yes --> Dup{Open ticket for the<br/>package?}
+    Dup -- yes --> Add[Propose adding to it]
+    Dup -- no --> Create[blue-kc-orchestrator creates the Task<br/>following steering blue-jira.md]
+    Add --> Decide{User decides}
+    Decide -- add to the existing ticket --> Update[blue-kc-orchestrator adds the draft to it]
+    Decide -- create a new ticket --> Create
+```
+
+Each ticket covers one root cause, which can span several PRs and repositories, unless the user chooses one ticket per PR. A run investigates the oldest `max_prs` PRs (default 30, at most 50) and the report says when it is truncated.
+
+Pausing packages in `renovate.json` happens only when the user explicitly asks, as planned work in the normal pipeline. Closing Renovate PRs is not supported yet.

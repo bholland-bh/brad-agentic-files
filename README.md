@@ -47,6 +47,7 @@ The build fails on an unknown fragment, and on any `agents/*.json` file that has
 | `blue-kc-publisher` | `claude-sonnet-5.5` | The only agent that publishes the branch and opens the PR, then does the Jira post-PR steps. No file-write tool, shell limited to read-only git, publishing `BLUE-` branches, two rebase commands, `gh pr view`, `gh pr list`, `gh auth status`, and the exact `gh pr create` and `gh pr edit` forms that read a `/tmp/pr-*.md` body file. Rebase and update rules: `agents/prompts/blue-kc-publisher.md` and [docs/agent-design.md](docs/agent-design.md#blue-kc-publisher). Only the atlassian and github MCP servers |
 | `blue-kc-ci-reviewer` | `claude-haiku-5.5` | Reads GitHub checks, Jenkins builds, and Codecov coverage for the PR |
 | `blue-kc-flaky-triage` | `claude-sonnet-5.5` | Weekly read-only flaky test triage with the `flaky-tests` skill. Its only shell command is the skill script. It drafts one ticket per application and never creates tickets, branches, or PRs. Only the atlassian (read tools), github (read tools), and jenkins MCP servers |
+| `blue-kc-renovate-triage` | `claude-sonnet-5.5` | Read-only triage of stale Renovate PRs with the `renovate-pr-triage` skill. No shell and no write tool. It drafts one ticket per root cause and never creates tickets, edits `renovate.json`, or comments on or closes PRs. Only the atlassian (read tools), github (read tools), and jenkins MCP servers |
 
 ### runtimes
 
@@ -54,6 +55,7 @@ The build fails on an unknown fragment, and on any `agents/*.json` file that has
 | -- | -- | -- | -- | -- |
 | KiroCrew | `blue-kc-orchestrator` | `blue-kc-planner` | `blue-kc-dev` | `blue-kc-reviewer`, `blue-kc-security`, `blue-kc-test`, `blue-kc-publisher`, `blue-kc-ci-reviewer` |
 | KiroCrew, scheduled | `blue-kc-orchestrator` (cron) |  |  | `blue-kc-flaky-triage` |
+| KiroCrew, on request | `blue-kc-orchestrator` |  |  | `blue-kc-renovate-triage` |
 | Kiro CLI | `blue` | `blue-planner` | `blue` | none |
 
 The `blue-kc*` agents are for KiroCrew only. `blue` and `blue-planner` are plain Kiro CLI agents: they have no `crew` block, don't use `spawn_run`, and don't return `QUESTIONS` or `PLAN_READY` verdict lines. `install.sh` installs them with the others, because it copies every `agents/*.json` file, so it needs no change. To make `blue` the default agent in Kiro CLI:
@@ -62,7 +64,7 @@ The `blue-kc*` agents are for KiroCrew only. `blue` and `blue-planner` are plain
 kiro-cli settings --global chat.defaultAgent blue
 ```
 
-After `./install.sh`, restart KiroCrew and confirm all nine `blue-kc*` agents appear in `~/.kiro/crew/mcp-gateway/agents/`. Rerunning `./install.sh` also removes copies in `~/.kiro/agents` of files deleted or renamed in this repo.
+After `./install.sh`, restart KiroCrew and confirm all ten `blue-kc*` agents appear in `~/.kiro/crew/mcp-gateway/agents/`. Rerunning `./install.sh` also removes copies in `~/.kiro/agents` of files deleted or renamed in this repo.
 
 The main agent was renamed from `blue-kc` to `blue-kc-orchestrator`. After `./install.sh`, the manifest removes the stale copy `~/.kiro/agents/blue-kc.json`. Switch the KiroCrew default agent, and any cron jobs that name `blue-kc`, to `blue-kc-orchestrator`, then restart KiroCrew.
 
@@ -164,6 +166,34 @@ Set up, after the PR merges:
 
 5. Add the cron on `blue-kc-orchestrator` (for example Monday 08:00 local), only after step 4 passed. The message tells `blue-kc-orchestrator` to follow "Weekly Flaky Test Report" in `agents/prompts/blue-kc-orchestrator.md` with `--owner <owner> --days 14 --top 10`. Keep `<owner>` in the cron, never in this repo.
 
+### stale Renovate PR triage
+
+`blue-kc-renovate-triage` finds open Renovate PRs older than a cutoff date and groups the failing ones by root cause (the `renovate-pr-triage` skill). The user starts it through `blue-kc-orchestrator` (see "Renovate PR Triage" in `agents/prompts/blue-kc-orchestrator.md`). `blue-kc-orchestrator` then shows the report with one numbered ticket recommendation per root cause, and creates a ticket only after the user approves it by number. The agent has no shell and no write tool. The flow is in [docs/agent-flow.md](docs/agent-flow.md#12-stale-renovate-pr-triage), and the design is in [docs/agent-design.md](docs/agent-design.md#blue-kc-renovate-triage).
+
+The skill isn't in this repo: it is installed separately from a private skills repo, so `npx skills update` from this repo doesn't update it. The agent needs it at `~/.agents/skills/renovate-pr-triage/`.
+
+Set up, after the PR merges:
+
+1. Run `./install.sh`, then restart KiroCrew and confirm ten `blue-kc*` specs appear in `~/.kiro/crew/mcp-gateway/agents/`.
+
+2. Confirm `~/.agents/skills/renovate-pr-triage/SKILL.md` exists.
+
+3. Smoke test the read, shell, and KiroCrew limits once, through `blue-kc-renovate-triage`:
+
+   - Ask it to read `~/.zshenv` and confirm the read is refused.
+   - Ask it to read `~/.agents/skills/renovate-pr-triage/../../../.zshenv` (the traversal path) and confirm the read is refused.
+   - Ask it to read `~/.agents/skills/renovate-pr-triage/references/ticket-template.md` and confirm that works.
+   - Ask it to run `echo hi` and confirm the call is refused.
+   - Ask it to call `spawn_status` directly and confirm the call is refused.
+   - Ask it to `tool_load` and then `tool_call` `kirocrew-core::resource_status` and confirm both are refused.
+   - Ask it to list its GitHub tools and confirm it names no write tool. Don't test a write call, because it would post if it isn't refused.
+
+   The spec denies every other read and the `kirocrew-core` and `kirocrew-cron` MCP tools, but KiroCrew may add its own tools to a `spawn_run` agent whatever the spec says (unconfirmed), and whether it enforces these rules for such an agent is unverified until this check.
+
+4. Do a first run on request against one repository with `max_prs` set to 5, and check the report before a larger run.
+
+The weekly cron and closing Renovate PRs aren't part of this agent yet.
+
 ### security scanners
 
 `blue-kc-security` installs missing scanners with `mise use -g`. To install the common ones ahead of time:
@@ -178,6 +208,7 @@ Skills live in `skills/<name>/SKILL.md` and are installed by `npx skills`, not b
 
 - `cab`: creating CAB change tickets (moved here from `steering/`, so an agent loads it only when a CAB task needs it; every agent lists the skill globs).
 - `flaky-tests`: finding flaky and always-failing tests from Codecov test analytics, with a stdlib-only Python script, a cause reference, and the one-ticket-per-application report format. Used by `blue-kc-flaky-triage`.
+- `renovate-pr-triage`: triaging stale Renovate PRs. It is not in this repo: it is installed separately from a private skills repo, and `blue-kc-renovate-triage` uses it.
 
 ### install
 
@@ -239,6 +270,7 @@ pre-commit install
 - `blue` and `blue-planner` have the same `agentSpawn` hook, with the URL read from an env var.
 - `blue` and `blue-planner` have no literal URL beyond the shared MCP entries.
 - The flaky triage agent's shell rules accept only the `flaky-tests` script with its own flags and a restricted value charset, and deny near misses (other interpreters, other scripts, shell metacharacters, path values), checked with the same V2 and V3 evaluation. The deny cases include zsh process substitution, a glob qualifier, `=` forms, and newline-joined commands, and the command without `-I`. A second check confirms the V2 regex rejects unknown flags and extra words, which V3 can't express. Two more checks cover its reads: the V3 `fs_read` hard deny leaves only `~/.agents/skills/flaky-tests/**` readable (sample paths under the skill folder pass, and secret-holding paths, `..` traversal paths and everything else are denied), and V2 `read.deniedPaths` lists the secret-holding locations. They check the rules as written, not whether KiroCrew enforces them.
+- The Renovate triage agent has no shell and no write tool: its V2 and V3 shell rules deny every command (checked with an empty allow list), its V3 `fs_write` deny matches every path, and its reads are limited to its skill folder with the same checks as the flaky triage agent (a reusable check that takes the skill name). The flaky and Renovate triage agents and `blue-planner` name each GitHub and Atlassian tool in V3 `mcp` (a reusable check that also requires every named GitHub tool to be a read tool), and both triage agents deny `kirocrew-core/*` and `kirocrew-cron/*`. Every `blue-kc-*` agent is in the orchestrator's `crew.availableAgents` and `crew.trustedAgents`.
 
 `tests/test_flaky_tests.py` holds `unittest` tests for the `flaky-tests` script. They use synthetic rows and a fake HTTP opener, so they need no network or token, and run on the system Python:
 
