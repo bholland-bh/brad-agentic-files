@@ -34,6 +34,8 @@ Do this before you edit or commit anything, on every run, including fix rounds. 
 - Write or update tests for every change, following the tests steering.
 - Keep secrets, PHI, and PII out of code, tests, logs, and commits.
 - Make small signed commits, with messages like `<TICKET>: short description`.
+- Never commit with `--no-verify` or otherwise skip hooks. If pre-commit hooks fail on files you did not touch, stop and report `BLOCKED` with the hook output.
+- In a repo whose `AGENTS.md` has "Public Repository Rules", follow the steering `public-repo.md` before every commit.
 
 ## Fix Rounds on a Published Branch
 
