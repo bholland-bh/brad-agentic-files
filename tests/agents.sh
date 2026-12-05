@@ -293,6 +293,14 @@ check_shell_rules "$TEST_AGENT" '[
   "./bin/shakapacker compile",
   "bundle exec rails",
   "bundle exec rails db:schema:load",
+  "RAILS_ENV=test bundle exec rake",
+  "RAILS_ENV=test bundle exec rake db:migrate",
+  "RAILS_ENV=test bundle exec rails",
+  "RAILS_ENV=test bundle exec rails db:schema:load",
+  "RAILS_ENV=test bundle exec rspec",
+  "RAILS_ENV=test bundle exec rspec spec/models",
+  "RAILS_ENV=test bundle exec parallel_rspec",
+  "RAILS_ENV=test bundle exec parallel_rspec -n 4 spec",
   "poetry install",
   "poetry install --no-root",
   "poetry run pytest",
@@ -321,6 +329,19 @@ check_shell_rules "$TEST_AGENT" '[
   "x/bin/webpacker",
   "x/bin/shakapacker",
   "bundle exec railsx",
+  "RAILS_ENV=production bundle exec rake db:migrate",
+  "RAILS_ENV=development bundle exec rails c",
+  "RAILS_ENV=staging bundle exec rspec",
+  "RAILS_ENV=testx bundle exec rake",
+  "RAILS_ENV=test bundle exec yarn",
+  "RAILS_ENV=test bundle exec rubocop",
+  "RAILS_ENV=test bundle install",
+  "RAILS_ENV=test bundle exec rake;rm x",
+  "RAILS_ENV=test bundle exec railsx",
+  "RAILS_ENV=test rake db:migrate",
+  "PARALLEL_TEST_PROCESSORS=4 bundle exec parallel_rspec spec",
+  "RAILS_ENV=test RAILS_ENV=production bundle exec rake",
+  "RAILS_ENV=test PARALLEL_TEST_PROCESSORS=4 bundle exec parallel_rspec spec",
   "sam deploy",
   "bundle exec rubocop",
   "bundle exec brakeman",
@@ -356,6 +377,34 @@ check_shell_rules "$TEST_AGENT" '[
   "yamllint .",
   "kubectl get pods"
 ]' "test agent runs webpacker, shakapacker, rails, Python test commands (python and python3 -m unittest, uv, pyenv), and denies linters (rubocop, brakeman, sam validate) and absolute interpreter paths"
+
+# (g3) The test agent's RAILS_ENV=test prefix is listed in front of exactly four commands (rake,
+# rails, rspec, parallel_rspec) in the V2 list, the V3 allow rule, and the V3 catch-all deny's
+# `exclude` list, and no other RAILS_ENV value or env prefix is listed anywhere.
+rails_env_missing="$(jq -r '
+  ["rake", "rails", "rspec", "parallel_rspec"] as $cmds
+  | ([.permissions.rules[] | select(.capability == "shell" and .effect == "allow") | .match[]?]) as $allow
+  | ([.permissions.rules[] | select(.capability == "shell" and .effect == "deny" and .match == ["*"]) | .exclude[]?]) as $exclude
+  | .toolsSettings.shell.allowedCommands as $v2
+  | $cmds[] | "RAILS_ENV=test bundle exec \(.)" as $c
+  | (if $v2 | index($c + "( .*)?") then empty else "V2 allowedCommands lacks \($c)" end),
+    (if $allow | index($c) then empty else "V3 allow lacks \($c)" end),
+    (if $allow | index($c + " *") then empty else "V3 allow lacks \($c) *" end),
+    (if $exclude | index($c) then empty else "V3 catch-all exclude lacks \($c)" end),
+    (if $exclude | index($c + " *") then empty else "V3 catch-all exclude lacks \($c) *" end)
+' "$TEST_AGENT" 2>&1)"
+rails_env_extra="$(jq -r '
+  [.toolsSettings.shell.allowedCommands[]?, (.permissions.rules[]? | select(.capability == "shell") | .match[]?, .exclude[]?)]
+  | .[] | select(test("^[A-Za-z_][A-Za-z0-9_]*="))
+  | select(startswith("RAILS_ENV=test bundle exec ") | not)
+  | "unexpected env-prefixed shell entry: \(.)"
+' "$TEST_AGENT" 2>&1)"
+rails_env_count="$(jq -r '[.toolsSettings.shell.allowedCommands[] | select(startswith("RAILS_ENV=test "))] | length' "$TEST_AGENT" 2>&1)"
+if [ -z "$rails_env_missing" ] && [ -z "$rails_env_extra" ] && [ "$rails_env_count" = "4" ]; then
+  pass "test agent lists RAILS_ENV=test only before bundle exec rake, rails, rspec, and parallel_rspec"
+else
+  fail "test agent lists RAILS_ENV=test only before bundle exec rake, rails, rspec, and parallel_rspec" "$rails_env_missing"$'\n'"$rails_env_extra"$'\n'"V2 RAILS_ENV=test entries: $rails_env_count"
+fi
 
 # V3 denies extra words after `pip install -r <file>` but can't limit a chain written without a
 # space (`a&&rm x`), a substitution, or the characters in the file name, so the V2 regex also
