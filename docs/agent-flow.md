@@ -155,19 +155,8 @@ flowchart LR
 
 ## 9. Gates
 
-| Gate | Runs stage | When |
-| -- | -- | -- |
-| Security | `blue-kc-security` | Diff touches Spring, Rails, JS/TS, Kubernetes, Terraform, Dockerfile, Jenkinsfile, or workflow files |
-| Test | `blue-kc-test` | Repo has any test directory or test file |
+The gate rules are in [Security Gate](../agents/prompts/blue-kc-pipeline.md#security-gate) and [Test Gate](../agents/prompts/blue-kc-pipeline.md#test-gate) in the pipeline file.
 
 ## 10. Effort per stage
 
-| Stage agent | `reasoning_effort` |
-| -- | -- |
-| `blue-kc-planner` | `high` |
-| `blue-kc-dev` | `medium` (one level up on a fix round) |
-| `blue-kc-reviewer` | `high` |
-| `blue-kc-security` | `xhigh` (`max` for auth, IAM, secrets) |
-| `blue-kc-test` | `low` |
-| `blue-kc-publisher` | `low` |
-| `blue-kc-ci-reviewer` | `low` |
+The `reasoning_effort` per stage is in [Effort](../agents/prompts/blue-kc-pipeline.md#effort) in the pipeline file.
