@@ -100,6 +100,21 @@ else
   fail "every literal V2 shell command is a V3 shell allow match" "$missing"
 fi
 
+# (e2) KiroCrew refuses a V2 allowedCommands entry longer than 1024 characters (it reads the entry
+# as unreadable, so the entry allows nothing at runtime). The regex checks below use jq's own
+# regex engine and can't see that limit, so check the length of every entry of every agent.
+ALLOWED_COMMAND_MAX_CHARS=1024
+too_long="$(jq -r --argjson max "$ALLOWED_COMMAND_MAX_CHARS" '
+  (.toolsSettings.shell.allowedCommands // [])[]
+  | select(length > $max)
+  | "\(input_filename): allowedCommands entry is \(length) characters (limit \($max)): \(.[0:80])..."
+' "${agents[@]}" 2>&1)"
+if [ -z "$too_long" ]; then
+  pass "every V2 allowedCommands entry is at most $ALLOWED_COMMAND_MAX_CHARS characters (the KiroCrew limit)"
+else
+  fail "every V2 allowedCommands entry is at most $ALLOWED_COMMAND_MAX_CHARS characters (the KiroCrew limit)" "$too_long"
+fi
+
 # (f) The publisher's gh pr create and gh pr edit rules accept the exact forms and nothing else.
 # V2: the command must fully match one allowedCommands regex. V3: it must match an allow glob and no
 # deny rule, where a deny rule fires when the command matches one of its globs and none of its
@@ -767,7 +782,21 @@ RELEASE_ALLOW_CASES='[
   "kubectl --context ctx-a get deploy,cronjob -A -o \u0027custom-columns=NS:.metadata.namespace,IMG:.spec.template.spec.containers[*].image\u0027",
   "kubectl --context ctx-a get pods -n ns-a -l app=r1 -o wide",
   "kubectl --context ctx-a get helmrelease r1 -n ns-a -o yaml",
+  "kubectl --context ctx-a get deployments -n ns-a",
+  "kubectl --context ctx-a get ingresses,hpa,svc -n ns-a",
+  "kubectl --context ctx-a get gitrepositories,helmcharts,kustomizations -A -o name",
+  "kubectl --context ctx-a get deploy,sts,pod r1 -n ns-a -l app=r1 -o json",
   "aws --version",
+  "aws --profile prof-a --region us-east-1 sqs list-queues --queue-name-prefix q --max-results 5 --output text",
+  "aws sqs get-queue-url --queue-name-prefix q --query \u0027QueueUrl\u0027",
+  "aws --profile prof-a ecr list-images --repository-name a/b --max-items 10 --no-paginate",
+  "aws --region us-east-1 cloudwatch list-metrics --namespace AWS/SQS --query \u0027Metrics[].MetricName\u0027",
+  "aws --profile prof-a dynamodb describe-table --table-name t --query \u0027Table.TableStatus\u0027",
+  "aws dynamodb list-tables --max-items 5",
+  "aws --profile prof-a redshift describe-clusters --cluster-identifier c --query \u0027Clusters[].ClusterStatus\u0027",
+  "aws --region us-east-1 s3api list-objects-v2 --bucket b --prefix p/x --max-keys 10 --query \u0027Contents[].Key\u0027",
+  "aws s3api head-object --bucket b --key k --output json",
+  "aws --profile prof-a eks list-clusters --max-results 5 --output text",
   "aws --profile prof-a ecr describe-images --region us-east-1 --repository-name a/b --image-ids imageDigest=sha256:abc --query \u0027imageDetails[0].[imageTags,imagePushedAt]\u0027 --output text",
   "aws sqs get-queue-attributes --queue-url https://sqs.us-east-1.amazonaws.com/1/q --attribute-names ApproximateNumberOfMessages",
   "aws --profile prof-a lambda get-function-configuration --function-name f --query \u0027[Runtime,LastModified]\u0027",
@@ -972,6 +1001,60 @@ if [ -z "$release_git_words" ]; then
   pass "release review agent V2 git words never hold a .. path part, so git diff can't read outside the tree"
 else
   fail "release review agent V2 git words never hold a .. path part, so git diff can't read outside the tree" "$release_git_words"
+fi
+
+# The kubectl kind list and the aws service and verb list are each split over several V2 entries,
+# because KiroCrew refuses an entry over 1024 characters. The kinds and the service and verb pairs
+# are written out one by one here, so a split that loses a form fails. Each kind is tried alone and
+# in a comma list, and each service and verb pair with the common options and a quoted --query.
+# The near misses (kinds with an extra letter, secrets, a verb of another service, a comma list
+# with a bad kind) must stay denied.
+release_forms="$(jq -r '
+  (.toolsSettings.shell.allowedCommands) as $rules
+  | def v2($c): [$rules[] | select(. as $r | $c | test("\\A(" + $r + ")\\z"))] | length > 0;
+  ["deploy", "deployment", "deployments", "statefulset", "statefulsets", "sts", "cronjob", "cronjobs", "job", "jobs",
+   "pod", "pods", "replicaset", "replicasets", "rs", "daemonset", "daemonsets", "ds", "namespace", "namespaces", "ns",
+   "service", "services", "svc", "configmap", "configmaps", "cm", "event", "events", "node", "nodes", "ingress",
+   "ingresses", "hpa", "serviceaccount", "serviceaccounts", "sa", "helmrelease", "helmreleases", "hr", "kustomization",
+   "kustomizations", "ks", "gitrepository", "gitrepositories", "helmchart", "helmcharts"] as $kinds
+  | ["secret", "secrets", "podss", "deployss", "stss", "rss", "ingresss", "ingresse", "gitrepositorys", "gitrepositor",
+     "helmreleasess", "hpas", "sas", "svcs", "cms", "nss", "dss", "hrs", "kss", "all", "pods.apps", "deployments,",
+     ",pods", "pods,,jobs", "pods,secrets", "secrets,pods", "pods, jobs"] as $bad_kinds
+  | ["ecr describe-images", "ecr describe-repositories", "ecr list-images", "sqs list-queues",
+     "sqs get-queue-attributes", "sqs get-queue-url", "lambda list-event-source-mappings", "lambda list-tags",
+     "cloudwatch get-metric-statistics", "cloudwatch list-metrics", "dynamodb describe-table", "dynamodb list-tables",
+     "redshift describe-clusters", "redshift describe-cluster-parameters", "redshift describe-cluster-parameter-groups",
+     "cloudformation list-stacks", "cloudformation describe-stack-resources", "s3api list-objects-v2",
+     "s3api head-object", "s3api list-buckets", "sts get-caller-identity", "eks list-clusters",
+     "eks describe-cluster"] as $verbs
+  | ["ecr get-login-password", "ecr batch-delete-image", "sqs receive-message", "sqs send-message", "sqs delete-queue",
+     "lambda invoke", "lambda get-function", "cloudwatch put-metric-data", "dynamodb get-item", "dynamodb scan",
+     "redshift delete-cluster", "cloudformation delete-stack", "cloudformation get-template", "s3api get-object",
+     "s3api put-object", "sts assume-role", "sts get-session-token", "eks update-kubeconfig", "eks delete-cluster",
+     "ecr", "sqs", "ecr list-queues", "sqs describe-images", "s3 ls", "iam list-users", "ssm get-parameter"] as $bad_verbs
+  | ($kinds[] as $k
+      | ("kubectl --context ctx-a get \($k)", "kubectl --context ctx-a get \($k) n1 -n ns-a -o wide",
+         "kubectl --context ctx-a get \($k),pods", "kubectl --context ctx-a get pods,\($k) -A -l app=r1",
+         "kubectl --context ctx-a get \($k),\($k),\($k) n1 --all-namespaces -o yaml")
+      | select(v2(.) | not) | "V2 should allow: \(.)"),
+    ($bad_kinds[] as $k
+      | ("kubectl --context ctx-a get \($k)", "kubectl --context ctx-a get pods,\($k)",
+         "kubectl --context ctx-a get \($k) n1 -n ns-a")
+      | select(v2(.)) | "V2 should deny: \(.)"),
+    ($verbs[] as $v
+      | ("aws \($v)", "aws --profile prof-a \($v)", "aws --region us-east-1 \($v)", "aws --profile prof-a --region us-east-1 \($v)",
+         "aws --profile prof-a --region us-east-1 \($v) --output text --max-items 5 --no-paginate",
+         "aws \($v) --query \u0027A[0].b,c\u0027 --output json",
+         "aws \($v) --repository-name a/b --image-ids imageDigest=sha256:abc --queue-url https://sqs.us-east-1.amazonaws.com/1/q")
+      | select(v2(.) | not) | "V2 should allow: \(.)"),
+    ($bad_verbs[] as $v
+      | ("aws \($v)", "aws --profile prof-a --region us-east-1 \($v) --output text")
+      | select(v2(.)) | "V2 should deny: \(.)")
+' "$RELEASE" 2>&1)"
+if [ -z "$release_forms" ]; then
+  pass "release review agent V2 entries accept every kubectl kind and aws service and verb pair, alone and with options, and deny near misses"
+else
+  fail "release review agent V2 entries accept every kubectl kind and aws service and verb pair, alone and with options, and deny near misses" "$release_forms"
 fi
 
 # check_fs_rules <spec> <capability> <allow JSON> <deny JSON> <label>: the V3 fs rules for one
