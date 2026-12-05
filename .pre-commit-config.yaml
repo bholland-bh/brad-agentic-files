@@ -24,3 +24,11 @@ repos:
           - mdformat-frontmatter
           - mdformat-gfm
           - mdformat-gfm-alerts
+  - repo: local
+    hooks:
+      - id: agents-test
+        name: agent specs build check and tests
+        entry: tests/agents.sh
+        language: system
+        pass_filenames: false
+        files: ^(agents|tests)/

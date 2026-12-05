@@ -72,6 +72,8 @@ steering/                 # Kiro steering files, copied into ~/.kiro/steering
   coderabbit.md           # CodeRabbit review threads: who finds, fixes, dismisses, and replies
   git.md                  # branch base and staying up to date with main
   tests.md                # test and coverage rules
+tests/
+  agents.sh               # agent spec checks: build --check, valid JSON, identical shared MCP entries, secret:// env values
 install.sh                # steering, agent, and prompt copy installer (no symlinks)
 README.md                 # setup for steering, agents, env vars, skills, and dev tools
 mise.toml / mise.lock     # dev tool pins
@@ -86,6 +88,7 @@ mise.toml / mise.lock     # dev tool pins
 | -- | -- |
 | `install.sh` | Copies `steering/*.md` into `${KIRO_STEERING_DIR:-~/.kiro/steering}`, `agents/*.json` into `${KIRO_AGENTS_DIR:-~/.kiro/agents}`, and `agents/prompts/*.md` into `${KIRO_PROMPTS_DIR:-~/.kiro/prompts}`, backs up differing files to `.bak`, replaces links from earlier versions, and removes copies of deleted files using `.brad-agentic-files.manifest` in each target dir |
 | `agents/prompts/blue-kc-pipeline.md` | Delegation pipeline that `blue-kc` runs for planned work, loaded through its `resources` |
+| `tests/agents.sh` | Runs `agents/build.sh --check` and the agent spec checks, printing one PASS or FAIL line each; run by a local pre-commit hook and `mise run test` |
 | `agents/build.sh` | Builds `agents/*.json` from `agents/src/<agent>.json` and `agents/src/fragments/`. `--check` builds into a temp dir and exits non-zero with a diff when the committed files differ, or when an `agents/*.json` file has no source |
 
 ## Build & Run
@@ -99,6 +102,10 @@ pre-commit install
 
 # Lint / format
 pre-commit run --all-files
+
+# Agent spec tests (also run by pre-commit)
+tests/agents.sh
+mise run test
 
 # Rebuild agents/*.json after editing agents/src/ (commit both)
 agents/build.sh
@@ -116,10 +123,10 @@ npx skills update
 
 | File | Controls |
 | -- | -- |
-| `.pre-commit-config.yaml` | `mise-lock` (blue-precommit-hooks 1.1.0), `trailing-whitespace`, `end-of-file-fixer`, `yamlfix` 1.19.1, `mdformat` 1.0.0 |
+| `.pre-commit-config.yaml` | `mise-lock` (blue-precommit-hooks 1.1.0), `trailing-whitespace`, `end-of-file-fixer`, `yamlfix` 1.19.1, `mdformat` 1.0.0, and a local `agents-test` hook that runs `tests/agents.sh` on changes under `agents/` or `tests/` |
 | `.mdformat.toml` | No line wrapping, numbered lists, LF endings, GFM, alerts, frontmatter, footnotes, compact tables |
 | `.yamlfix.toml` | Block-style sequences, line length 9999, single blank lines |
-| `mise.toml` / `mise.lock` | mdformat 1.0.0, yamlfix 1.19.1, yamllint 1.38.0 |
+| `mise.toml` / `mise.lock` | mdformat 1.0.0, yamlfix 1.19.1, yamllint 1.38.0; `test` task runs `tests/agents.sh` |
 | `.gitignore` | JetBrains, macOS, and VS Code files |
 | `agents/src/` | Agent sources and shared fragments that `agents/build.sh` turns into `agents/*.json` |
 | `agents/*.json` | Generated Kiro agent configs, committed; MCP URLs and credentials come from the env vars listed in `README.md` |
@@ -144,7 +151,7 @@ npx skills update
 | Merging | PRs are squash-merged into `main` |
 | Markdown | `mdformat`, no line wrapping, GFM tables |
 | YAML | `yamlfix` |
-| Testing | No tests or coverage checks |
+| Testing | `tests/agents.sh` (plain bash, runs in pre-commit); no coverage checks |
 
 ## Gotchas
 
@@ -155,7 +162,7 @@ npx skills update
 - The `README.md` skills install command expects skill directories, and this repo has none yet. Check any new skill against the Public Repository Rules before committing it.
 - `/mcp add`, `/mcp remove`, and Kiro upgrades write to the active agent file, which is a copy of the file in `agents/`. Copy useful changes back into `agents/src/` (the agent's source, or the shared fragment for a shared MCP entry) and run `agents/build.sh` before the next `./install.sh` overwrites them, then review `git diff` for literal hostnames and tokens before committing.
 - Kiro expands `${VAR}` only in MCP `env` and `headers` values, not in `url` or `args`. That's why ScaleOps runs through an `sh -c` wrapper around `mcp-remote`.
-- The `atlassian`, `github`, and `aws-knowledge` MCP entries must stay byte-identical in every agent that lists them (`blue-kc-test` has no MCP servers). Each lives once in `agents/src/fragments/mcp/`, and agent sources pull it in with `{"$include": "mcp/<server>"}`. KiroCrew refuses to run an agent as an in-chat helper when its entry differs from the copy the chat's agent loads. For `atlassian`, `mcp-remote` also starts one process per distinct arg set, and all of them share one token store and callback port, so a differing entry causes a second sign-in prompt. The `github` entry includes the `X-MCP-Features: mcp_apps_disable_form_deferral` header, which must stay identical too. The entries use the full scopes and toolsets, so read-only limits come from each agent's tool allowlist and prompt (named `@github/<tool>` and `github/<tool>` entries, never an `@github` or `github/*` allow in a read-only agent, plus a V3 `github/*` deny that excludes the named tools), not from OAuth scopes or server headers. Check with `jq -c '.mcpServers.atlassian // empty' agents/blue-kc*.json | sort | uniq -c`, and the same for `.mcpServers.github` and `.mcpServers["aws-knowledge"]`. Each should print one line.
+- The `atlassian`, `github`, and `aws-knowledge` MCP entries must stay byte-identical in every agent that lists them (`blue-kc-test` has no MCP servers). Each lives once in `agents/src/fragments/mcp/`, and agent sources pull it in with `{"$include": "mcp/<server>"}`. KiroCrew refuses to run an agent as an in-chat helper when its entry differs from the copy the chat's agent loads. For `atlassian`, `mcp-remote` also starts one process per distinct arg set, and all of them share one token store and callback port, so a differing entry causes a second sign-in prompt. The `github` entry includes the `X-MCP-Features: mcp_apps_disable_form_deferral` header, which must stay identical too. The entries use the full scopes and toolsets, so read-only limits come from each agent's tool allowlist and prompt (named `@github/<tool>` and `github/<tool>` entries, never an `@github` or `github/*` allow in a read-only agent, plus a V3 `github/*` deny that excludes the named tools), not from OAuth scopes or server headers. Check with `jq -c '.mcpServers.atlassian // empty' agents/blue-kc*.json | sort | uniq -c`, and the same for `.mcpServers.github` and `.mcpServers["aws-knowledge"]`. Each should print one line. `tests/agents.sh` runs this check too.
 - Kiro doesn't reload a change that only touches an agent's `resources` files in a running session. Restart the session after editing `agents/prompts/blue-kc-pipeline.md`.
 - The pipeline lives only in `agents/prompts/blue-kc-pipeline.md`, which only `blue-kc` lists in `resources`. Don't move it into `steering/`: every agent loads `~/.kiro/steering/**/*.md`, so the stage agents would pick it up too.
 - Every agent file carries both V2 `toolsSettings` (read by Kiro CLI V2 and KiroCrew's gate) and V3 `permissions.rules`. Change both together. The exceptions are the deny rules on `github/actions_run_trigger` and the `github/update_*_alert` tools in `blue-kc.json` and `blue-kc-dev.json`, and the push and PR denies in `blue-kc-dev.json`: shell `git push`, `gh pr create`, and `gh pr merge`, and the GitHub tools `create_pull_request`, `push_files`, `create_or_update_file`, `delete_file`, `create_branch`, `merge_pull_request`, `update_pull_request`, `update_pull_request_branch`, `create_repository`, and `fork_repository`. They exist only in V3 `permissions.rules`, because V2 `allowedTools` `["*","@*"]` can't exclude single tools, and a `disabledTools` key is deliberately not used because it would make the `github` entry differ again. `blue-kc`'s denies also reach every spawned run, because V3 checks a sub-agent's tool calls against the parent's rules. KiroCrew enforces shell limits only through `denyByDefault: true` plus `allowedCommands`, so write one command per entry. Check with `kiro-cli agent upgrade <copy of agents/> --dry-run`, never against `agents/` or `~/.kiro/agents`.

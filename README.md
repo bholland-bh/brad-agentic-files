@@ -156,7 +156,7 @@ jq -c '.mcpServers.github // empty' agents/blue-kc*.json | sort | uniq -c
 jq -c '.mcpServers["aws-knowledge"] // empty' agents/blue-kc*.json | sort | uniq -c
 ```
 
-Each command should print one line. After changing an entry, run `agents/build.sh` and `./install.sh`, start a new chat, and sign in once.
+Each command should print one line. `tests/agents.sh` runs the same check (see [tests](#tests)). After changing an entry, run `agents/build.sh` and `./install.sh`, start a new chat, and sign in once.
 
 ### security scanners
 
@@ -206,6 +206,24 @@ There is a pre-commit hook to run mdformat
 ```shell
 pre-commit install
 ```
+
+### tests
+
+`tests/agents.sh` is a plain bash script that checks the agent specs. It prints one `PASS` or `FAIL` line per check and exits non-zero when any check fails:
+
+- `agents/build.sh --check` passes, so `agents/*.json` match the sources in `agents/src/`.
+- Every `agents/*.json` is valid JSON.
+- The `atlassian`, `github`, and `aws-knowledge` MCP entries each have one distinct value across the agents that list them.
+- Every MCP `env` value is a `secret://` reference, apart from the public settings listed in the script (`CODECOV_BASE_URL` and `SUMO_API_BASE_URL`).
+
+A local pre-commit hook runs it when a commit touches `agents/` or `tests/`. To run it by hand:
+
+```shell
+tests/agents.sh
+mise run test
+```
+
+The repo has tests but no coverage checks.
 
 #### GH PAT
 

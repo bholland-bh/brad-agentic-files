@@ -2,3 +2,7 @@
 "pipx:yamlfix" = "latest"
 yamllint = "latest"
 "pipx:mdformat" = "latest"
+
+[tasks.test]
+description = "Check agents/*.json against agents/src/ and run the agent spec tests"
+run = "tests/agents.sh"
