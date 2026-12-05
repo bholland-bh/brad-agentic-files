@@ -60,7 +60,9 @@
         "sdk env",
         "brew services list",
         "pg_isready( .*)?",
-        "valkey-cli ping"
+        "valkey-cli ping",
+        "tests/agents\\.sh",
+        "agents/build\\.sh --check"
       ]
     },
     "write": {
@@ -132,7 +134,9 @@
           "brew services list",
           "pg_isready *",
           "pg_isready",
-          "valkey-cli ping"
+          "valkey-cli ping",
+          "tests/agents.sh",
+          "agents/build.sh --check"
         ],
         "effect": "allow"
       },
@@ -173,6 +177,7 @@
           "./gradlew *",
           "./mvnw",
           "./mvnw *",
+          "agents/build.sh --check",
           "brew services list",
           "bundle exec parallel_rspec",
           "bundle exec parallel_rspec *",
@@ -222,6 +227,7 @@
           "pytest",
           "pytest *",
           "sdk env",
+          "tests/agents.sh",
           "tofu init -backend=false",
           "tofu init -backend=false *",
           "tofu test",

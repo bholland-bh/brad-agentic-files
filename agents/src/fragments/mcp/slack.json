@@ -1,0 +1,20 @@
+{
+  "disabled": false,
+  "command": "npx",
+  "timeout": 120000,
+  "args": [
+    "-y",
+    "mcp-remote",
+    "https://mcp.slack.com/mcp",
+    "3334",
+    "--host",
+    "127.0.0.1",
+    "--static-oauth-client-info",
+    "@/Users/bholland/.kiro/secrets/slack-oauth-client.json",
+    "--static-oauth-client-metadata",
+    "{\"scope\":\"search:read.public search:read.private search:read.mpim search:read.im search:read.files search:read.users files:read emoji:read channels:history groups:history mpim:history im:history channels:read groups:read mpim:read canvases:read users:read users:read.email\"}"
+  ],
+  "disabledTools": [
+    "slack_search_public"
+  ]
+}

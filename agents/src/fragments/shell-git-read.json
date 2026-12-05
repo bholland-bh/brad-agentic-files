@@ -1,0 +1,11 @@
+[
+  "git diff( .*)?",
+  "git log( .*)?",
+  "git show( .*)?",
+  "git status( .*)?",
+  "git branch( .*)?",
+  "git rev-parse( .*)?",
+  "git merge-base( .*)?",
+  "git ls-files( .*)?",
+  "git fetch origin"
+]

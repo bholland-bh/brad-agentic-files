@@ -1,0 +1,13 @@
+{
+  "disabled": false,
+  "command": "sh",
+  "timeout": 120000,
+  "args": [
+    "-c",
+    "exec npx -y mcp-remote \"$SCALEOPS_URL\" --header \"Authorization: Bearer $SCALEOPS_TOKEN\""
+  ],
+  "env": {
+    "SCALEOPS_URL": "secret://SCALEOPS_URL",
+    "SCALEOPS_TOKEN": "secret://SCALEOPS_TOKEN"
+  }
+}

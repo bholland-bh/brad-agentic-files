@@ -1,0 +1,12 @@
+{
+  "disabled": false,
+  "command": "uvx",
+  "args": [
+    "mcp-grafana",
+    "--disable-write"
+  ],
+  "env": {
+    "GRAFANA_URL": "secret://GRAFANA_URL",
+    "GRAFANA_SERVICE_ACCOUNT_TOKEN": "secret://GRAFANA_SERVICE_ACCOUNT_TOKEN"
+  }
+}

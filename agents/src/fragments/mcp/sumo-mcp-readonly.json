@@ -1,0 +1,13 @@
+{
+  "disabled": false,
+  "command": "npx",
+  "args": [
+    "-y",
+    "sumo-mcp-readonly"
+  ],
+  "env": {
+    "SUMO_ACCESS_ID": "secret://SUMO_ACCESS_ID",
+    "SUMO_ACCESS_KEY": "secret://SUMO_ACCESS_KEY",
+    "SUMO_API_BASE_URL": "https://api.sumologic.com/api"
+  }
+}

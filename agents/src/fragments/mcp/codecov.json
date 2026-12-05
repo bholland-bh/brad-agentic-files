@@ -1,0 +1,13 @@
+{
+  "disabled": false,
+  "command": "npx",
+  "timeout": 120000,
+  "args": [
+    "-y",
+    "@egulatee/mcp-codecov"
+  ],
+  "env": {
+    "CODECOV_BASE_URL": "https://codecov.io",
+    "CODECOV_TOKEN": "secret://CODECOV_API_TOKEN"
+  }
+}
