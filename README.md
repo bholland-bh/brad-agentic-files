@@ -186,6 +186,7 @@ pre-commit install
 - Every `agents/*.json` is valid JSON.
 - The `atlassian`, `github`, and `aws-knowledge` MCP entries each have one distinct value across the agents that list them.
 - Every MCP `env` value is a `secret://` reference, apart from the public settings listed in the script (`CODECOV_BASE_URL` and `SUMO_API_BASE_URL`).
+- Every literal V2 `toolsSettings.shell.allowedCommands` entry (no regex metacharacters) is also a V3 shell allow match.
 
 A local pre-commit hook runs it when a commit touches `agents/` or `tests/`. To run it by hand:
 

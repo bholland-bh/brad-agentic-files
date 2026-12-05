@@ -83,6 +83,20 @@ else
   fail "every MCP env value is secret:// or a listed public setting" "$literal"
 fi
 
+# (e) Every literal V2 shell command (no regex metacharacters) is also a V3 shell allow match.
+missing="$(jq -r '
+  ([.permissions.rules[]? | select(.capability == "shell" and .effect == "allow") | .match[]?]) as $v3
+  | (.toolsSettings.shell.allowedCommands // [])[]
+  | select(test("[][\\\\.()*+?|^${}]") | not)
+  | select(. as $c | $v3 | index($c) | not)
+  | "\(input_filename): V2 allowedCommands entry \"\(.)\" is not a V3 shell allow match"
+' "${agents[@]}" 2>&1)"
+if [ -z "$missing" ]; then
+  pass "every literal V2 shell command is a V3 shell allow match"
+else
+  fail "every literal V2 shell command is a V3 shell allow match" "$missing"
+fi
+
 if [ "$failures" -gt 0 ]; then
   echo "$failures check(s) failed"
   exit 1

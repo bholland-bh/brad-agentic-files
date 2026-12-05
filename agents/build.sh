@@ -33,6 +33,17 @@ if ! command -v jq >/dev/null 2>&1; then
   exit 1
 fi
 
+jq_version="$(jq --version 2>/dev/null || true)"
+jq_version="${jq_version#jq-}"
+jq_major="${jq_version%%.*}"
+jq_minor="${jq_version#*.}"
+jq_minor="${jq_minor%%[!0-9]*}"
+if ! [[ "$jq_major" =~ ^[0-9]+$ && "$jq_minor" =~ ^[0-9]+$ ]] \
+  || [ "$jq_major" -lt 1 ] || { [ "$jq_major" -eq 1 ] && [ "$jq_minor" -lt 6 ]; }; then
+  echo "error: jq 1.6 or later is required (found: ${jq_version:-unknown})" >&2
+  exit 1
+fi
+
 shopt -s nullglob
 
 sources=("$SRC_DIR"/*.json)
