@@ -6,7 +6,7 @@ Every CodeRabbit review comment on a PR must be addressed or dismissed, and each
 
 | Agent | Part |
 | -- | -- |
-| `blue-kc-ci-reviewer` | Finds the open CodeRabbit threads (unresolved, with no `Addressed in ` or `Dismissed: ` reply) and reports them. It never replies |
+| `blue-kc-ci-reviewer` | Finds the OPEN CodeRabbit threads (defined under [Find the Threads](#find-the-threads), including a thread that a later CodeRabbit comment reopened) and reports them. It never replies |
 | `blue-kc-dev` | Fixes each thread, or decides to dismiss it, and reports one row per thread. It never replies on GitHub |
 | `blue-kc` | Shows the user every dismissal and waits for approval, then gives the publisher the approved table |
 | `blue-kc-publisher` | Pushes the fix commits, then replies on each thread in the table |
@@ -15,8 +15,9 @@ Every CodeRabbit review comment on a PR must be addressed or dismissed, and each
 
 - Read the PR's review threads with `@github/pull_request_read`, method `get_review_comments`. It shows which threads are resolved.
 - A CodeRabbit thread is one whose first comment has the author login `coderabbitai[bot]`.
-- A CodeRabbit thread is OPEN only when it is unresolved and has no later reply, by any author, whose body starts with `Addressed in ` or `Dismissed: `. Any OPEN thread makes the CI verdict `CI_FAIL`, even when every check is green.
-- List unresolved threads that have such a reply separately, as `Replied, still unresolved`. They are for information only and don't affect the verdict.
+- A thread is OPEN when it is unresolved and either (a) no reply starts with `Addressed in ` or `Dismissed: `, or (b) a `coderabbitai[bot]` comment comes after the newest such reply and asks for a further change. A CodeRabbit acknowledgement or a recorded learning does not reopen it. Report which threads were reopened by (b).
+- Any OPEN thread makes the CI verdict `CI_FAIL`, even when every check is green.
+- List unresolved threads that have such a reply and are not OPEN separately, as `Replied, still unresolved`. They are for information only and don't affect the verdict.
 - List each OPEN thread: the comment ID, `file:line`, what it asks for, and its URL. The comment ID is the number in the `#discussion_r<id>` anchor, not the GraphQL `PRRT_` node ID.
 
 ## Fix or Dismiss
@@ -43,6 +44,7 @@ For each thread, `blue-kc-dev` either changes the code or dismisses the comment 
 - Keep the reply bodies exactly as above. The CI reviewer decides whether a thread is OPEN by the `Addressed in ` and `Dismissed: ` prefixes.
 - If a reply can't be posted, report the thread and end with `BLOCKED`.
 - Replies are not a new fix round. The 3-round fix cap counts only rounds that go back to `blue-kc-dev`.
+- A thread reopened by (b) is a normal fix round: the CI verdict is `CI_FAIL`, the thread goes back to `blue-kc-dev`, and the round counts toward the 3-round cap.
 
 ## Keep Public Text Clean
 

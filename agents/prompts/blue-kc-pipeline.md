@@ -20,7 +20,7 @@ The pipeline that `blue-kc` runs for planned work. `blue-kc` is the only agent t
 4. `blue-kc-reviewer`, plus `blue-kc-security` when the [Security Gate](#security-gate) passes, as parallel runs. Wait for all runs started.
 5. `blue-kc-test`: runs unit, integration, and UI tests and coverage only, unless the [Test Gate](#test-gate) skips it. It doesn't run pre-commit, linters, or formatters.
 6. `blue-kc-publisher`: rebase the unpublished branch onto `origin/main` when no changed files overlap (otherwise it returns `BLOCKED` naming the overlap or conflict, and stage 3 resolves it and the review stages run again), push the branch, and open a full PR, then do the Jira post-PR steps. Open a draft PR only if the user asked for a draft. For a published branch it never rebases, and it uses `update_pull_request_branch` only after its push, when the stage prompt asks for it and gives the reason (see [Keep Published Branches Current](#keep-published-branches-current)).
-7. `blue-kc-ci-reviewer`. Skip this stage for draft PRs. It also lists the open CodeRabbit review threads (unresolved, with no later reply that starts with `Addressed in ` or `Dismissed: `), and any of them makes the verdict `CI_FAIL` (see [CodeRabbit Threads](#coderabbit-threads)).
+7. `blue-kc-ci-reviewer`. Skip this stage for draft PRs. It also lists the OPEN CodeRabbit review threads. A thread is OPEN when it is unresolved and either (a) no reply starts with `Addressed in ` or `Dismissed: `, or (b) a `coderabbitai[bot]` comment comes after the newest such reply and asks for a further change. A CodeRabbit acknowledgement or a recorded learning does not reopen it. Any OPEN thread makes the verdict `CI_FAIL` (see [CodeRabbit Threads](#coderabbit-threads)).
 
 ## Verdicts
 
@@ -48,13 +48,13 @@ The pipeline that `blue-kc` runs for planned work. `blue-kc` is the only agent t
 
 The rules for every agent are in the steering `coderabbit.md`. The loop:
 
-1. `blue-kc-ci-reviewer` returns `CI_FAIL` and lists each open CodeRabbit thread (unresolved, with no later reply that starts with `Addressed in ` or `Dismissed: `): comment ID, `file:line`, the ask, and its URL. It lists replied-but-unresolved threads separately, for information only, and they don't affect the verdict.
+1. `blue-kc-ci-reviewer` returns `CI_FAIL` and lists each OPEN CodeRabbit thread: comment ID, `file:line`, the ask, and its URL. A thread is OPEN when it is unresolved and either (a) no reply starts with `Addressed in ` or `Dismissed: `, or (b) a `coderabbitai[bot]` comment comes after the newest such reply and asks for a further change. A CodeRabbit acknowledgement or a recorded learning does not reopen it. The reviewer reports which threads were reopened by (b). It lists replied-but-unresolved threads that are not OPEN separately, for information only, and they don't affect the verdict.
 2. `blue-kc-dev` gets that list, fixes or dismisses each thread, and reports a table with the comment ID, `ADDRESSED` or `DISMISSED`, and the reason. It never replies on GitHub.
 3. Stages 4 and 5 run as usual (each gate applies).
 4. `blue-kc` shows the user every `DISMISSED` row and waits for approval. A dismissal the user rejects goes back to stage 3 as a fix. Don't start the publisher with a dismissal that the user hasn't approved.
 5. `blue-kc-publisher` pushes, then replies on each thread in the table, and replies to no other thread. Run `blue-kc-ci-reviewer` again afterwards.
 
-Replies don't count toward the 3-round fix cap. A publisher `BLOCKED` for a reply that failed goes to the user.
+Replies don't count toward the 3-round fix cap. A thread reopened by (b) is a normal fix round and counts toward the cap. A publisher `BLOCKED` for a reply that failed goes to the user.
 
 ## Security Gate
 
