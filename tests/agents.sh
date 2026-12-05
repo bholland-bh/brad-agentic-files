@@ -278,10 +278,12 @@ else
   fail "flaky triage agent V2 regex denies unknown flags and extra words" "$v2_leaks"
 fi
 
-# (g2) The test agent runs webpacker, shakapacker, rails, rubocop, brakeman, sam validate, and a few
-# Python commands, and nothing near them. The pip rule is a V2 regex that accepts only
-# `pip install -r <file name>`. V3 can only say `pip install -r *`, plus a deny on
-# `pip install -r * *` for extra words, so V2 is the real gate for everything else.
+# (g2) The test agent runs webpacker, shakapacker, rails, rubocop, brakeman, sam validate, a few
+# Python commands, and this repo's unit-test command, and nothing near them. The pip rule is a
+# V2 regex that accepts only `pip install -r <file name>`. V3 can only say `pip install -r *`,
+# plus a deny on `pip install -r * *` for extra words, so V2 is the real gate for everything
+# else. The unit-test command is the same: V3 reads its `*` as any text, and the V2 regex accepts
+# only the exact command.
 TEST_AGENT="agents/blue-kc-test.json"
 check_shell_rules "$TEST_AGENT" '[
   "./bin/webpacker",
@@ -305,7 +307,9 @@ check_shell_rules "$TEST_AGENT" '[
   "python -m pytest",
   "python -m pytest tests -q",
   "pip install -r requirements.txt",
-  "pip install -r requirements/test.txt"
+  "pip install -r requirements/test.txt",
+  "/usr/bin/python3 -m unittest discover -s tests -p \u0027test_*.py\u0027",
+  "python3 -m unittest discover -s tests -p \u0027test_*.py\u0027"
 ]' '[
   "./bin/webpacker; rm x",
   "./bin/webpackerx",
@@ -333,10 +337,17 @@ check_shell_rules "$TEST_AGENT" '[
   "pip install -rx a",
   "pip install -r a b",
   "pip install -r a; rm x",
+  "/usr/bin/python3 -m unittest discover -s tests -p \u0027test_*.py\u0027 ; rm x",
+  "/usr/bin/python3 -c \u0027print(1)\u0027",
+  "/usr/bin/python3 -m unittest discover -s other",
+  "/usr/bin/python3 -m http.server",
+  "python3 -m unittest discover -s tests -p \u0027test_*.py\u0027 ; rm x",
+  "python3 -m unittest discover -s other",
+  "python3 -m unittest",
   "make test",
   "yamllint .",
   "kubectl get pods"
-]' "test agent runs webpacker, shakapacker, rails, rubocop, brakeman, sam validate, and Python test commands"
+]' "test agent runs webpacker, shakapacker, rails, rubocop, brakeman, sam validate, Python test commands, and this repo's unit-test command"
 
 # V3 denies extra words after `pip install -r <file>` but can't limit a chain written without a
 # space (`a&&rm x`), a substitution, or the characters in the file name, so the V2 regex also
