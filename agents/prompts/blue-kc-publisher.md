@@ -20,7 +20,7 @@ How `blue-kc-publisher` publishes a branch and opens its PR. It is the only agen
 
 ## Rebase Before the First Push
 
-Do this before the first push, and only while the branch has no PR and has never been pushed. Rebasing keeps the history linear and avoids a merge commit. A clean textual rebase can still change what the reviewer approved, so rebase only when `origin/main` and the branch touch different files.
+Do this before the first push, and only while the branch has no PR and has never been pushed (policy: `git.md`). A clean textual rebase can still change what the reviewer approved, so rebase only when `origin/main` and the branch touch different files.
 
 1. Run `git fetch origin`.
 2. Check that the branch is unpublished. Run `gh pr list --head <branch> --state all`, which must show no PR, and `git rev-parse --verify --quiet origin/<branch>`, which must fail (exit status 1, no output). If either shows the branch is already published, skip the rebase and go to "Open the PR" or "Fix Loop". Never rebase a published branch.
@@ -52,11 +52,11 @@ Do the steering's Jira post-PR steps: comment, assign, and move to In Progress. 
 
 ## Fix Loop
 
-On a `CI_FAIL` round, push the new commits to the same branch with `git push origin <branch>`. Don't call `create_pull_request` and don't open a second PR. Find the existing PR with `gh pr list --head <branch> --state all` first. Fix rounds only add commits. If the push is refused as non-fast-forward, report `BLOCKED` and ask the user. Never force the push.
+On a `CI_FAIL` round, push the new commits to the same branch with `git push origin <branch>`. Don't call `create_pull_request` and don't open a second PR. Find the existing PR with `gh pr list --head <branch> --state all` first. Fix rounds only add commits. If the push is refused as non-fast-forward, report `BLOCKED` and ask the user (see `git.md`).
 
-Once the branch has been pushed or has a PR, never rebase, amend, or force-push it. Never create a merge commit by any route other than the tool below: no `git merge` and no `git pull`.
+Once the branch has been pushed or has a PR, the published-branch rules in `git.md` apply: never rebase, amend, or force-push it, and the only merge commit you create is the one from the tool below (no `git merge`, no `git pull`).
 
-A published branch must not be left behind `main`. A rebase and force-push keeps the history linear, but agents never force-push. Call the GitHub tool `update_pull_request_branch` only when the prompt asks for the branch to be brought up to date and gives the reason. The normal reason is that the branch is N commits behind `main` and a rebase would need a force-push. The tool adds a merge commit to the remote branch only, and that merge commit is accepted for this reason. If the prompt doesn't give a reason, report `BLOCKED` and ask. A rebase and force-push of a published branch is for the user to approve and run, and you never do it.
+Call the GitHub tool `update_pull_request_branch` only when the prompt asks for the branch to be brought up to date and gives the reason. The normal reason is that the branch is N commits behind `main` and a rebase would need a force-push. If the prompt doesn't give a reason, report `BLOCKED` and ask.
 
 Push first. The update adds a commit to the remote branch only, so a push made after it is refused as non-fast-forward. Do these steps in order:
 
