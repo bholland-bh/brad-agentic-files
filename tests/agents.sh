@@ -15,6 +15,9 @@ PUBLIC_ENV='[
   "SUMO_API_BASE_URL=https://api.sumologic.com/api"
 ]'
 
+# Longest inline `prompt` an agent source may have. A longer prompt moves to agents/prompts/<agent>.md.
+PROMPT_MAX_CHARS=2000
+
 failures=0
 
 pass() { echo "PASS: $1"; }
@@ -293,6 +296,14 @@ check_shell_rules "$TEST_AGENT" '[
   "./bin/shakapacker compile",
   "bundle exec rails",
   "bundle exec rails db:schema:load",
+  "RAILS_ENV=test bundle exec rake",
+  "RAILS_ENV=test bundle exec rake db:migrate",
+  "RAILS_ENV=test bundle exec rails",
+  "RAILS_ENV=test bundle exec rails db:schema:load",
+  "RAILS_ENV=test bundle exec rspec",
+  "RAILS_ENV=test bundle exec rspec spec/models",
+  "RAILS_ENV=test bundle exec parallel_rspec",
+  "RAILS_ENV=test bundle exec parallel_rspec -n 4 spec",
   "poetry install",
   "poetry install --no-root",
   "poetry run pytest",
@@ -321,6 +332,19 @@ check_shell_rules "$TEST_AGENT" '[
   "x/bin/webpacker",
   "x/bin/shakapacker",
   "bundle exec railsx",
+  "RAILS_ENV=production bundle exec rake db:migrate",
+  "RAILS_ENV=development bundle exec rails c",
+  "RAILS_ENV=staging bundle exec rspec",
+  "RAILS_ENV=testx bundle exec rake",
+  "RAILS_ENV=test bundle exec yarn",
+  "RAILS_ENV=test bundle exec rubocop",
+  "RAILS_ENV=test bundle install",
+  "RAILS_ENV=test bundle exec rake;rm x",
+  "RAILS_ENV=test bundle exec railsx",
+  "RAILS_ENV=test rake db:migrate",
+  "PARALLEL_TEST_PROCESSORS=4 bundle exec parallel_rspec spec",
+  "RAILS_ENV=test RAILS_ENV=production bundle exec rake",
+  "RAILS_ENV=test PARALLEL_TEST_PROCESSORS=4 bundle exec parallel_rspec spec",
   "sam deploy",
   "bundle exec rubocop",
   "bundle exec brakeman",
@@ -356,6 +380,34 @@ check_shell_rules "$TEST_AGENT" '[
   "yamllint .",
   "kubectl get pods"
 ]' "test agent runs webpacker, shakapacker, rails, Python test commands (python and python3 -m unittest, uv, pyenv), and denies linters (rubocop, brakeman, sam validate) and absolute interpreter paths"
+
+# (g3) The test agent's RAILS_ENV=test prefix is listed in front of exactly four commands (rake,
+# rails, rspec, parallel_rspec) in the V2 list, the V3 allow rule, and the V3 catch-all deny's
+# `exclude` list, and no other RAILS_ENV value or env prefix is listed anywhere.
+rails_env_missing="$(jq -r '
+  ["rake", "rails", "rspec", "parallel_rspec"] as $cmds
+  | ([.permissions.rules[] | select(.capability == "shell" and .effect == "allow") | .match[]?]) as $allow
+  | ([.permissions.rules[] | select(.capability == "shell" and .effect == "deny" and .match == ["*"]) | .exclude[]?]) as $exclude
+  | .toolsSettings.shell.allowedCommands as $v2
+  | $cmds[] | "RAILS_ENV=test bundle exec \(.)" as $c
+  | (if $v2 | index($c + "( .*)?") then empty else "V2 allowedCommands lacks \($c)" end),
+    (if $allow | index($c) then empty else "V3 allow lacks \($c)" end),
+    (if $allow | index($c + " *") then empty else "V3 allow lacks \($c) *" end),
+    (if $exclude | index($c) then empty else "V3 catch-all exclude lacks \($c)" end),
+    (if $exclude | index($c + " *") then empty else "V3 catch-all exclude lacks \($c) *" end)
+' "$TEST_AGENT" 2>&1)"
+rails_env_extra="$(jq -r '
+  [.toolsSettings.shell.allowedCommands[]?, (.permissions.rules[]? | select(.capability == "shell") | .match[]?, .exclude[]?)]
+  | .[] | select(test("^[A-Za-z_][A-Za-z0-9_]*="))
+  | select(startswith("RAILS_ENV=test bundle exec ") | not)
+  | "unexpected env-prefixed shell entry: \(.)"
+' "$TEST_AGENT" 2>&1)"
+rails_env_count="$(jq -r '[.toolsSettings.shell.allowedCommands[] | select(startswith("RAILS_ENV=test "))] | length' "$TEST_AGENT" 2>&1)"
+if [ -z "$rails_env_missing" ] && [ -z "$rails_env_extra" ] && [ "$rails_env_count" = "4" ]; then
+  pass "test agent lists RAILS_ENV=test only before bundle exec rake, rails, rspec, and parallel_rspec"
+else
+  fail "test agent lists RAILS_ENV=test only before bundle exec rake, rails, rspec, and parallel_rspec" "$rails_env_missing"$'\n'"$rails_env_extra"$'\n'"V2 RAILS_ENV=test entries: $rails_env_count"
+fi
 
 # V3 denies extra words after `pip install -r <file>` but can't limit a chain written without a
 # space (`a&&rm x`), a substitution, or the characters in the file name, so the V2 regex also
@@ -912,6 +964,36 @@ if [ -z "$crew_missing" ]; then
   pass "every blue-kc agent is in the orchestrator's crew.availableAgents and crew.trustedAgents"
 else
   fail "every blue-kc agent is in the orchestrator's crew.availableAgents and crew.trustedAgents" "${crew_missing%$'\n'}"
+fi
+
+# (m) No agent source has a prompt over PROMPT_MAX_CHARS characters, and every
+# file://~/.kiro/prompts/<name>.md resource has a matching agents/prompts/<name>.md file.
+# AGENT_SRC_DIR and PROMPT_DIR (defaults agents/src and agents/prompts) let the check run on a mutated copy.
+AGENT_SRC_DIR="${AGENT_SRC_DIR:-agents/src}"
+PROMPT_DIR="${PROMPT_DIR:-agents/prompts}"
+long_prompts=""
+missing_prompt_files=""
+for file in "$AGENT_SRC_DIR"/*.json; do
+  name="$(basename "$file" .json)"
+  if ! length="$(jq -r '(.prompt // "") | length' "$file" 2>&1)"; then
+    long_prompts+="$name: cannot read prompt length: $length"$'\n'
+  elif [ "$length" -gt "$PROMPT_MAX_CHARS" ]; then
+    long_prompts+="$name: prompt is $length characters, over $PROMPT_MAX_CHARS (move it to $PROMPT_DIR/$name.md)"$'\n'
+  fi
+  while IFS= read -r prompt_file; do
+    [ -f "$PROMPT_DIR/$prompt_file" ] \
+      || missing_prompt_files+="$name: resource file://~/.kiro/prompts/$prompt_file has no $PROMPT_DIR/$prompt_file"$'\n'
+  done < <(jq -r '(.resources // [])[] | strings | select(startswith("file://~/.kiro/prompts/")) | ltrimstr("file://~/.kiro/prompts/")' "$file" 2>/dev/null)
+done
+if [ -z "$long_prompts" ]; then
+  pass "no agent source has a prompt over $PROMPT_MAX_CHARS characters"
+else
+  fail "no agent source has a prompt over $PROMPT_MAX_CHARS characters" "${long_prompts%$'\n'}"
+fi
+if [ -z "$missing_prompt_files" ]; then
+  pass "every file://~/.kiro/prompts/<name>.md resource has a matching $PROMPT_DIR/<name>.md"
+else
+  fail "every file://~/.kiro/prompts/<name>.md resource has a matching $PROMPT_DIR/<name>.md" "${missing_prompt_files%$'\n'}"
 fi
 
 if [ "$failures" -gt 0 ]; then
