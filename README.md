@@ -187,6 +187,7 @@ pre-commit install
 - The `atlassian`, `github`, and `aws-knowledge` MCP entries each have one distinct value across the agents that list them.
 - Every MCP `env` value is a `secret://` reference, apart from the public settings listed in the script (`CODECOV_BASE_URL` and `SUMO_API_BASE_URL`).
 - Every literal V2 `toolsSettings.shell.allowedCommands` entry (no regex metacharacters) is also a V3 shell allow match.
+- The publisher's `gh pr create` and `gh pr edit` rules accept only the exact forms and deny a list of near misses. The check applies V2 (a full regex match) and V3 (an allow glob, and no deny rule that matches without matching its `exclude` list) to each command.
 
 A local pre-commit hook runs it when a commit touches `agents/` or `tests/`. To run it by hand:
 

@@ -78,7 +78,7 @@ steering/                 # Kiro steering files, copied into ~/.kiro/steering
 skills/                   # skills installed with npx skills (not by install.sh)
   cab/SKILL.md            # CAB change ticket workflow and field rules
 tests/
-  agents.sh               # agent spec checks: build --check, valid JSON, identical shared MCP entries, secret:// env values, every literal V2 `toolsSettings.shell.allowedCommands` entry (no regex metacharacters) is also a V3 shell allow match
+  agents.sh               # agent spec checks: build --check, valid JSON, identical shared MCP entries, secret:// env values, every literal V2 `toolsSettings.shell.allowedCommands` entry (no regex metacharacters) is also a V3 shell allow match, the publisher's `gh pr create` and `gh pr edit` rules accept only the exact forms (V2 and V3, including the `exclude` lists)
 install.sh                # steering, agent, and prompt copy installer (no symlinks)
 README.md                 # setup for steering, agents, env vars, skills, and dev tools
 mise.toml / mise.lock     # dev tool pins

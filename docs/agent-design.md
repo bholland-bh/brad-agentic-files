@@ -79,6 +79,13 @@ Because a V3 `*` also absorbs extra options, V3 adds two layers on top of the al
 
 V3 gaps that remain: the glob `*` still accepts extra words that don't start with `-`, such as a second positional argument, a space inside the `--head` value or the file name, or a non-numeric PR number like `1x`. `gh` rejects extra positional arguments, and it reads `1x` as a branch name, so the effect is a failed command or an edit of a PR for that branch. V3 also can't check that the body file is a regular file the user wrote. The V2 regexes close all of these (digits only, no spaces, one exact file name pattern), and V2 is the real gate.
 
+Two more V3 gaps that the V2 regexes also close:
+
+- A ` #` comment marker inside the `BLUE-*` part. `gh pr create --base main --head BLUE-1-x # --draft --fill-first --body-file /tmp/pr-a.md` matches V3, and the shell then runs only `gh pr create --base main --head BLUE-1-x`, which `gh` rejects non-interactively because it has no title or body. The same holds for `gh pr edit 1 # --body-file ...`.
+- A literal `*` in the file name. `*` is V3's only wildcard, so V3 can't deny it, and `--body-file /tmp/pr-*.md` passes V3 and the shell expands the glob. Several matches make `gh` fail on an unexpected argument. A single match would pick a different body file than the one `blue-kc` named, which the publisher's body file read and `public-repo.md` check are meant to catch.
+
+V2 is the real gate and rejects both.
+
 `/tmp` is shared and writable by every local user, so on a multi-user machine another user could plant a `/tmp/pr-*.md` symlink or file at the path `blue-kc` will use. The publisher's read of the body file and its `public-repo.md` check limit the damage, and `blue-kc` deletes any existing file at the path before it writes it (see the [pipeline](../agents/prompts/blue-kc-pipeline.md)).
 
 The tradeoff: the publisher can now put one `/tmp/pr-*.md` file into a public PR body, which the GitHub MCP route avoided. So `blue-kc` must write that file from PR facts only (the repo's PR template, stage verdicts, coverage numbers, and the ticket key), and the publisher reads it and applies the `public-repo.md` check before it sends. It reads only the path `blue-kc` gave it. When the prompt gives no body file path, the publisher falls back to the GitHub MCP `create_pull_request` tool and `update_pull_request`. The shared `github` entry's `X-MCP-Features` header keeps those tools from returning a form. If one returns a form anyway, the prompt stops with `BLOCKED` and names the header. Use `update_pull_request` only for title edits when a body file is available.
