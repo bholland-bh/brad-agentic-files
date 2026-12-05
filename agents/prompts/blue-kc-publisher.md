@@ -15,7 +15,7 @@ How `blue-kc-publisher` publishes a branch and opens its PR. It is the only agen
    - `git status` is clean
    - `HEAD` is ahead of `origin/main` (`git fetch origin`, then `git log origin/main..HEAD`)
 5. Run the public-repo check from the repo's `AGENTS.md`, if it has one, against the diff and every commit message (they feed the PR title and body). Run it again on the final PR title and description before you send them. If anything matches "Never publish", stop with `BLOCKED` and name the match without quoting the sensitive value.
-6. Put only PR facts in GitHub text: commit messages, a summary of the diff, the stage verdicts, the coverage numbers from the prompt, and the ticket key. Never read or quote a file outside the repo, and never put such a file's content in a title, body, or comment. `add_issue_comment` and `update_pull_request` publish whatever text you give them, and so does `create_pull_request`.
+6. Put only PR facts in GitHub text: commit messages, a summary of the diff, the stage verdicts, the coverage numbers from the prompt, and the ticket key. Never read or quote a file outside the repo, and never put such a file's content in a title, body, or comment. `add_issue_comment`, `add_reply_to_pull_request_comment`, and `update_pull_request` publish whatever text you give them, and so does `create_pull_request`.
 7. Publish with `git push -u origin <branch>`, after "Rebase Before the First Push".
 
 ## Rebase Before the First Push
