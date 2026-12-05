@@ -135,7 +135,11 @@
         "git rev-parse( .*)?",
         "git merge-base( .*)?",
         "git ls-files( .*)?",
-        "git fetch origin"
+        "git fetch origin",
+        "(/opt/homebrew/bin/)?coderabbit review --agent( .*)?",
+        "(/opt/homebrew/bin/)?coderabbit auth status",
+        "(/opt/homebrew/bin/)?coderabbit --version",
+        "(/opt/homebrew/bin/)?coderabbit review --help"
       ],
       "denyByDefault": true
     },
@@ -164,7 +168,17 @@
           "git merge-base",
           "git ls-files *",
           "git ls-files",
-          "git fetch origin"
+          "git fetch origin",
+          "coderabbit review --agent *",
+          "/opt/homebrew/bin/coderabbit review --agent *",
+          "coderabbit review --agent",
+          "/opt/homebrew/bin/coderabbit review --agent",
+          "coderabbit auth status",
+          "/opt/homebrew/bin/coderabbit auth status",
+          "coderabbit --version",
+          "/opt/homebrew/bin/coderabbit --version",
+          "coderabbit review --help",
+          "/opt/homebrew/bin/coderabbit review --help"
         ],
         "effect": "allow"
       },
@@ -190,7 +204,17 @@
           "git show",
           "git show *",
           "git status",
-          "git status *"
+          "git status *",
+          "coderabbit review --agent *",
+          "/opt/homebrew/bin/coderabbit review --agent *",
+          "coderabbit review --agent",
+          "/opt/homebrew/bin/coderabbit review --agent",
+          "coderabbit auth status",
+          "/opt/homebrew/bin/coderabbit auth status",
+          "coderabbit --version",
+          "/opt/homebrew/bin/coderabbit --version",
+          "coderabbit review --help",
+          "/opt/homebrew/bin/coderabbit review --help"
         ],
         "effect": "deny"
       },
