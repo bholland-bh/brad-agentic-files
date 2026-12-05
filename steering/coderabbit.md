@@ -15,7 +15,7 @@ Every CodeRabbit review comment on a PR must be addressed or dismissed, and each
 
 - Read the PR's review threads with `@github/pull_request_read`, method `get_review_comments`. It shows which threads are resolved.
 - A CodeRabbit thread is one whose first comment has the author login `coderabbitai[bot]`.
-- A thread is OPEN when it is unresolved and either (a) no reply starts with `Addressed in ` or `Dismissed: `, or (b) a `coderabbitai[bot]` comment comes after the newest such reply and asks for a further change. A CodeRabbit acknowledgement or a recorded learning does not reopen it. Report which threads were reopened by (b).
+- A thread is OPEN when it is unresolved and either (a) no reply starts with `Addressed in ` or `Dismissed: `, or (b) a `coderabbitai[bot]` comment comes after the newest such reply and asks for a further change. A comment asks for a further change when it says something is still wrong or missing, or proposes a code change (for example a suggestion block or a request to change the code). Thanks, agreement, 'Learnings added', or a closing note does not. When unsure, treat the thread as OPEN and quote the sentence that made you unsure. A CodeRabbit acknowledgement or a recorded learning does not reopen it. Report which threads were reopened by (b).
 - Any OPEN thread makes the CI verdict `CI_FAIL`, even when every check is green.
 - List unresolved threads that have such a reply and are not OPEN separately, as `Replied, still unresolved`. They are for information only and don't affect the verdict.
 - List each OPEN thread: the comment ID, `file:line`, what it asks for, and its URL. The comment ID is the number in the `#discussion_r<id>` anchor, not the GraphQL `PRRT_` node ID.
