@@ -265,6 +265,20 @@ FLAKY_DENY_CASES="$(jq -n --arg s "$FLAKY_SCRIPT" '[
 ]')"
 check_shell_rules "$FLAKY" "$FLAKY_ALLOW_CASES" "$FLAKY_DENY_CASES" "flaky triage agent runs only the flaky-tests script"
 
+# (g2) The test agent runs webpacker and rubocop, and nothing near them.
+TEST_AGENT="agents/blue-kc-test.json"
+check_shell_rules "$TEST_AGENT" '[
+  "./bin/webpacker",
+  "./bin/webpacker compile",
+  "bundle exec rubocop",
+  "bundle exec rubocop app spec"
+]' '[
+  "./bin/webpacker; rm x",
+  "bundle exec rubocop; rm x",
+  "bundle exec rubop",
+  "bin/webpackerx"
+]' "test agent runs webpacker and rubocop"
+
 # V3 globs can't whitelist flags, so unknown flags and extra words are denied by the V2 regex only.
 v2_leaks="$(jq -r --arg s "$FLAKY_SCRIPT" '
   [($s + " --unknown x"), ($s + " extra"), ($s + " --owner o extra")] as $cases
