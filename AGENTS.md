@@ -84,7 +84,7 @@ skills/                   # skills installed with npx skills (not by install.sh)
     references/causes.md  # cause categories and resolution steps
 tests/
   test_flaky_tests.py     # unittest tests for the flaky-tests script (synthetic rows, fake HTTP opener, no network)
-  agents.sh               # agent spec checks: build --check, valid JSON, identical shared MCP entries, secret:// env values, every literal V2 `toolsSettings.shell.allowedCommands` entry (no regex metacharacters) is also a V3 shell allow match, the publisher's `gh pr create` and `gh pr edit` rules accept only the exact forms (V2 and V3, including the `exclude` lists)
+  agents.sh               # agent spec checks: build --check, valid JSON, identical shared MCP entries, secret:// env values, every literal V2 `toolsSettings.shell.allowedCommands` entry (no regex metacharacters) is also a V3 shell allow match, the publisher's `gh pr create` and `gh pr edit` rules accept only the exact forms (V2 and V3, including the `exclude` lists), the flaky triage agent's shell rules accept only `/usr/bin/python3 -I` plus the flaky-tests script and deny metacharacters, `=`, process substitution, and newlines, and its V3 `fs_read` hard deny and V2 `read.deniedPaths` leave only the skill folder readable
 install.sh                # steering, agent, and prompt copy installer (no symlinks)
 README.md                 # setup for steering, agents, env vars, skills, and dev tools
 mise.toml / mise.lock     # dev tool pins

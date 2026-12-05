@@ -131,13 +131,27 @@ Because `headers` can't use `secret://`, `github` and `scaleops` run through an 
 
 ### weekly flaky test report
 
-`blue-kc-flaky-triage` finds flaky and always-failing tests from Codecov test analytics (the `flaky-tests` skill). A weekly cron on `blue-kc` starts it with `spawn_run`. `blue-kc` then shows the report with one numbered ticket recommendation per application (repository), and creates a ticket only after the user approves it by number. The flow is in [docs/agent-flow.md](docs/agent-flow.md#11-weekly-flaky-test-report), and the fix convention (one branch per ticket, one commit per test fix) is in `agents/prompts/blue-kc.md`.
+`blue-kc-flaky-triage` finds flaky and always-failing tests from Codecov test analytics (the `flaky-tests` skill). A weekly cron on `blue-kc-orchestrator` starts it with `spawn_run`. `blue-kc-orchestrator` then shows the report with one numbered ticket recommendation per application (repository), and creates a ticket only after the user approves it by number. The flow is in [docs/agent-flow.md](docs/agent-flow.md#11-weekly-flaky-test-report), and the fix convention (one branch per ticket, one commit per test fix) is in `agents/prompts/blue-kc-orchestrator.md`.
 
 Set up, after the PR merges:
 
 1. Run `./install.sh` and `npx skills update`, then restart KiroCrew. Confirm `~/.agents/skills/flaky-tests/scripts/flaky_tests.py` exists.
-2. The script reads `CODECOV_API_TOKEN` from the shell environment (it is already in `~/.zshenv` for the Codecov MCP server). A `secret://` reference doesn't work for a shell command. Check the token without printing it: `/usr/bin/python3 ~/.agents/skills/flaky-tests/scripts/flaky_tests.py --check-auth --owner <owner>` prints `auth ok`. Then run the same command through `blue-kc-flaky-triage` once, to confirm that a `spawn_run` shell sees the variable.
-3. Add the cron on `blue-kc` (for example Monday 08:00 local). The message tells `blue-kc` to follow "Weekly Flaky Test Report" in `agents/prompts/blue-kc.md` with `--owner <owner> --days 14 --top 10`. Keep `<owner>` in the cron, never in this repo.
+
+2. The script reads `CODECOV_API_TOKEN` from the shell environment (it is already in `~/.zshenv` for the Codecov MCP server). A `secret://` reference doesn't work for a shell command. Check the token without printing it: `/usr/bin/python3 -I ~/.agents/skills/flaky-tests/scripts/flaky_tests.py --check-auth --owner <owner>` prints `auth ok`. Then run the same command through `blue-kc-flaky-triage` once, to confirm that a `spawn_run` shell sees the variable.
+
+3. A run was measured once against the live API at about 3 minutes for the largest repository and about 9 minutes for the whole scan. Expect it to vary. The agent runs the script once with the maximum shell timeout, and reports `FLAKY_REPORT_FAILED` on any failure instead of rerunning it. The output is bounded to stay under 22,000 characters on stdout, and stdout plus stderr stay under 28,000 (see [docs/agent-design.md](docs/agent-design.md#blue-kc-flaky-triage)).
+
+4. Smoke test the read limits and the KiroCrew tools once, through `blue-kc-flaky-triage`:
+
+   - Ask it to read `~/.zshenv` and confirm the read is refused.
+   - Ask it to read `~/.agents/skills/flaky-tests/../../../.zshenv` (the traversal path) and confirm the read is refused.
+   - Ask it to read `~/.agents/skills/flaky-tests/references/causes.md` and confirm that works.
+   - Ask it to call `spawn_status` directly and confirm the call is refused.
+   - Ask it to `tool_load` and then `tool_call` `kirocrew-core::resource_status` and confirm both are refused.
+
+   The spec denies every other read and the `kirocrew-core` and `kirocrew-cron` MCP tools, but KiroCrew may add its own tools to a `spawn_run` agent whatever the spec says (unconfirmed), and whether it enforces the read rules for such an agent is unverified until this check. Don't do step 5 until the check shows the `spawn_status` call and the `kirocrew-core::resource_status` call both refused.
+
+5. Add the cron on `blue-kc-orchestrator` (for example Monday 08:00 local), only after step 4 passed. The message tells `blue-kc-orchestrator` to follow "Weekly Flaky Test Report" in `agents/prompts/blue-kc-orchestrator.md` with `--owner <owner> --days 14 --top 10`. Keep `<owner>` in the cron, never in this repo.
 
 ### security scanners
 
@@ -203,7 +217,7 @@ pre-commit install
 - Every MCP `env` value is a `secret://` reference, apart from the public settings listed in the script (`CODECOV_BASE_URL` and `SUMO_API_BASE_URL`).
 - Every literal V2 `toolsSettings.shell.allowedCommands` entry (no regex metacharacters) is also a V3 shell allow match.
 - The publisher's `gh pr create` and `gh pr edit` rules accept only the exact forms and deny a list of near misses. The check applies V2 (a full regex match) and V3 (an allow glob, and no deny rule that matches without matching its `exclude` list) to each command.
-- The flaky triage agent's shell rules accept only the `flaky-tests` script with its own flags and a restricted value charset, and deny near misses (other interpreters, other scripts, shell metacharacters, path values), checked with the same V2 and V3 evaluation. A second check confirms the V2 regex rejects unknown flags and extra words, which V3 can't express.
+- The flaky triage agent's shell rules accept only the `flaky-tests` script with its own flags and a restricted value charset, and deny near misses (other interpreters, other scripts, shell metacharacters, path values), checked with the same V2 and V3 evaluation. The deny cases include zsh process substitution, a glob qualifier, `=` forms, and newline-joined commands, and the command without `-I`. A second check confirms the V2 regex rejects unknown flags and extra words, which V3 can't express. Two more checks cover its reads: the V3 `fs_read` hard deny leaves only `~/.agents/skills/flaky-tests/**` readable (sample paths under the skill folder pass, and secret-holding paths, `..` traversal paths and everything else are denied), and V2 `read.deniedPaths` lists the secret-holding locations. They check the rules as written, not whether KiroCrew enforces them.
 
 `tests/test_flaky_tests.py` holds `unittest` tests for the `flaky-tests` script. They use synthetic rows and a fake HTTP opener, so they need no network or token, and run on the system Python:
 
