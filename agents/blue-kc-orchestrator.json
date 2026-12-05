@@ -205,7 +205,8 @@
         "blue-kc-test",
         "blue-kc-publisher",
         "blue-kc-ci-reviewer",
-        "blue-kc-flaky-triage"
+        "blue-kc-flaky-triage",
+        "blue-kc-renovate-triage"
       ],
       "trustedAgents": [
         "blue-kc-planner",
@@ -215,7 +216,8 @@
         "blue-kc-test",
         "blue-kc-publisher",
         "blue-kc-ci-reviewer",
-        "blue-kc-flaky-triage"
+        "blue-kc-flaky-triage",
+        "blue-kc-renovate-triage"
       ]
     }
   },
