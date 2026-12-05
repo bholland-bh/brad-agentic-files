@@ -1,6 +1,6 @@
 # CodeRabbit Review Comments
 
-Every CodeRabbit review comment on a PR must be addressed or dismissed, and each one gets a reply on its own thread. Only `blue-kc` starts the agents involved. Each agent does its own part and nothing else.
+Every CodeRabbit review comment on a PR must be addressed or dismissed, and each one gets a reply on its own thread. Only `blue-kc-orchestrator` starts the agents involved. Each agent does its own part and nothing else.
 
 ## Who Does What
 
@@ -8,7 +8,7 @@ Every CodeRabbit review comment on a PR must be addressed or dismissed, and each
 | -- | -- |
 | `blue-kc-ci-reviewer` | Finds the OPEN CodeRabbit threads (defined under [Find the Threads](#find-the-threads), including a thread that a later CodeRabbit comment reopened) and reports them. It never replies |
 | `blue-kc-dev` | Fixes each thread, or decides to dismiss it, and reports one row per thread. It never replies on GitHub |
-| `blue-kc` | Shows the user every dismissal and waits for approval, then gives the publisher the approved table |
+| `blue-kc-orchestrator` | Shows the user every dismissal and waits for approval, then gives the publisher the approved table |
 | `blue-kc-publisher` | Pushes the fix commits, then replies on each thread in the table |
 
 ## Find the Threads
@@ -31,13 +31,13 @@ For each thread, `blue-kc-dev` either changes the code or dismisses the comment 
 
 ## User Approves Dismissals
 
-`blue-kc` shows every `DISMISSED` row to the user and waits for approval before the publisher replies to it. A dismissal the user rejects goes back to `blue-kc-dev` as a fix.
+`blue-kc-orchestrator` shows every `DISMISSED` row to the user and waits for approval before the publisher replies to it. A dismissal the user rejects goes back to `blue-kc-dev` as a fix.
 
 ## Reply
 
 - Reply only after the push succeeds. Never reply before it.
 - Reply on the thread itself, to the comment ID, never as a general PR comment.
-- Reply only to the comment IDs in the table `blue-kc` gives the publisher.
+- Reply only to the comment IDs in the table `blue-kc-orchestrator` gives the publisher.
 - `ADDRESSED`: `Addressed in <short sha>: <what changed>`
 - `DISMISSED`: `Dismissed: <reason>`
 - Don't resolve threads. Leave resolving to CodeRabbit or the user.

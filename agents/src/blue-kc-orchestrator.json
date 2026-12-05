@@ -61,7 +61,7 @@
       "$include": "mcp/sumo-mcp-readonly"
     }
   },
-  "name": "blue-kc",
+  "name": "blue-kc-orchestrator",
   "model": "claude-sonnet-5.5",
   "description": "Blue Team primary KiroCrew agent; the only agent that delegates, running the pipeline in blue-kc-pipeline.md with spawn_run",
   "hooks": [
@@ -80,7 +80,7 @@
     {
       "$splice": "resources"
     },
-    "file://~/.kiro/prompts/blue-kc.md",
+    "file://~/.kiro/prompts/blue-kc-orchestrator.md",
     "file://~/.kiro/prompts/blue-kc-pipeline.md"
   ],
   "tools": [

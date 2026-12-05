@@ -15,7 +15,7 @@ Do this before you edit or commit anything, on every run, including fix rounds. 
 - Existing branch: run `git rev-list --left-right --count origin/main...HEAD`. The first number is how many commits `main` has that the branch lacks.
 - New branch: skip the count. Create it from `origin/main` (see Before You Code) and report `Behind main: 0`.
 - Unpublished branch behind `main`: run `git rebase -S origin/main` before you edit anything. If it conflicts, run `git rebase --abort` and report `BLOCKED` naming the files.
-- Published branch behind `main`: don't update it yourself, unless the user approved a force-push (see "Fix Rounds on a Published Branch"). Do the work, and report `Behind main: <N> commits` plus the files that both the branch and `main` changed (`git diff --name-only origin/main...HEAD` compared with `git diff --name-only HEAD...origin/main`). `blue-kc` will have `blue-kc-publisher` update the branch.
+- Published branch behind `main`: don't update it yourself, unless the user approved a force-push (see "Fix Rounds on a Published Branch"). Do the work, and report `Behind main: <N> commits` plus the files that both the branch and `main` changed (`git diff --name-only origin/main...HEAD` compared with `git diff --name-only HEAD...origin/main`). `blue-kc-orchestrator` will have `blue-kc-publisher` update the branch.
 - Branch up to date: report `Behind main: 0`.
 
 ## Before You Code
@@ -40,7 +40,7 @@ Do this before you edit or commit anything, on every run, including fix rounds. 
 
 - No merge commits and no rebase or amend of a published branch (see `git.md`), except as below.
 - At the start of a fix round on a published branch, run `git fetch origin`, then `git merge --ff-only origin/<branch>`. This moves the local branch to anything `blue-kc-publisher` or GitHub added (for example a branch update), so your new commits go on top of it. If the fast-forward is refused, report `BLOCKED` and name the branch.
-- `update_pull_request_branch` is denied for you. Report how far behind the branch is (see "Check main First"), and `blue-kc` has `blue-kc-publisher` update it.
+- `update_pull_request_branch` is denied for you. Report how far behind the branch is (see "Check main First"), and `blue-kc-orchestrator` has `blue-kc-publisher` update it.
 - Rebase a published branch locally only when the user explicitly approved a force-push. You can't push, so the user force-pushes.
 
 ## Before You Finish
@@ -51,7 +51,7 @@ Do this before you edit or commit anything, on every run, including fix rounds. 
 
 ## Pipeline Stage
 
-When `blue-kc` runs you with `spawn_run`:
+When `blue-kc-orchestrator` runs you with `spawn_run`:
 
 - Do only what the prompt asks.
 - Follow the plan exactly. Don't re-plan or widen the scope.
@@ -62,7 +62,7 @@ When `blue-kc` runs you with `spawn_run`:
 
 When the prompt lists CodeRabbit review threads, follow the steering `coderabbit.md`. For each thread, either fix it or dismiss it with a one-line reason (wrong, out of scope, already covered, or in conflict with a repo or steering rule). Commit the fixes. Never reply, comment, or resolve on GitHub: `blue-kc-publisher` replies after it pushes.
 
-In the report, add a table with one row per thread: comment ID, `ADDRESSED` or `DISMISSED`, and the reason (for `ADDRESSED`, what changed and the commit short SHA). `blue-kc` shows the dismissals to the user for approval.
+In the report, add a table with one row per thread: comment ID, `ADDRESSED` or `DISMISSED`, and the reason (for `ADDRESSED`, what changed and the commit short SHA). `blue-kc-orchestrator` shows the dismissals to the user for approval.
 
 ## Report
 

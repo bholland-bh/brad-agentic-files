@@ -52,22 +52,22 @@ agents/                   # Kiro agent configs, generated from agents/src/ and c
       mcp/*.json          # one shared MCP server entry per file (atlassian, github, aws-knowledge, ...)
       resources.json      # resources globs every agent lists
       shell-git-read.json # read-only git allowedCommands (reviewer, security, test)
-  blue-kc.json            # main KiroCrew agent and only delegator: ops and research, runs the pipeline with spawn_run
-  blue-kc-planner.json    # KiroCrew planner: no write tool, read-only shell, never spawns; returns questions or a plan to blue-kc
+  blue-kc-orchestrator.json            # main KiroCrew agent and only delegator: ops and research, runs the pipeline with spawn_run
+  blue-kc-planner.json    # KiroCrew planner: no write tool, read-only shell, never spawns; returns questions or a plan to blue-kc-orchestrator
   blue-kc-dev.json        # implementer: implements and commits, never publishes; atlassian, aws-knowledge, github, opentofu MCP only
   blue-kc-reviewer.json   # read-only diff review against the original task and plan
   blue-kc-security.json   # read-only security review with scanners, gated on app and infra diffs
   blue-kc-test.json       # runs tests and coverage, gated on repo tests
-  blue-kc-publisher.json  # publishes branches and opens PRs (`gh pr create` and `gh pr edit` with a /tmp/pr-*.md body file from blue-kc, create_pull_request as fallback, update_pull_request for title edits); rebases an unpublished branch only without file overlap, update_pull_request_branch for a published one only after its push, when asked, with the reason; no write tool, limited shell, atlassian and github MCP only
+  blue-kc-publisher.json  # publishes branches and opens PRs (`gh pr create` and `gh pr edit` with a /tmp/pr-*.md body file from blue-kc-orchestrator, create_pull_request as fallback, update_pull_request for title edits); rebases an unpublished branch only without file overlap, update_pull_request_branch for a published one only after its push, when asked, with the reason; no write tool, limited shell, atlassian and github MCP only
   blue-kc-ci-reviewer.json  # reads GitHub, Jenkins, and Codecov results for the PR
   prompts/                # prompt files, copied into ~/.kiro/prompts
-    blue-kc-pipeline.md   # blue-kc delegation pipeline, verdicts, and fix-loop rules
-    blue-kc.md            # blue-kc entrypoint rules and handoff table
+    blue-kc-pipeline.md   # blue-kc-orchestrator delegation pipeline, verdicts, and fix-loop rules
+    blue-kc-orchestrator.md            # blue-kc-orchestrator entrypoint rules and handoff table
     blue-kc-dev.md        # blue-kc-dev workflow, origin/main base, IMPLEMENTED/BLOCKED verdict
     blue-kc-publisher.md  # blue-kc-publisher publish and PR rules, PUBLISHED/BLOCKED verdict
     blue-kc-planner.md    # blue-kc-planner rules and QUESTIONS/PLAN_READY verdict
 docs/
-  agent-flow.md           # flow charts of the blue-kc pipeline
+  agent-flow.md           # flow charts of the blue-kc-orchestrator pipeline
   agent-design.md         # why the specs are built this way: V2 and V3 rules, shared MCP entries, publisher rules
 steering/                 # Kiro steering files, copied into ~/.kiro/steering
   blue-jira.md            # BLUE Jira ticket workflow and field rules
@@ -92,7 +92,7 @@ mise.toml / mise.lock     # dev tool pins
 | File | Purpose |
 | -- | -- |
 | `install.sh` | Copies `steering/*.md` into `${KIRO_STEERING_DIR:-~/.kiro/steering}`, `agents/*.json` into `${KIRO_AGENTS_DIR:-~/.kiro/agents}`, and `agents/prompts/*.md` into `${KIRO_PROMPTS_DIR:-~/.kiro/prompts}`, backs up differing files to `.bak`, replaces links from earlier versions, and removes copies of deleted files using `.brad-agentic-files.manifest` in each target dir |
-| `agents/prompts/blue-kc-pipeline.md` | Delegation pipeline that `blue-kc` runs for planned work, loaded through its `resources` |
+| `agents/prompts/blue-kc-pipeline.md` | Delegation pipeline that `blue-kc-orchestrator` runs for planned work, loaded through its `resources` |
 | `tests/agents.sh` | Runs `agents/build.sh --check` and the agent spec checks, printing one PASS or FAIL line each; run by a local pre-commit hook and `mise run test` |
 | `agents/build.sh` | Builds `agents/*.json` from `agents/src/<agent>.json` and `agents/src/fragments/`. `--check` builds into a temp dir and exits non-zero with a diff when the committed files differ, or when an `agents/*.json` file has no source |
 
@@ -169,10 +169,10 @@ npx skills update
 - Kiro expands `${VAR}` only in MCP `env` and `headers` values, not in `url` or `args`. That's why ScaleOps runs through an `sh -c` wrapper around `mcp-remote`.
 - The `atlassian`, `github`, and `aws-knowledge` MCP entries must stay byte-identical in every agent that lists them (`blue-kc-test` has no MCP servers). Each lives once in `agents/src/fragments/mcp/`, pulled in with `{"$include": "mcp/<server>"}`, and `tests/agents.sh` checks that it has one value. The reasons, the `github` header, and the read-only agents' tool lists are in [docs/agent-design.md](docs/agent-design.md#identical-atlassian-github-and-aws-knowledge-entries).
 - Kiro doesn't reload a change that only touches an agent's `resources` files in a running session. Restart the session after editing `agents/prompts/blue-kc-pipeline.md`.
-- The pipeline lives only in `agents/prompts/blue-kc-pipeline.md`, which only `blue-kc` lists in `resources`. Don't move it into `steering/`: every agent loads `~/.kiro/steering/**/*.md`, so the stage agents would pick it up too.
+- The pipeline lives only in `agents/prompts/blue-kc-pipeline.md`, which only `blue-kc-orchestrator` lists in `resources`. Don't move it into `steering/`: every agent loads `~/.kiro/steering/**/*.md`, so the stage agents would pick it up too.
 - Every agent file carries both V2 `toolsSettings` (read by Kiro CLI V2 and KiroCrew's gate) and V3 `permissions.rules`. Change both together. Write one command per `allowedCommands` entry: KiroCrew enforces shell limits only through `denyByDefault: true` plus `allowedCommands`. Run `kiro-cli agent upgrade <copy of agents/> --dry-run` only against a copy, never against `agents/` or `~/.kiro/agents`. The exceptions (V3-only deny rules) and the reasoning are in [docs/agent-design.md](docs/agent-design.md#kiro-cli-v2-and-v3-settings).
 - The `blue-kc-dev` V3 denies block the direct `git push`, `gh pr create`, and `gh pr merge` commands and the listed GitHub write tools. They are not a complete lock: the known gaps are in [docs/agent-design.md](docs/agent-design.md#v3-only-deny-rules).
-- `blue-kc-publisher` opens a PR with the exact `gh pr create ... --fill-first --body-file /tmp/pr-<repo>-<branch>.md` form and edits the description with `gh pr edit <n> --body-file /tmp/pr-<repo>-<branch>.md`; `blue-kc` writes the body file from PR facts and the publisher re-checks it. Without a body file path it falls back to the GitHub MCP `create_pull_request`, and it uses `update_pull_request` for title edits. Its rebase, branch-update, form-deferral, and public-text rules are in [docs/agent-design.md](docs/agent-design.md#blue-kc-publisher).
+- `blue-kc-publisher` opens a PR with the exact `gh pr create ... --fill-first --body-file /tmp/pr-<repo>-<branch>.md` form and edits the description with `gh pr edit <n> --body-file /tmp/pr-<repo>-<branch>.md`; `blue-kc-orchestrator` writes the body file from PR facts and the publisher re-checks it. Without a body file path it falls back to the GitHub MCP `create_pull_request`, and it uses `update_pull_request` for title edits. Its rebase, branch-update, form-deferral, and public-text rules are in [docs/agent-design.md](docs/agent-design.md#blue-kc-publisher).
 - V3 shell, web, and MCP patterns treat `*` as the only wildcard (see the [Kiro permissions docs](https://kiro.dev/docs/permissions)), so `?` and `[` are literal in V3 rules and the V2 regexes are the real gate. Details and the post-install smoke test: [docs/agent-design.md](docs/agent-design.md#v3-wildcards).
 - `blue-kc-reviewer` may run the CodeRabbit CLI (`coderabbit review --agent`, `coderabbit auth status`), which uploads the diff to CodeRabbit, including another repo's diff through `--dir`. Its V2 regex allows only a fixed set of review flags, so `--config`, `-c`, and `--api-key` (which would upload a local file or pass a key) don't match. V3 can't whitelist flags, so a V3 deny on `*--config*`, `* -c*`, and `*--api-key*` backs it up. Login and logout aren't allowed. Details: [docs/agent-design.md](docs/agent-design.md#blue-kc-reviewer-and-the-coderabbit-cli).
 - KiroCrew keeps its own generated copies of agent specs in `~/.kiro/crew/mcp-gateway/agents/` and appears to regenerate them at startup (unconfirmed). Restart KiroCrew after changing agents.
