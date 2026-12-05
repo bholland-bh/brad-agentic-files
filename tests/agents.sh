@@ -278,6 +278,94 @@ else
   fail "flaky triage agent V2 regex denies unknown flags and extra words" "$v2_leaks"
 fi
 
+# (g2) The test agent runs webpacker, shakapacker, rails, and a few Python commands (pytest,
+# `python -m unittest`, uv, pyenv, poetry), and nothing near them. It runs no linter or static
+# check (rubocop, brakeman, sam validate): blue-kc-dev owns those, so they are denied.
+# It never runs an absolute interpreter path such as /usr/bin/python3, so a project's version
+# manager picks the Python. The pip rule is a V2 regex that accepts only `pip install -r <file
+# name>`. V3 can only say `pip install -r *`, plus a deny on `pip install -r * *` for extra
+# words, so V2 is the real gate for that command.
+TEST_AGENT="agents/blue-kc-test.json"
+check_shell_rules "$TEST_AGENT" '[
+  "./bin/webpacker",
+  "./bin/webpacker compile",
+  "./bin/shakapacker",
+  "./bin/shakapacker compile",
+  "bundle exec rails",
+  "bundle exec rails db:schema:load",
+  "poetry install",
+  "poetry install --no-root",
+  "poetry run pytest",
+  "poetry run pytest tests -q",
+  "python3 -m pytest",
+  "python3 -m pytest tests -q",
+  "python -m pytest",
+  "python -m pytest tests -q",
+  "pip install -r requirements.txt",
+  "pip install -r requirements/test.txt",
+  "python -m unittest",
+  "python3 -m unittest discover -s tests -p \u0027test_*.py\u0027",
+  "python3 -m unittest tests.test_x",
+  "uv run pytest",
+  "uv sync",
+  "pyenv exec python -m unittest"
+]' '[
+  "./bin/webpacker; rm x",
+  "./bin/webpackerx",
+  "./bin/shakapackerx",
+  "bin/webpacker",
+  "bin/shakapacker",
+  "x/bin/webpacker",
+  "x/bin/shakapacker",
+  "bundle exec railsx",
+  "sam deploy",
+  "bundle exec rubocop",
+  "bundle exec brakeman",
+  "bundle exec brakeman -w2",
+  "sam validate",
+  "sam validate --lint",
+  "poetry runx pytest",
+  "poetry installx",
+  "poetry run python x.py",
+  "python3 -m pytestx",
+  "python -m pip install x",
+  "pip install requests",
+  "pip install",
+  "pip install -r",
+  "pip install -rx a",
+  "pip install -r a b",
+  "pip install -r a; rm x",
+  "python -m unittestx",
+  "python3 -m unittestx",
+  "python3 -munittest",
+  "uv runx pytest",
+  "uv syncx",
+  "pyenv execx python",
+  "x/uv run",
+  "/usr/bin/python3 -m unittest discover -s tests",
+  "/usr/bin/python3 -c \u0027print(1)\u0027",
+  "python3 -c \u0027print(1)\u0027",
+  "python3 -m http.server",
+  "make test",
+  "yamllint .",
+  "kubectl get pods"
+]' "test agent runs webpacker, shakapacker, rails, Python test commands (python and python3 -m unittest, uv, pyenv), and denies linters (rubocop, brakeman, sam validate) and absolute interpreter paths"
+
+# V3 denies extra words after `pip install -r <file>` but can't limit a chain written without a
+# space (`a&&rm x`), a substitution, or the characters in the file name, so the V2 regex also
+# denies each of these on its own.
+v2_pip_leaks="$(jq -r '
+  ["pip install -r a b", "pip install -r a; rm x", "pip install -r a && rm x", "pip install -r a&&rm x", "pip install -r $(id)"] as $cases
+  | (.toolsSettings.shell.allowedCommands) as $rules
+  | $cases[] | . as $c | select([$rules[] | select(. as $r | $c | test("\\A(" + $r + ")\\z"))] | length > 0)
+  | "V2 should deny: \(.)"
+' "$TEST_AGENT" 2>&1)"
+if [ -z "$v2_pip_leaks" ]; then
+  pass "test agent V2 regex limits pip install -r to one file name"
+else
+  fail "test agent V2 regex limits pip install -r to one file name" "$v2_pip_leaks"
+fi
+
 # (h) A read-only triage agent can read only its skill folder. An fs_read allow rule and
 # `read.allowedPaths` only skip the approval prompt, and a path that no rule matches is read once
 # approval is automatic. So a V3 hard deny covers every other path (deny beats allow, and an
