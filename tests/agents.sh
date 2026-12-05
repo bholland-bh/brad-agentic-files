@@ -370,11 +370,11 @@ check_skill_reads "$FLAKY" "flaky-tests" "flaky triage agent"
 # must be denied in V2 (denyByDefault with no allowedCommands) and in V3 (a deny on `*` with no
 # exclude and no shell allow rule).
 RENOVATE=agents/blue-kc-renovate-triage.json
-RENOVATE_TOOLS="$(jq -r '[(.tools[]?, .allowedTools[]?) | select(. == "shell" or . == "write" or . == "grep" or . == "glob" or . == "code" or . == "*" or . == "@builtin" or . == "@builtin/code")] | unique | join(", ")' "$RENOVATE" 2>&1)"
+RENOVATE_TOOLS="$(jq -r '[(.tools[]?, .allowedTools[]?) | select(. == "shell" or . == "write" or . == "grep" or . == "glob" or . == "code" or . == "*" or . == "@builtin" or . == "@builtin/code" or . == "@github" or . == "@atlassian" or . == "@github/*" or . == "@atlassian/*")] | unique | join(", ")' "$RENOVATE" 2>&1)"
 if [ -z "$RENOVATE_TOOLS" ]; then
-  pass "renovate triage agent lists no shell, write, grep, glob, or code tool"
+  pass "renovate triage agent lists no shell, write, grep, glob, code, or bare @github or @atlassian tool"
 else
-  fail "renovate triage agent lists no shell, write, grep, glob, or code tool" "tools or allowedTools lists: $RENOVATE_TOOLS"
+  fail "renovate triage agent lists no shell, write, grep, glob, code, or bare @github or @atlassian tool" "tools or allowedTools lists: $RENOVATE_TOOLS"
 fi
 
 renovate_shell="$(jq -r '
@@ -396,6 +396,8 @@ RENOVATE_SHELL_DENY_CASES='[
   "echo hi",
   "/usr/bin/python3 -I x"
 ]'
+# The real guard that the agent has no shell is the renovate_shell jq check above. This call only
+# confirms that the shell rules deny each listed command when the allow list is empty.
 check_shell_rules "$RENOVATE" '[]' "$RENOVATE_SHELL_DENY_CASES" "renovate triage agent denies every shell command"
 
 if jq -e '.toolsSettings.write.allowedPaths == [] and ([.permissions.rules[]? | select(.capability == "fs_write" and .effect == "deny" and ((.match // []) | length == 0) and ((.exclude // []) | length == 0))] | length == 1) and ([.permissions.rules[]? | select(.capability == "fs_write" and .effect == "allow")] | length == 0)' "$RENOVATE" >/dev/null 2>&1; then
