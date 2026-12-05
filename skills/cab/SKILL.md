@@ -1,3 +1,8 @@
+---
+name: cab
+description: Use when creating or editing CAB change tickets in the hbuco Atlassian CAB project, including self-service change requests, choosing the change type, linking to a BLUE ticket, and the plain-text field formatting limits.
+---
+
 # CAB Tickets
 
 Use `hbuco.atlassian.net` as the `cloudId`.
