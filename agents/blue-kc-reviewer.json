@@ -136,8 +136,8 @@
         "git merge-base( .*)?",
         "git ls-files( .*)?",
         "git fetch origin",
-        "(/opt/homebrew/bin/)?coderabbit review --agent( .*)?",
-        "(/opt/homebrew/bin/)?coderabbit auth status",
+        "(/opt/homebrew/bin/)?coderabbit review --agent( (--committed|--uncommitted|--include-untracked|--light|--base [A-Za-z0-9._/-]+|--base-commit [0-9a-fA-F]{7,40}|--dir [A-Za-z0-9._/~-]+))*",
+        "(/opt/homebrew/bin/)?coderabbit auth status( --agent)?",
         "(/opt/homebrew/bin/)?coderabbit --version",
         "(/opt/homebrew/bin/)?coderabbit review --help"
       ],
@@ -175,12 +175,23 @@
           "/opt/homebrew/bin/coderabbit review --agent",
           "coderabbit auth status",
           "/opt/homebrew/bin/coderabbit auth status",
+          "coderabbit auth status --agent",
+          "/opt/homebrew/bin/coderabbit auth status --agent",
           "coderabbit --version",
           "/opt/homebrew/bin/coderabbit --version",
           "coderabbit review --help",
           "/opt/homebrew/bin/coderabbit review --help"
         ],
         "effect": "allow"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "*--config*",
+          "* -c*",
+          "*--api-key*"
+        ],
+        "effect": "deny"
       },
       {
         "capability": "shell",
@@ -211,6 +222,8 @@
           "/opt/homebrew/bin/coderabbit review --agent",
           "coderabbit auth status",
           "/opt/homebrew/bin/coderabbit auth status",
+          "coderabbit auth status --agent",
+          "/opt/homebrew/bin/coderabbit auth status --agent",
           "coderabbit --version",
           "/opt/homebrew/bin/coderabbit --version",
           "coderabbit review --help",
