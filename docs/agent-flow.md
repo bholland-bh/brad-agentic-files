@@ -99,7 +99,7 @@ flowchart TD
     CI -- "CI_FAIL (also for an open CodeRabbit thread)" --> Dev([Back to blue-kc-dev])
 ```
 
-An OPEN CodeRabbit review thread gives `CI_FAIL` even when every check is green. A thread is OPEN when it is unresolved and either (a) no reply starts with `Addressed in ` or `Dismissed: `, or (b) a `coderabbitai[bot]` comment comes after the newest such reply and asks for a further change. A CodeRabbit acknowledgement or a recorded learning does not reopen it. The CI reviewer reports which threads were reopened by (b). Replied threads that are still unresolved and not OPEN are listed for information only (see [CodeRabbit loop](#7a-coderabbit-loop)).
+An OPEN CodeRabbit review thread gives `CI_FAIL` even when every check is green. What makes a thread OPEN, including one reopened by (b), is in [steering/coderabbit.md](../steering/coderabbit.md#find-the-threads) (see also [CodeRabbit loop](#7a-coderabbit-loop)).
 
 ## 7. Fix loops
 
@@ -128,7 +128,7 @@ flowchart LR
 
 ## 7a. CodeRabbit loop
 
-Every CodeRabbit review thread is addressed or dismissed, and gets a reply on its own thread. Replies don't count toward the 3-round cap. The publisher never resolves a thread. The CI reviewer treats a thread as OPEN until it has an `Addressed in ` or `Dismissed: ` reply, so a replied thread doesn't fail the next run unless CodeRabbit asks for a further change after the reply (b). A CodeRabbit acknowledgement or a recorded learning doesn't count as a further ask. A thread reopened by (b) is a normal fix round and counts toward the cap.
+Every CodeRabbit review thread is addressed or dismissed, and gets a reply on its own thread. Replies don't count toward the fix loop limit in [Loop Limits](../agents/prompts/blue-kc-pipeline.md#loop-limits). The publisher never resolves a thread. The CI reviewer treats a thread as OPEN until it has an `Addressed in ` or `Dismissed: ` reply, so a replied thread doesn't fail the next run unless CodeRabbit asks for a further change after the reply (b). A CodeRabbit acknowledgement or a recorded learning doesn't count as a further ask. A thread reopened by (b) is a normal fix round and counts toward the cap.
 
 ```mermaid
 flowchart TD
