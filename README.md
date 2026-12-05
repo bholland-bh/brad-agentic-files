@@ -42,7 +42,7 @@ The build fails on an unknown fragment, and on any `agents/*.json` file that has
 | `blue-kc-reviewer` | `claude-opus-5.5` | Read-only check of the branch diff against the original task and plan, for anything missed or problematic |
 | `blue-kc-security` | `claude-opus-5.5` | Read-only security review of the diff, with scanners. Runs only when the diff touches application or infrastructure files |
 | `blue-kc-test` | `claude-haiku-5.5` | Runs the repo's tests and coverage checks without editing files, only when the repo has tests (see the [test gate](agents/prompts/blue-kc-pipeline.md)) |
-| `blue-kc-publisher` | `claude-sonnet-5.5` | The only agent that publishes the branch and opens the PR, then does the Jira post-PR steps. No file-write tool, shell limited to read-only git, publishing `BLUE-` branches, two rebase commands, `gh pr view`, `gh pr list`, and `gh auth status`. Rebase and update rules: `agents/prompts/blue-kc-publisher.md` and [docs/agent-design.md](docs/agent-design.md#blue-kc-publisher). Only the atlassian and github MCP servers |
+| `blue-kc-publisher` | `claude-sonnet-5.5` | The only agent that publishes the branch and opens the PR, then does the Jira post-PR steps. No file-write tool, shell limited to read-only git, publishing `BLUE-` branches, two rebase commands, `gh pr view`, `gh pr list`, `gh auth status`, and the exact `gh pr create` and `gh pr edit` forms that read a `/tmp/pr-*.md` body file. Rebase and update rules: `agents/prompts/blue-kc-publisher.md` and [docs/agent-design.md](docs/agent-design.md#blue-kc-publisher). Only the atlassian and github MCP servers |
 | `blue-kc-ci-reviewer` | `claude-haiku-5.5` | Reads GitHub checks, Jenkins builds, and Codecov coverage for the PR |
 
 ### runtimes
@@ -187,6 +187,7 @@ pre-commit install
 - The `atlassian`, `github`, and `aws-knowledge` MCP entries each have one distinct value across the agents that list them.
 - Every MCP `env` value is a `secret://` reference, apart from the public settings listed in the script (`CODECOV_BASE_URL` and `SUMO_API_BASE_URL`).
 - Every literal V2 `toolsSettings.shell.allowedCommands` entry (no regex metacharacters) is also a V3 shell allow match.
+- The publisher's `gh pr create` and `gh pr edit` rules accept only the exact forms and deny a list of near misses. The check applies V2 (a full regex match) and V3 (an allow glob, and no deny rule that matches without matching its `exclude` list) to each command.
 
 A local pre-commit hook runs it when a commit touches `agents/` or `tests/`. To run it by hand:
 

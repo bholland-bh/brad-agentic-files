@@ -66,11 +66,33 @@ The `blue-kc-dev` denies are not a complete lock. Known gaps: `git -C <path> pus
 
 ### blue-kc-publisher
 
-`blue-kc-publisher.json` has a V3 `mcp` deny on `atlassian/*` that excludes the 11 atlassian tools it names, built like the `github/*` deny above. It opens a PR with the GitHub MCP `create_pull_request` tool, not with `gh pr create`, so no shell form can read a local file into a public PR body (`--body-file`, `-F`). It uses `update_pull_request` only for later edits. The shared `github` entry's `X-MCP-Features` header keeps the tool from returning a form. If it returns a form anyway, the prompt stops with `BLOCKED` and names the header. The shell keeps only `gh pr view`, `gh pr list`, and `gh auth status` for `gh`.
+`blue-kc-publisher.json` has a V3 `mcp` deny on `atlassian/*` that excludes the 11 atlassian tools it names, built like the `github/*` deny above. Its shell has two `gh` forms for PRs besides `gh pr view`, `gh pr list`, and `gh auth status`, in V2 (`allowedCommands` regexes), the V3 allow list, and the V3 catch-all deny's `exclude` list:
+
+- `gh pr create --base main --head BLUE-<n>-<name> [--draft] --fill-first --body-file /tmp/pr-<repo>-<branch>.md`. The title comes from the first commit subject.
+- `gh pr edit <n> --body-file /tmp/pr-<repo>-<branch>.md`.
+
+`<repo>-<branch>` is the repo name and the branch name with each `/` replaced by `-`, so the file name is unique per branch (every branch of a repo that uses `BLUE-0` differs by its description) and has no `/`.
+
+The publisher's shell rejects quotes and it has no file-write tool, so a quoted `--title` or `--body` can't be passed. `blue-kc` writes the body file before it starts the publisher and gives the path in the stage prompt. V3 denies `--title`, `--body`, `--web`, `--editor`, `-F`, `-b`, `-t`, `-w`, `-e`, `..`, and a `/` after `/tmp/pr-` on both commands, because a V3 glob `*` also matches spaces. The V2 regexes are the real gate. `gh pr merge`, `gh pr close`, `gh pr ready`, `gh api`, and every other `gh` subcommand stay denied. `tests/agents.sh` checks the allowed and denied forms.
+
+Because a V3 `*` also absorbs extra options, V3 adds two layers on top of the allow globs. First, option-count denies: a command with more option tokens (words that start with `-`) than the legal form is denied. `gh pr create` allows 4 options (`--base`, `--head`, `--fill-first`, `--body-file`) or 5 with `--draft`, so `gh pr create * -* -* -* -* -*` denies 6 or more, and `gh pr create * -* -* -* -*` denies 5 or more except the exact `--draft` form, which sits in that rule's `exclude`. `gh pr edit` allows one option, so `gh pr edit * -* -*` denies a second one. Second, explicit denies for the options that would redirect or enrich the PR: on `gh pr create`, `-R`, `--repo`, `-B`, `-H`, `--base=`, `--head=`, `--recover`, `--template`, `-T`, and a second `--body-file`; on `gh pr edit`, `-R`, `--repo`, `--base`, `--add-*`, `--remove-*`, `--milestone`, `-m`, and a second `--body-file`. `tests/agents.sh` evaluates every V3 deny rule as "matches `match` and none of `exclude`", including the catch-all deny, so a legal form missing from the catch-all's `exclude` list fails the test.
+
+V3 gaps that remain: the glob `*` still accepts extra words that don't start with `-`, such as a second positional argument, a space inside the `--head` value or the file name, or a non-numeric PR number like `1x`. `gh` rejects extra positional arguments, and it reads `1x` as a branch name, so the effect is a failed command or an edit of a PR for that branch. V3 also can't check that the body file is a regular file the user wrote. The V2 regexes close all of these (digits only, no spaces, one exact file name pattern), and V2 is the real gate.
+
+Two more V3 gaps that the V2 regexes also close:
+
+- A ` #` comment marker inside the `BLUE-*` part. `gh pr create --base main --head BLUE-1-x # --draft --fill-first --body-file /tmp/pr-a.md` matches V3, and the shell then runs only `gh pr create --base main --head BLUE-1-x`, which `gh` rejects non-interactively because it has no title or body. The same holds for `gh pr edit 1 # --body-file ...`.
+- A literal `*` in the file name. `*` is V3's only wildcard, so V3 can't deny it, and `--body-file /tmp/pr-*.md` passes V3 and the shell expands the glob. Several matches make `gh` fail on an unexpected argument. A single match would pick a different body file than the one `blue-kc` named, which the publisher's body file read and `public-repo.md` check are meant to catch.
+
+V2 is the real gate and rejects both.
+
+`/tmp` is shared and writable by every local user, so on a multi-user machine another user could plant a `/tmp/pr-*.md` symlink or file at the path `blue-kc` will use. The publisher's read of the body file and its `public-repo.md` check limit the damage, and `blue-kc` deletes any existing file at the path before it writes it (see the [pipeline](../agents/prompts/blue-kc-pipeline.md)).
+
+The tradeoff: the publisher can now put one `/tmp/pr-*.md` file into a public PR body, which the GitHub MCP route avoided. So `blue-kc` must write that file from PR facts only (the repo's PR template, stage verdicts, coverage numbers, and the ticket key), and the publisher reads it and applies the `public-repo.md` check before it sends. It reads only the path `blue-kc` gave it. When the prompt gives no body file path, the publisher falls back to the GitHub MCP `create_pull_request` tool and `update_pull_request`. The shared `github` entry's `X-MCP-Features` header keeps those tools from returning a form. If one returns a form anyway, the prompt stops with `BLOCKED` and names the header. Use `update_pull_request` only for title edits when a body file is available.
 
 Rebase and update rules:
 
-- The publisher's only rebase commands are the exact strings `git rebase -S origin/main` and `git rebase --abort`, in both V2 and V3, with no extra arguments allowed. Its GitHub write tools are `create_pull_request`, `update_pull_request`, `update_pull_request_branch`, `add_issue_comment`, and `add_reply_to_pull_request_comment` (CodeRabbit thread replies, see `steering/coderabbit.md`).
+- The publisher's only rebase commands are the exact strings `git rebase -S origin/main` and `git rebase --abort`, in both V2 and V3, with no extra arguments allowed. Its GitHub write tools (the fallback when no body file is given, and title edits) are `create_pull_request`, `update_pull_request`, `update_pull_request_branch`, `add_issue_comment`, and `add_reply_to_pull_request_comment` (CodeRabbit thread replies, see `steering/coderabbit.md`).
 - Its prompt (`agents/prompts/blue-kc-publisher.md`) runs `git fetch origin`, compares `git diff --name-only origin/main...HEAD` with `git diff --name-only HEAD...origin/main`, rebases only when the two lists share no file, and returns `BLOCKED` on an overlap, a conflict (after `git rebase --abort`), or a signing failure. A textually clean rebase can still change what the reviewer approved, which is why an overlap goes back to `blue-kc-dev`.
 - The prompt checks that a branch is unpublished (`gh pr list --head <branch> --state all` shows no PR and `git rev-parse --verify --quiet origin/BLUE-<n>-<name>` fails) before it rebases. Its `git rev-parse` rule allows only `git rev-parse HEAD`, `git rev-parse --short HEAD`, and that exact `--verify --quiet origin/BLUE-<n>-<name>` form.
 - After a PR exists, it never rebases, amends, force-pushes, or creates a merge commit with `git merge` or `git pull`.
@@ -80,7 +102,7 @@ Rebase and update rules:
 - `blue-kc-dev` keeps its V3 deny on `update_pull_request_branch`, and no `blue-kc-dev` deny blocks `git rebase`, `git fetch`, or `git merge --ff-only`, so it can rebase or amend an unpublished branch. It rebases a published one only when the user approved a force-push, which the user runs.
 - Signing a rebase needs the gpg agent reachable from the publisher's shell. That is unverified until a first run.
 
-The publisher can still put a local file into public GitHub text: `add_issue_comment`, `add_reply_to_pull_request_comment`, `create_pull_request`, and `update_pull_request` publish any text they are given, and it has the `read`, `grep`, and `glob` tools. Its prompt must never read or quote files outside the repo, and must put only PR facts in GitHub text.
+The publisher can still put a local file into public GitHub text: `add_issue_comment`, `add_reply_to_pull_request_comment`, `create_pull_request`, and `update_pull_request` publish any text they are given, `gh pr create` and `gh pr edit` publish the body file, and it has the `read`, `grep`, and `glob` tools. Its prompt must never read or quote files outside the repo, except the one body file path `blue-kc` gave it, and must put only PR facts in GitHub text.
 
 ### blue-kc-reviewer and the CodeRabbit CLI
 

@@ -97,6 +97,91 @@ else
   fail "every literal V2 shell command is a V3 shell allow match" "$missing"
 fi
 
+# (f) The publisher's gh pr create and gh pr edit rules accept the exact forms and nothing else.
+# V2: the command must fully match one allowedCommands regex. V3: it must match an allow glob and no
+# deny rule, where a deny rule fires when the command matches one of its globs and none of its
+# `exclude` globs. That includes the catch-all deny, so an allow form missing from its `exclude`
+# list fails here. V3 `*` matches any characters, spaces included.
+PUBLISHER=agents/blue-kc-publisher.json
+ALLOW_CASES='[
+  "gh pr create --base main --head BLUE-12-add-thing --fill-first --body-file /tmp/pr-repo-BLUE-12-add-thing.md",
+  "gh pr create --base main --head BLUE-12-add-thing --draft --fill-first --body-file /tmp/pr-repo-BLUE-12-add-thing.md",
+  "gh pr create --base main --head BLUE-9-a/b.c --fill-first --body-file /tmp/pr-a_b.1-2.md",
+  "gh pr edit 31 --body-file /tmp/pr-repo-BLUE-12-add-thing.md"
+]'
+DENY_CASES='[
+  "gh pr create --base main --head BLUE-12-add-thing --title x --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --base main --head BLUE-12-add-thing --fill-first --title x --body-file /tmp/pr-a.md",
+  "gh pr create --base main --head BLUE-12-add-thing --fill-first --body x",
+  "gh pr create --base main --head BLUE-12-add-thing --fill-first --web",
+  "gh pr create --base main --head BLUE-12-add-thing --fill-first -F /tmp/pr-a.md",
+  "gh pr create --base main --head BLUE-12-add-thing --fill-first --body-file /etc/passwd",
+  "gh pr create --base main --head BLUE-12-add-thing --fill-first --body-file /tmp/other.md",
+  "gh pr create --base main --head BLUE-12-add-thing --fill-first --body-file /tmp/pr-../etc/x.md",
+  "gh pr create --base main --head BLUE-12-add-thing --fill-first --body-file /tmp/pr-a/b.md",
+  "gh pr create --base main --head BLUE-12-add-thing --fill-first --body-file ~/pr-a.md",
+  "gh pr create --base main --head BLUE-12-add-thing --fill-first --body-file /tmp/pr-a.txt",
+  "gh pr create --base main --head BLUE-12-add-thing --fill-first --body-file \"/tmp/pr-a.md\"",
+  "gh pr create --base main --head feature --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --base develop --head BLUE-12-add-thing --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --base main --head BLUE-12-add-thing --fill --body-file /tmp/pr-a.md",
+  "gh pr create --base main --head BLUE-12-add-thing --fill-first --body-file /tmp/pr-a.md --draft",
+  "gh pr create --base main --head BLUE-12-add-thing --fill-first --body-file /tmp/pr-a.md; ls",
+  "gh pr edit 31 --title x --body-file /tmp/pr-a.md",
+  "gh pr edit 31 --body x",
+  "gh pr edit 31 --body-file /tmp/other.md",
+  "gh pr edit 31 --body-file /tmp/pr-../x.md",
+  "gh pr edit abc --body-file /tmp/pr-a.md",
+  "gh pr edit --body-file /tmp/pr-a.md",
+  "gh pr create --base main --head BLUE-12-x -R other/repo --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --base main --head BLUE-12-x --repo other/repo --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --base main --head BLUE-12-x -B develop --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --base main --head BLUE-12-x -H other --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --base main --head BLUE-12-x --base=develop --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --base main --head BLUE-12-x --head=other --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --base main --head BLUE-12-x --recover /tmp/pr-a.md --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --base main --head BLUE-12-x --template t --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --base main --head BLUE-12-x -T t --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --base main --head BLUE-12-x --reviewer someone --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --base main --head BLUE-12-x --label bug --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --base main --head BLUE-12-x --assignee someone --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --base main --head BLUE-12-x --fill-first --body-file /tmp/pr-a --body-file README.md",
+  "gh pr create --base main --head BLUE-12-x --draft --fill-first --body-file /tmp/pr-a --body-file README.md",
+  "gh pr create --base main --head BLUE-12-x --draft --label bug --fill-first --body-file /tmp/pr-a.md",
+  "gh pr edit 31 --base develop --body-file /tmp/pr-a.md",
+  "gh pr edit 31 -R o/r --body-file /tmp/pr-a.md",
+  "gh pr edit 31 --add-reviewer x --body-file /tmp/pr-a.md",
+  "gh pr edit 31 --add-label x --body-file /tmp/pr-a.md",
+  "gh pr edit 31 --remove-label x --body-file /tmp/pr-a.md",
+  "gh pr edit 31 --milestone x --body-file /tmp/pr-a.md",
+  "gh pr edit 31 -m x --body-file /tmp/pr-a.md",
+  "gh pr edit 31 --body-file /tmp/pr-a --body-file README.md",
+  "gh pr merge 31",
+  "gh pr close 31",
+  "gh pr ready 31",
+  "gh api repos/o/r"
+]'
+allow_count="$(jq -n --argjson c "$ALLOW_CASES" '$c | length')"
+deny_count="$(jq -n --argjson c "$DENY_CASES" '$c | length')"
+rule_failures="$(jq -r --argjson allow "$ALLOW_CASES" --argjson deny "$DENY_CASES" '
+  def glob2re: gsub("(?<c>[][\\\\.()+?|^${}])"; "\\\(.c)") | gsub("\\*"; ".*") | "^" + . + "$";
+  . as $spec
+  | def rules($effect): [$spec.permissions.rules[] | select(.capability == "shell" and .effect == $effect)];
+  def hits($c; $globs): [($globs // [])[] | glob2re | select(. as $g | $c | test($g))] | length > 0;
+  def v2($c): [$spec.toolsSettings.shell.allowedCommands[] | select(. as $r | $c | test("^(" + $r + ")$"))] | length > 0;
+  def v3($c): ([rules("allow")[] | select(hits($c; .match) and (hits($c; .exclude) | not))] | length > 0)
+    and ([rules("deny")[] | select(hits($c; .match) and (hits($c; .exclude) | not))] | length == 0);
+  ($allow[] | select(v2(.) | not) | "V2 should allow: \(.)"),
+  ($allow[] | select(v3(.) | not) | "V3 should allow: \(.)"),
+  ($deny[] | select(v2(.)) | "V2 should deny: \(.)"),
+  ($deny[] | select(v3(.)) | "V3 should deny: \(.)")
+' "$PUBLISHER" 2>&1)"
+if [ -z "$rule_failures" ]; then
+  pass "publisher allows only the exact gh pr create and gh pr edit forms (V2 and V3): $allow_count allowed and $deny_count denied commands checked"
+else
+  fail "publisher allows only the exact gh pr create and gh pr edit forms (V2 and V3)" "$rule_failures"
+fi
+
 if [ "$failures" -gt 0 ]; then
   echo "$failures check(s) failed"
   exit 1
