@@ -137,7 +137,7 @@ mise use -g gitleaks osv-scanner pipx:semgrep
 
 Skills live in `skills/<name>/SKILL.md` and are installed by `npx skills`, not by `./install.sh`. Current skills:
 
-- `cab`: creating CAB change tickets (moved here from `steering/`, so only agents that load skills see it).
+- `cab`: creating CAB change tickets (moved here from `steering/`, so an agent loads it only when a CAB task needs it; every `blue-kc*` agent lists the skill globs).
 
 ### install
 
