@@ -161,25 +161,78 @@ DENY_CASES='[
   "gh pr ready 31",
   "gh api repos/o/r"
 ]'
-allow_count="$(jq -n --argjson c "$ALLOW_CASES" '$c | length')"
-deny_count="$(jq -n --argjson c "$DENY_CASES" '$c | length')"
-rule_failures="$(jq -r --argjson allow "$ALLOW_CASES" --argjson deny "$DENY_CASES" '
-  def glob2re: gsub("(?<c>[][\\\\.()+?|^${}])"; "\\\(.c)") | gsub("\\*"; ".*") | "^" + . + "$";
-  . as $spec
-  | def rules($effect): [$spec.permissions.rules[] | select(.capability == "shell" and .effect == $effect)];
-  def hits($c; $globs): [($globs // [])[] | glob2re | select(. as $g | $c | test($g))] | length > 0;
-  def v2($c): [$spec.toolsSettings.shell.allowedCommands[] | select(. as $r | $c | test("^(" + $r + ")$"))] | length > 0;
-  def v3($c): ([rules("allow")[] | select(hits($c; .match) and (hits($c; .exclude) | not))] | length > 0)
-    and ([rules("deny")[] | select(hits($c; .match) and (hits($c; .exclude) | not))] | length == 0);
-  ($allow[] | select(v2(.) | not) | "V2 should allow: \(.)"),
-  ($allow[] | select(v3(.) | not) | "V3 should allow: \(.)"),
-  ($deny[] | select(v2(.)) | "V2 should deny: \(.)"),
-  ($deny[] | select(v3(.)) | "V3 should deny: \(.)")
-' "$PUBLISHER" 2>&1)"
-if [ -z "$rule_failures" ]; then
-  pass "publisher allows only the exact gh pr create and gh pr edit forms (V2 and V3): $allow_count allowed and $deny_count denied commands checked"
+# check_shell_rules <spec> <allow cases JSON> <deny cases JSON> <label>: apply the V2 and V3 rules
+# described above to each case, and print one PASS or FAIL line.
+check_shell_rules() {
+  local spec="$1" allow="$2" deny="$3" label="$4" allow_count deny_count rule_failures
+  allow_count="$(jq -n --argjson c "$allow" '$c | length')"
+  deny_count="$(jq -n --argjson c "$deny" '$c | length')"
+  rule_failures="$(jq -r --argjson allow "$allow" --argjson deny "$deny" '
+    def glob2re: gsub("(?<c>[][\\\\.()+?|^${}])"; "\\\(.c)") | gsub("\\*"; ".*") | "^" + . + "$";
+    . as $spec
+    | def rules($effect): [$spec.permissions.rules[] | select(.capability == "shell" and .effect == $effect)];
+    def hits($c; $globs): [($globs // [])[] | glob2re | select(. as $g | $c | test($g))] | length > 0;
+    def v2($c): [$spec.toolsSettings.shell.allowedCommands[] | select(. as $r | $c | test("^(" + $r + ")$"))] | length > 0;
+    def v3($c): ([rules("allow")[] | select(hits($c; .match) and (hits($c; .exclude) | not))] | length > 0)
+      and ([rules("deny")[] | select(hits($c; .match) and (hits($c; .exclude) | not))] | length == 0);
+    ($allow[] | select(v2(.) | not) | "V2 should allow: \(.)"),
+    ($allow[] | select(v3(.) | not) | "V3 should allow: \(.)"),
+    ($deny[] | select(v2(.)) | "V2 should deny: \(.)"),
+    ($deny[] | select(v3(.)) | "V3 should deny: \(.)")
+  ' "$spec" 2>&1)"
+  if [ -z "$rule_failures" ]; then
+    pass "$label (V2 and V3): $allow_count allowed and $deny_count denied commands checked"
+  else
+    fail "$label (V2 and V3)" "$rule_failures"
+  fi
+}
+
+check_shell_rules "$PUBLISHER" "$ALLOW_CASES" "$DENY_CASES" "publisher allows only the exact gh pr create and gh pr edit forms"
+
+# (g) The flaky triage agent runs only the flaky-tests script, with a restricted argument charset.
+# The same V2 and V3 evaluation as (f) applies.
+FLAKY=agents/blue-kc-flaky-triage.json
+FLAKY_SCRIPT="/usr/bin/python3 ~/.agents/skills/flaky-tests/scripts/flaky_tests.py"
+FLAKY_ALLOW_CASES="$(jq -n --arg s "$FLAKY_SCRIPT" '[
+  $s,
+  ($s + " --owner o --days 14 --top 10 --format json"),
+  ($s + " --check-auth --owner o"),
+  ($s + " --owner o --repos a,b-c.d --max-commits 50 --min-always-fail 3 --format markdown")
+]')"
+FLAKY_DENY_CASES="$(jq -n --arg s "$FLAKY_SCRIPT" '[
+  "python3 ~/.agents/skills/flaky-tests/scripts/flaky_tests.py --owner o",
+  "/usr/bin/python3 -c x",
+  "/usr/bin/python3 /tmp/x.py",
+  "/usr/bin/python3 -m http.server",
+  "/usr/bin/python3 ~/.agents/skills/flaky-tests/scripts/other.py --owner o",
+  "/usr/bin/python3 ~/.agents/skills/flaky-tests/scripts/flaky_tests.py.bak --owner o",
+  ($s + " --owner o; ls"),
+  ($s + " --owner o | cat"),
+  ($s + " --owner $(id)"),
+  ($s + " --owner `id`"),
+  ($s + " --owner o > /tmp/x"),
+  ($s + " --owner o < /tmp/x"),
+  ($s + " --owner o & ls"),
+  ($s + " --owner \"o\""),
+  ($s + " --owner \u0027o\u0027"),
+  ($s + " --repos ../x/y"),
+  ($s + " --repos /etc/passwd"),
+  "git status",
+  "gh pr list"
+]')"
+check_shell_rules "$FLAKY" "$FLAKY_ALLOW_CASES" "$FLAKY_DENY_CASES" "flaky triage agent runs only the flaky-tests script"
+
+# V3 globs can't whitelist flags, so unknown flags and extra words are denied by the V2 regex only.
+v2_leaks="$(jq -r --arg s "$FLAKY_SCRIPT" '
+  [($s + " --unknown x"), ($s + " extra"), ($s + " --owner o extra")] as $cases
+  | (.toolsSettings.shell.allowedCommands) as $rules
+  | $cases[] | . as $c | select([$rules[] | select(. as $r | $c | test("^(" + $r + ")$"))] | length > 0)
+  | "V2 should deny: \(.)"
+' "$FLAKY" 2>&1)"
+if [ -z "$v2_leaks" ]; then
+  pass "flaky triage agent V2 regex denies unknown flags and extra words"
 else
-  fail "publisher allows only the exact gh pr create and gh pr edit forms (V2 and V3)" "$rule_failures"
+  fail "flaky triage agent V2 regex denies unknown flags and extra words" "$v2_leaks"
 fi
 
 if [ "$failures" -gt 0 ]; then
