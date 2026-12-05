@@ -18,6 +18,7 @@ flowchart LR
     KC --> CI[blue-kc-ci-reviewer]
     KC --> Flaky[blue-kc-flaky-triage]
     KC --> Renovate[blue-kc-renovate-triage]
+    KC --> Release[blue-kc-release-review]
 ```
 
 | Agent | Job | Writes? |
@@ -31,6 +32,7 @@ flowchart LR
 | `blue-kc-ci-reviewer` | Read GitHub, Jenkins, and Codecov results, list open CodeRabbit threads | No |
 | `blue-kc-flaky-triage` | Weekly flaky test report and ticket drafts, one ticket per application. Started by `blue-kc-orchestrator` on the weekly cron or on request | No |
 | `blue-kc-renovate-triage` | Stale Renovate PR report and ticket drafts, one ticket per root cause. Started by `blue-kc-orchestrator` on request | No |
+| `blue-kc-release-review` | Pre- and post-release review research, drafts, and proposals. Started by `blue-kc-orchestrator` on the review crons or on request | Drafts, manifest, and inventory under `/tmp/BLUE-*/` only, never the git worktrees, clones, or `.git` paths there |
 
 ## 2. The whole pipeline at a glance
 
@@ -212,3 +214,23 @@ flowchart TD
 Each ticket covers one root cause, which can span several PRs and repositories, unless the user chooses one ticket per PR. A run investigates the oldest `max_prs` PRs (default 30, at most 50) and the report says when it is truncated.
 
 Pausing packages in `renovate.json` happens only when the user explicitly asks, as planned work in the normal pipeline. Closing Renovate PRs is not supported yet.
+
+## 13. Release reviews
+
+A cron or the user starts `blue-kc-orchestrator`, which runs `blue-kc-release-review` with `cwd` set to the workspace repo. The agent is read-only: it follows the private `pre-release-review` or `post-release-review` workspace skill, reads tickets, code, builds, logs, metrics, and live cluster and AWS state (post-release only, under the standing G0 approval in the task), and writes its drafts, manifest, and inventory under `/tmp/<ticket>/`, never into the git worktrees and clones there. It proposes every G1, GG, G2, and G3 action and never runs one. `blue-kc-orchestrator` does each approved action in the same chat.
+
+```mermaid
+flowchart TD
+    Cron([Cron or user]) --> KC[blue-kc-orchestrator]
+    KC -- spawn_run, cwd = workspace repo --> Review[blue-kc-release-review]
+    Review -- RELEASE_REVIEW_READY --> Show[blue-kc-orchestrator checks the drafts and shows the verdicts,<br/>proposals, unverified items, and decisions]
+    Review -- NO_TICKET, NEEDS_INPUT, or FAILED --> Stop([Report and stop])
+    Show --> Approve{User approves<br/>G1/GG, G2, G3?}
+    Approve -- changes a verdict or decides --> Rerun[spawn_run again with decisions]
+    Rerun --> Review
+    Approve -- no --> Stop
+    Approve -- yes --> Act[blue-kc-orchestrator runs the approved G1/GG commands,<br/>creates the G2 tasks, and posts the G3 comments]
+    Act --> Clean[Pre-release: worktree cleanup after verify]
+```
+
+The cron keeps `blue-kc-orchestrator` as its agent, so the user's approvals in the cron's chat can be carried out there.

@@ -59,21 +59,9 @@
         "~/.agents/skills/renovate-pr-triage/**"
       ],
       "deniedPaths": [
-        "~/.zshenv",
-        "~/.zshrc",
-        "~/.aws",
-        "~/.ssh",
-        "~/.gnupg",
-        "~/.mcp-auth",
-        "~/.kiro/sessions",
-        "~/.kiro/crew",
-        "~/.config",
-        "~/.netrc",
-        "~/.git-credentials",
-        "~/.docker",
-        "~/.kube",
-        "~/.npmrc",
-        "~/.zsh_history"
+        {
+          "$splice": "secret-paths"
+        }
       ]
     },
     "shell": {
