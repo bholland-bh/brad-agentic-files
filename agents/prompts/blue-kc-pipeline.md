@@ -38,7 +38,7 @@ The pipeline that `blue-kc` runs for planned work. `blue-kc` is the only agent t
 | `blue-kc-test` | `TESTS_FAIL` | Back to stage 3 with the failures |
 | `blue-kc-publisher` | `PUBLISHED` | Continue to stage 7. For a draft PR, report done. Tell the user about any warning the publisher reported, and whether it rebased (the verdict line gives the old and new `HEAD`) |
 | `blue-kc-publisher` | `BLOCKED` naming overlapping or conflicting files from the pre-push rebase, or a rebase signing error | Back to stage 3 with the files (or ask the user about the signing error). After the fix, run stages 4 and 5 again (each gate applies), then stage 6 |
-| `blue-kc-publisher` | `BLOCKED` because `update_pull_request_branch` failed on a merge conflict | Show the user the overlapping files and offer the rebase plus force-push, which only the user approves and runs |
+| `blue-kc-publisher` | `BLOCKED` because `update_pull_request_branch` failed on a merge conflict | Show the user the overlapping files and offer the rebase plus force-push: the user approves and runs the force-push, and `blue-kc-dev` does the local rebase |
 | `blue-kc-publisher` | `BLOCKED` for any other reason | Report the reason and ask the user how to proceed |
 | `blue-kc-ci-reviewer` | `CI_PASS` | Report done |
 | `blue-kc-ci-reviewer` | `CI_PENDING` | Report and stop |
