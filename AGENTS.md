@@ -68,10 +68,12 @@ agents/                   # Kiro agent configs, generated from agents/src/ and c
     blue-kc-planner.md    # blue-kc-planner rules and QUESTIONS/PLAN_READY verdict
 steering/                 # Kiro steering files, copied into ~/.kiro/steering
   blue-jira.md            # BLUE Jira ticket workflow and field rules
-  cab.md                  # CAB change ticket workflow and field rules
   coderabbit.md           # CodeRabbit review threads: who finds, fixes, dismisses, and replies
   git.md                  # branch base and staying up to date with main
+  public-repo.md          # check commits and PR text against a repo's Public Repository Rules
   tests.md                # test and coverage rules
+skills/                   # skills installed with npx skills (not by install.sh)
+  cab/SKILL.md            # CAB change ticket workflow and field rules
 tests/
   agents.sh               # agent spec checks: build --check, valid JSON, identical shared MCP entries, secret:// env values
 install.sh                # steering, agent, and prompt copy installer (no symlinks)
@@ -159,7 +161,7 @@ npx skills update
 - `agents/*.json` are generated. Edit `agents/src/<agent>.json` or a fragment in `agents/src/fragments/`, run `agents/build.sh`, and commit the sources and `agents/*.json` together. A hand edit to `agents/*.json` makes `agents/build.sh --check` fail. Don't put anything named `*.json` directly in `agents/` without a source: `install.sh` copies `agents/*.json` (not subdirectories), and the build rejects a spec with no source.
 - The `mise-lock` hook comes from the private `bamboohealth/blue-precommit-hooks` repo, so `pre-commit` fails for anyone without access.
 - The `exclude: ^(\.md)$` on the whitespace hooks matches only a file named `.md`, so those hooks still run on markdown files.
-- The `README.md` skills install command expects skill directories, and this repo has none yet. Check any new skill against the Public Repository Rules before committing it.
+- Skills live in `skills/<name>/SKILL.md` (now `skills/cab`) and are installed by the `README.md` skills command, not by `install.sh`. Every `SKILL.md` must pass the Public Repository Rules before it is committed.
 - `/mcp add`, `/mcp remove`, and Kiro upgrades write to the active agent file, which is a copy of the file in `agents/`. Copy useful changes back into `agents/src/` (the agent's source, or the shared fragment for a shared MCP entry) and run `agents/build.sh` before the next `./install.sh` overwrites them, then review `git diff` for literal hostnames and tokens before committing.
 - Kiro expands `${VAR}` only in MCP `env` and `headers` values, not in `url` or `args`. That's why ScaleOps runs through an `sh -c` wrapper around `mcp-remote`.
 - The `atlassian`, `github`, and `aws-knowledge` MCP entries must stay byte-identical in every agent that lists them (`blue-kc-test` has no MCP servers). Each lives once in `agents/src/fragments/mcp/`, and agent sources pull it in with `{"$include": "mcp/<server>"}`. KiroCrew refuses to run an agent as an in-chat helper when its entry differs from the copy the chat's agent loads. For `atlassian`, `mcp-remote` also starts one process per distinct arg set, and all of them share one token store and callback port, so a differing entry causes a second sign-in prompt. The `github` entry includes the `X-MCP-Features: mcp_apps_disable_form_deferral` header, which must stay identical too. The entries use the full scopes and toolsets, so read-only limits come from each agent's tool allowlist and prompt (named `@github/<tool>` and `github/<tool>` entries, never an `@github` or `github/*` allow in a read-only agent, plus a V3 `github/*` deny that excludes the named tools), not from OAuth scopes or server headers. Check with `jq -c '.mcpServers.atlassian // empty' agents/blue-kc*.json | sort | uniq -c`, and the same for `.mcpServers.github` and `.mcpServers["aws-knowledge"]`. Each should print one line. `tests/agents.sh` runs this check too.
