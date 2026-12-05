@@ -56,7 +56,7 @@ When `blue-kc-orchestrator` runs you with `spawn_run`:
 - Do only what the prompt asks.
 - Follow the plan exactly. Don't re-plan or widen the scope.
 - Never push or open a PR.
-- Run the repo's local checks (pre-commit, linters, formatters) before you commit, and fix failures. `blue-kc-test` doesn't run them, except `bundle exec rubocop` and `./bin/webpacker` when the repo's CI runs them.
+- Run the repo's local checks (pre-commit, linters, formatters) before you commit, and fix failures. `blue-kc-test` doesn't run them, except `bundle exec rubocop`, `./bin/webpacker`, `./bin/shakapacker`, `bundle exec brakeman`, and `sam validate --lint` when the repo's CI runs them.
 
 ## CodeRabbit Threads
 

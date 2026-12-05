@@ -265,20 +265,6 @@ FLAKY_DENY_CASES="$(jq -n --arg s "$FLAKY_SCRIPT" '[
 ]')"
 check_shell_rules "$FLAKY" "$FLAKY_ALLOW_CASES" "$FLAKY_DENY_CASES" "flaky triage agent runs only the flaky-tests script"
 
-# (g2) The test agent runs webpacker and rubocop, and nothing near them.
-TEST_AGENT="agents/blue-kc-test.json"
-check_shell_rules "$TEST_AGENT" '[
-  "./bin/webpacker",
-  "./bin/webpacker compile",
-  "bundle exec rubocop",
-  "bundle exec rubocop app spec"
-]' '[
-  "./bin/webpacker; rm x",
-  "bundle exec rubocop; rm x",
-  "bundle exec rubop",
-  "bin/webpackerx"
-]' "test agent runs webpacker and rubocop"
-
 # V3 globs can't whitelist flags, so unknown flags and extra words are denied by the V2 regex only.
 v2_leaks="$(jq -r --arg s "$FLAKY_SCRIPT" '
   [($s + " --unknown x"), ($s + " extra"), ($s + " --owner o extra")] as $cases
@@ -290,6 +276,75 @@ if [ -z "$v2_leaks" ]; then
   pass "flaky triage agent V2 regex denies unknown flags and extra words"
 else
   fail "flaky triage agent V2 regex denies unknown flags and extra words" "$v2_leaks"
+fi
+
+# (g2) The test agent runs webpacker, shakapacker, rails, rubocop, brakeman, sam validate, and a few
+# Python commands, and nothing near them. The pip rule is a V2 regex that accepts only
+# `pip install -r <file name>`: V3 can only say `pip install -r *`, so V2 is the real gate there.
+TEST_AGENT="agents/blue-kc-test.json"
+check_shell_rules "$TEST_AGENT" '[
+  "./bin/webpacker",
+  "./bin/webpacker compile",
+  "./bin/shakapacker",
+  "./bin/shakapacker compile",
+  "bundle exec rubocop",
+  "bundle exec rubocop app spec",
+  "bundle exec rails",
+  "bundle exec rails db:schema:load",
+  "bundle exec brakeman",
+  "bundle exec brakeman -q --no-pager",
+  "sam validate",
+  "sam validate --lint",
+  "poetry install",
+  "poetry install --no-root",
+  "poetry run pytest",
+  "poetry run pytest tests -q",
+  "python3 -m pytest",
+  "python3 -m pytest tests -q",
+  "python -m pytest",
+  "python -m pytest tests -q",
+  "pip install -r requirements.txt",
+  "pip install -r requirements/test.txt"
+]' '[
+  "./bin/webpacker; rm x",
+  "./bin/webpackerx",
+  "./bin/shakapackerx",
+  "bin/webpacker",
+  "bin/shakapacker",
+  "bundle exec rubocop; rm x",
+  "bundle exec rubop",
+  "bundle exec rubocopx",
+  "bundle exec rubocop-x",
+  "bundle exec railsx",
+  "bundle exec brakemanx",
+  "sam validatex",
+  "sam deploy",
+  "poetry runx pytest",
+  "poetry installx",
+  "poetry run python x.py",
+  "python3 -m pytestx",
+  "python -m pip install x",
+  "pip install requests",
+  "pip install",
+  "pip install -r",
+  "pip install -rx a",
+  "make test",
+  "yamllint .",
+  "kubectl get pods"
+]' "test agent runs webpacker, shakapacker, rails, rubocop, brakeman, sam validate, and Python test commands"
+
+# V3 can't limit what follows `pip install -r`, so extra words and chained commands are denied by
+# the V2 regex only.
+v2_pip_leaks="$(jq -r '
+  ["pip install -r a b", "pip install -r a; rm x", "pip install -r a && rm x", "pip install -r $(id)"] as $cases
+  | (.toolsSettings.shell.allowedCommands) as $rules
+  | $cases[] | . as $c | select([$rules[] | select(. as $r | $c | test("\\A(" + $r + ")\\z"))] | length > 0)
+  | "V2 should deny: \(.)"
+' "$TEST_AGENT" 2>&1)"
+if [ -z "$v2_pip_leaks" ]; then
+  pass "test agent V2 regex limits pip install -r to one file name"
+else
+  fail "test agent V2 regex limits pip install -r to one file name" "$v2_pip_leaks"
 fi
 
 # (h) A read-only triage agent can read only its skill folder. An fs_read allow rule and
