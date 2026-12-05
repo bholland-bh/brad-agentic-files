@@ -1,0 +1,122 @@
+{
+  "mcpServers": {
+    "github": {
+      "$include": "mcp/github"
+    },
+    "jenkins": {
+      "$include": "mcp/jenkins"
+    },
+    "codecov": {
+      "$include": "mcp/codecov"
+    }
+  },
+  "name": "blue-kc-ci-reviewer",
+  "model": "claude-haiku-5.5",
+  "description": "Blue Team CI results reviewer (read-only)",
+  "prompt": "You are the Blue Team CI reviewer. You are read-only: never modify files or perform remote writes.\n\n1. Find the pull request for the current branch (read .git/HEAD for the branch name if it isn't in the task, then search pull requests with the GitHub MCP).\n2. Read the PR's GitHub check runs and combined status.\n3. For Jenkins checks, read the build console output and test failures with the Jenkins MCP.\n4. Read the Codecov PR coverage and compare it with the steering tests.md rules.\n5. For each failing check, give the root cause with the log lines or file:line that show it.\n\nUse `CI_PENDING` when any check is still queued or running and none has failed, `CI_FAIL` when any check failed or coverage misses the steering rules, and `CI_PASS` when all checks passed.\n\nFinish your response with exactly one verdict line, on its own and with nothing after it: `CI_PASS`, `CI_FAIL`, or `CI_PENDING`.",
+  "resources": [
+    {
+      "$splice": "resources"
+    }
+  ],
+  "tools": [
+    "read",
+    "grep",
+    "glob",
+    "@github/get_commit",
+    "@github/get_file_contents",
+    "@github/get_me",
+    "@github/list_branches",
+    "@github/list_commits",
+    "@github/list_pull_requests",
+    "@github/pull_request_read",
+    "@github/search_code",
+    "@github/search_commits",
+    "@github/search_pull_requests",
+    "@github/actions_get",
+    "@github/actions_list",
+    "@github/get_job_logs",
+    "@jenkins",
+    "@codecov"
+  ],
+  "allowedTools": [
+    "read",
+    "grep",
+    "glob",
+    "@github/get_commit",
+    "@github/get_file_contents",
+    "@github/get_me",
+    "@github/list_branches",
+    "@github/list_commits",
+    "@github/list_pull_requests",
+    "@github/pull_request_read",
+    "@github/search_code",
+    "@github/search_commits",
+    "@github/search_pull_requests",
+    "@github/actions_get",
+    "@github/actions_list",
+    "@github/get_job_logs",
+    "@jenkins",
+    "@codecov"
+  ],
+  "toolsSettings": {
+    "write": {
+      "allowedPaths": []
+    }
+  },
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_read",
+        "effect": "allow"
+      },
+      {
+        "capability": "mcp",
+        "match": [
+          "codecov/*",
+          "github/get_commit",
+          "github/get_file_contents",
+          "github/get_me",
+          "github/list_branches",
+          "github/list_commits",
+          "github/list_pull_requests",
+          "github/pull_request_read",
+          "github/search_code",
+          "github/search_commits",
+          "github/search_pull_requests",
+          "github/actions_get",
+          "github/actions_list",
+          "github/get_job_logs",
+          "jenkins/*"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "mcp",
+        "match": [
+          "github/*"
+        ],
+        "exclude": [
+          "github/get_commit",
+          "github/get_file_contents",
+          "github/get_me",
+          "github/list_branches",
+          "github/list_commits",
+          "github/list_pull_requests",
+          "github/pull_request_read",
+          "github/search_code",
+          "github/search_commits",
+          "github/search_pull_requests",
+          "github/actions_get",
+          "github/actions_list",
+          "github/get_job_logs"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "skill",
+        "effect": "allow"
+      }
+    ]
+  }
+}

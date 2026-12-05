@@ -1,0 +1,10 @@
+[
+  "file://AGENTS.md",
+  "file://README.md",
+  "file://.kiro/steering/**/*.md",
+  "file://~/.kiro/steering/**/*.md",
+  "skill://~/.agents/steering/**/*.md",
+  "skill://.kiro/skills/**/SKILL.md",
+  "skill://~/.kiro/skills/**/SKILL.md",
+  "skill://~/.agents/skills/**/SKILL.md"
+]

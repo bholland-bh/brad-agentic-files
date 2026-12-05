@@ -19,6 +19,21 @@ This copies every `steering/*.md` file into `~/.kiro/steering` (plus every `agen
 
 `./install.sh` also copies every `agents/*.json` file into `~/.kiro/agents` and every `agents/prompts/*.md` file into `~/.kiro/prompts`, with the same backup and stale-copy handling as steering files. Set `KIRO_AGENTS_DIR` or `KIRO_PROMPTS_DIR` to use other target dirs.
 
+### generated agent specs
+
+`agents/*.json` are generated from the sources in `agents/src/`. Don't edit them by hand. Edit the sources, rebuild, and commit the sources and `agents/*.json` together. The generated files stay committed because Kiro and `install.sh` read them.
+
+```shell
+agents/build.sh          # write agents/*.json
+agents/build.sh --check  # fail with a diff if agents/*.json don't match the sources
+```
+
+- `agents/src/<agent>.json` is one agent's spec. It holds everything specific to that agent: model, prompt, hooks, `resources` extras, tool lists, V2 `toolsSettings`, and V3 `permissions.rules`.
+- `agents/src/fragments/` holds the blocks that several agents share byte for byte: one file per shared MCP server entry in `mcp/`, the common `resources` globs in `resources.json`, and the read-only git `allowedCommands` in `shell-git-read.json`.
+- In a source, `{"$include": "<fragment>"}` is replaced by `agents/src/fragments/<fragment>.json`, and `{"$splice": "<fragment>"}` inside an array is replaced by the elements of that fragment's array.
+
+The build fails on an unknown fragment, and on any `agents/*.json` file that has no source in `agents/src/`. `install.sh` copies only `agents/*.json`, not subdirectories, so nothing in `agents/src/` is installed. The build needs bash and jq 1.6 or later (tested with jq 1.8.1, `brew install jq`).
+
 | Agent | Model | Role |
 | -- | -- | -- |
 | `blue-kc` | `claude-sonnet-5.5` | Main KiroCrew agent and the only one that delegates. Does ops and research work, and runs the pipeline with `spawn_run` |
@@ -45,7 +60,7 @@ Every agent file carries two sets of limits:
 - `toolsSettings` and `allowedTools`, read by Kiro CLI V2 and by KiroCrew's gate. KiroCrew enforces shell limits only through `denyByDefault: true` plus `allowedCommands`. Keep each `allowedCommands` entry to one command.
 - `permissions.rules`, read by Kiro CLI V3, which ignores `toolsSettings` and `allowedTools`. V3 also checks a sub-agent's tool calls against the parent's rules, so `blue-kc`, the only agent that spawns others, has no shell deny rules: they would block `blue-kc-dev` too. Shell commands an agent doesn't allow ask for approval.
 
-Edit both sets when you change an agent's limits. The exception is a set of GitHub deny rules, described under [Identical atlassian, github, and aws-knowledge entries](#identical-atlassian-github-and-aws-knowledge-entries). A V3 launch rewrites agent files it upgrades. Those are the copies in `~/.kiro/agents`, and the next `./install.sh` overwrites them, so turn off the automatic upgrade:
+Edit both sets in `agents/src/<agent>.json` when you change an agent's limits, then run `agents/build.sh`. The exception is a set of GitHub deny rules, described under [Identical atlassian, github, and aws-knowledge entries](#identical-atlassian-github-and-aws-knowledge-entries). A V3 launch rewrites agent files it upgrades. Those are the copies in `~/.kiro/agents`, and the next `./install.sh` overwrites them, so turn off the automatic upgrade:
 
 ```shell
 kiro-cli settings chat.enableAutoAgentUpgrade false
@@ -133,7 +148,7 @@ The publisher can still put a local file into public GitHub text: `add_issue_com
 
 `blue-kc-reviewer` may run the CodeRabbit CLI, which uploads the diff to CodeRabbit, including another repo's diff through `--dir`. Its V2 shell rule allows `coderabbit review --agent` only with `--committed`, `--uncommitted`, `--include-untracked`, `--light`, `--base`, `--base-commit`, and `--dir`, plus `coderabbit auth status` (with or without `--agent`), `coderabbit --version`, and `coderabbit review --help`. `--config`, `-c`, and `--api-key` are blocked, because they upload a local file or pass a key. V3 can't whitelist flags, so a V3 `shell` deny on `*--config*`, `* -c*`, and `*--api-key*` backs up the V2 regex. Login and logout aren't allowed.
 
-The server entries no longer limit what a read-only agent can do. That limit comes from each agent's tool allowlist (`tools` and `allowedTools` for V2, `permissions.rules` for V3) and its prompt. The read-only agents (`blue-kc-planner`, `blue-kc-reviewer`, `blue-kc-security`, and `blue-kc-ci-reviewer`) name each GitHub tool they may use (for example `@github/get_commit` and `github/get_commit`) instead of granting `@github` or `github/*`, and each carries a V3 deny rule on `github/*` that excludes those names, so any other GitHub tool is blocked. V3 evaluates deny before allow. Each of them lists the same GitHub tools in `tools`, in `allowedTools`, and in its V3 `mcp` allow rule, and the agents that use `aws-knowledge` list `@aws-knowledge` in both V2 lists as well. `blue-kc-reviewer` and `blue-kc-security` don't get the whole `atlassian` server: they name nine read tools (`atlassianUserInfo`, `discover`, `executeRead`, `getAccessibleAtlassianResources`, `getConfluenceContent`, `getJiraIssue`, `listJiraIssueComments`, `searchConfluence`, and `searchJiraIssuesUsingJql`) in `tools`, `allowedTools`, and the V3 `mcp` allow rule, plus a V3 `atlassian/*` deny that excludes those names. Keep these entries byte-identical across the specs. If one spec's entry differs, that agent is refused as a helper, and a differing `atlassian` entry also starts a second `mcp-remote` process and asks for a second sign-in. Check with:
+The server entries no longer limit what a read-only agent can do. That limit comes from each agent's tool allowlist (`tools` and `allowedTools` for V2, `permissions.rules` for V3) and its prompt. The read-only agents (`blue-kc-planner`, `blue-kc-reviewer`, `blue-kc-security`, and `blue-kc-ci-reviewer`) name each GitHub tool they may use (for example `@github/get_commit` and `github/get_commit`) instead of granting `@github` or `github/*`, and each carries a V3 deny rule on `github/*` that excludes those names, so any other GitHub tool is blocked. V3 evaluates deny before allow. Each of them lists the same GitHub tools in `tools`, in `allowedTools`, and in its V3 `mcp` allow rule, and the agents that use `aws-knowledge` list `@aws-knowledge` in both V2 lists as well. `blue-kc-reviewer` and `blue-kc-security` don't get the whole `atlassian` server: they name nine read tools (`atlassianUserInfo`, `discover`, `executeRead`, `getAccessibleAtlassianResources`, `getConfluenceContent`, `getJiraIssue`, `listJiraIssueComments`, `searchConfluence`, and `searchJiraIssuesUsingJql`) in `tools`, `allowedTools`, and the V3 `mcp` allow rule, plus a V3 `atlassian/*` deny that excludes those names. Keep these entries byte-identical across the specs. Each one lives once, in `agents/src/fragments/mcp/<server>.json`, and `agents/build.sh` copies it into every agent that includes it. If one spec's entry differs, that agent is refused as a helper, and a differing `atlassian` entry also starts a second `mcp-remote` process and asks for a second sign-in. Check with:
 
 ```shell
 jq -c '.mcpServers.atlassian // empty' agents/blue-kc*.json | sort | uniq -c
@@ -141,7 +156,7 @@ jq -c '.mcpServers.github // empty' agents/blue-kc*.json | sort | uniq -c
 jq -c '.mcpServers["aws-knowledge"] // empty' agents/blue-kc*.json | sort | uniq -c
 ```
 
-Each command should print one line. After changing an entry, run `./install.sh`, start a new chat, and sign in once.
+Each command should print one line. After changing an entry, run `agents/build.sh` and `./install.sh`, start a new chat, and sign in once.
 
 ### security scanners
 

@@ -17,7 +17,7 @@ Before every commit, push, or PR, check the diff, the commit message, and the PR
 - Code, config, or skill content copied from private `bamboohealth` repos.
 - Names, emails, or account IDs of anyone other than Brad Holland.
 - Vulnerabilities, security findings, or incident details.
-- Literal internal URLs or hostnames in `agents/*.json`. Agent configs must read them from env vars such as `${JENKINS_URL}`.
+- Literal internal URLs or hostnames in `agents/*.json` or their sources in `agents/src/`. Agent configs must read them from env vars such as `${JENKINS_URL}`.
 
 ### Accepted (already public, don't flag or remove)
 
@@ -44,7 +44,14 @@ Ask before committing. Deleting something after it's pushed doesn't remove it: i
 ## Structure
 
 ```
-agents/                   # Kiro agent configs, copied into ~/.kiro/agents
+agents/                   # Kiro agent configs, generated from agents/src/ and copied into ~/.kiro/agents
+  build.sh                # builds agents/*.json from agents/src/; --check fails with a diff on drift
+  src/                    # agent sources (not installed): edit these, never agents/*.json
+    blue-kc*.json         # one source per agent: model, prompt, hooks, tool lists, V2 and V3 rules
+    fragments/            # blocks shared byte for byte, pulled in with {"$include"} and {"$splice"}
+      mcp/*.json          # one shared MCP server entry per file (atlassian, github, aws-knowledge, ...)
+      resources.json      # resources globs every agent lists
+      shell-git-read.json # read-only git allowedCommands (reviewer, security, test)
   blue-kc.json            # main KiroCrew agent and only delegator: ops and research, runs the pipeline with spawn_run
   blue-kc-planner.json    # KiroCrew planner: no write tool, read-only shell, never spawns; returns questions or a plan to blue-kc
   blue-kc-dev.json        # implementer: implements and commits, never publishes; atlassian, aws-knowledge, github, opentofu MCP only
@@ -79,6 +86,7 @@ mise.toml / mise.lock     # dev tool pins
 | -- | -- |
 | `install.sh` | Copies `steering/*.md` into `${KIRO_STEERING_DIR:-~/.kiro/steering}`, `agents/*.json` into `${KIRO_AGENTS_DIR:-~/.kiro/agents}`, and `agents/prompts/*.md` into `${KIRO_PROMPTS_DIR:-~/.kiro/prompts}`, backs up differing files to `.bak`, replaces links from earlier versions, and removes copies of deleted files using `.brad-agentic-files.manifest` in each target dir |
 | `agents/prompts/blue-kc-pipeline.md` | Delegation pipeline that `blue-kc` runs for planned work, loaded through its `resources` |
+| `agents/build.sh` | Builds `agents/*.json` from `agents/src/<agent>.json` and `agents/src/fragments/`. `--check` builds into a temp dir and exits non-zero with a diff when the committed files differ, or when an `agents/*.json` file has no source |
 
 ## Build & Run
 
@@ -91,6 +99,10 @@ pre-commit install
 
 # Lint / format
 pre-commit run --all-files
+
+# Rebuild agents/*.json after editing agents/src/ (commit both)
+agents/build.sh
+agents/build.sh --check
 
 # Install steering files and agent configs
 ./install.sh
@@ -109,7 +121,8 @@ npx skills update
 | `.yamlfix.toml` | Block-style sequences, line length 9999, single blank lines |
 | `mise.toml` / `mise.lock` | mdformat 1.0.0, yamlfix 1.19.1, yamllint 1.38.0 |
 | `.gitignore` | JetBrains, macOS, and VS Code files |
-| `agents/*.json` | Kiro agent configs; MCP URLs and credentials come from the env vars listed in `README.md` |
+| `agents/src/` | Agent sources and shared fragments that `agents/build.sh` turns into `agents/*.json` |
+| `agents/*.json` | Generated Kiro agent configs, committed; MCP URLs and credentials come from the env vars listed in `README.md` |
 
 ## External Dependencies
 
@@ -118,6 +131,7 @@ npx skills update
 | Kiro CLI | Loads steering files, agent configs, and skills |
 | `npx skills` | Installs skills from this repo |
 | mise | Installs dev tools |
+| jq 1.6 or later | Runs `agents/build.sh` (tested with 1.8.1; not managed by mise) |
 | pre-commit | Runs formatters and lint hooks |
 | Jenkins | Enforces mdformat per `README.md` (no Jenkinsfile in this repo) |
 
@@ -135,12 +149,13 @@ npx skills update
 ## Gotchas
 
 - `install.sh` copies files and must not create symlinks. KiroCrew refuses a symlinked agent spec (`kirocrew doctor`: "default custom agent has no installed spec"), and `kiro-cli chat --v3` skips symlinked steering files (kirodotdev/Kiro#9787). Re-run `./install.sh` after every change here, and edit this repo, never the copies in `~/.kiro`.
+- `agents/*.json` are generated. Edit `agents/src/<agent>.json` or a fragment in `agents/src/fragments/`, run `agents/build.sh`, and commit the sources and `agents/*.json` together. A hand edit to `agents/*.json` makes `agents/build.sh --check` fail. Don't put anything named `*.json` directly in `agents/` without a source: `install.sh` copies `agents/*.json` (not subdirectories), and the build rejects a spec with no source.
 - The `mise-lock` hook comes from the private `bamboohealth/blue-precommit-hooks` repo, so `pre-commit` fails for anyone without access.
 - The `exclude: ^(\.md)$` on the whitespace hooks matches only a file named `.md`, so those hooks still run on markdown files.
 - The `README.md` skills install command expects skill directories, and this repo has none yet. Check any new skill against the Public Repository Rules before committing it.
-- `/mcp add`, `/mcp remove`, and Kiro upgrades write to the active agent file, which is a copy of the file in `agents/`. Copy useful changes back into `agents/` before the next `./install.sh` overwrites them, then review `git diff` for literal hostnames and tokens before committing.
+- `/mcp add`, `/mcp remove`, and Kiro upgrades write to the active agent file, which is a copy of the file in `agents/`. Copy useful changes back into `agents/src/` (the agent's source, or the shared fragment for a shared MCP entry) and run `agents/build.sh` before the next `./install.sh` overwrites them, then review `git diff` for literal hostnames and tokens before committing.
 - Kiro expands `${VAR}` only in MCP `env` and `headers` values, not in `url` or `args`. That's why ScaleOps runs through an `sh -c` wrapper around `mcp-remote`.
-- The `atlassian`, `github`, and `aws-knowledge` MCP entries must stay byte-identical in every agent that lists them (`blue-kc-test` has no MCP servers). KiroCrew refuses to run an agent as an in-chat helper when its entry differs from the copy the chat's agent loads. For `atlassian`, `mcp-remote` also starts one process per distinct arg set, and all of them share one token store and callback port, so a differing entry causes a second sign-in prompt. The `github` entry includes the `X-MCP-Features: mcp_apps_disable_form_deferral` header, which must stay identical too. The entries use the full scopes and toolsets, so read-only limits come from each agent's tool allowlist and prompt (named `@github/<tool>` and `github/<tool>` entries, never an `@github` or `github/*` allow in a read-only agent, plus a V3 `github/*` deny that excludes the named tools), not from OAuth scopes or server headers. Check with `jq -c '.mcpServers.atlassian // empty' agents/blue-kc*.json | sort | uniq -c`, and the same for `.mcpServers.github` and `.mcpServers["aws-knowledge"]`. Each should print one line.
+- The `atlassian`, `github`, and `aws-knowledge` MCP entries must stay byte-identical in every agent that lists them (`blue-kc-test` has no MCP servers). Each lives once in `agents/src/fragments/mcp/`, and agent sources pull it in with `{"$include": "mcp/<server>"}`. KiroCrew refuses to run an agent as an in-chat helper when its entry differs from the copy the chat's agent loads. For `atlassian`, `mcp-remote` also starts one process per distinct arg set, and all of them share one token store and callback port, so a differing entry causes a second sign-in prompt. The `github` entry includes the `X-MCP-Features: mcp_apps_disable_form_deferral` header, which must stay identical too. The entries use the full scopes and toolsets, so read-only limits come from each agent's tool allowlist and prompt (named `@github/<tool>` and `github/<tool>` entries, never an `@github` or `github/*` allow in a read-only agent, plus a V3 `github/*` deny that excludes the named tools), not from OAuth scopes or server headers. Check with `jq -c '.mcpServers.atlassian // empty' agents/blue-kc*.json | sort | uniq -c`, and the same for `.mcpServers.github` and `.mcpServers["aws-knowledge"]`. Each should print one line.
 - Kiro doesn't reload a change that only touches an agent's `resources` files in a running session. Restart the session after editing `agents/prompts/blue-kc-pipeline.md`.
 - The pipeline lives only in `agents/prompts/blue-kc-pipeline.md`, which only `blue-kc` lists in `resources`. Don't move it into `steering/`: every agent loads `~/.kiro/steering/**/*.md`, so the stage agents would pick it up too.
 - Every agent file carries both V2 `toolsSettings` (read by Kiro CLI V2 and KiroCrew's gate) and V3 `permissions.rules`. Change both together. The exceptions are the deny rules on `github/actions_run_trigger` and the `github/update_*_alert` tools in `blue-kc.json` and `blue-kc-dev.json`, and the push and PR denies in `blue-kc-dev.json`: shell `git push`, `gh pr create`, and `gh pr merge`, and the GitHub tools `create_pull_request`, `push_files`, `create_or_update_file`, `delete_file`, `create_branch`, `merge_pull_request`, `update_pull_request`, `update_pull_request_branch`, `create_repository`, and `fork_repository`. They exist only in V3 `permissions.rules`, because V2 `allowedTools` `["*","@*"]` can't exclude single tools, and a `disabledTools` key is deliberately not used because it would make the `github` entry differ again. `blue-kc`'s denies also reach every spawned run, because V3 checks a sub-agent's tool calls against the parent's rules. KiroCrew enforces shell limits only through `denyByDefault: true` plus `allowedCommands`, so write one command per entry. Check with `kiro-cli agent upgrade <copy of agents/> --dry-run`, never against `agents/` or `~/.kiro/agents`.

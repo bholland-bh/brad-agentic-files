@@ -1,0 +1,15 @@
+{
+  "disabled": false,
+  "command": "uvx",
+  "timeout": 120000,
+  "transport": "stdio",
+  "args": [
+    "mcp-jenkins",
+    "--read-only"
+  ],
+  "env": {
+    "JENKINS_URL": "secret://JENKINS_URL",
+    "JENKINS_USERNAME": "secret://JENKINS_USERNAME",
+    "JENKINS_PASSWORD": "secret://JENKINS_PASSWORD"
+  }
+}

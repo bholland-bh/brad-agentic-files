@@ -1,0 +1,157 @@
+{
+  "mcpServers": {
+    "atlassian": {
+      "$include": "mcp/atlassian"
+    },
+    "aws-pmp-nonprod": {
+      "disabled": false,
+      "command": "uvx",
+      "timeout": 100000,
+      "transport": "stdio",
+      "args": [
+        "mcp-proxy-for-aws@latest",
+        "https://aws-mcp.us-east-1.api.aws/mcp",
+        "--profile",
+        "ah-nonprod-pmp@hd-pmp-developer",
+        "--metadata",
+        "AWS_REGION=us-east-1",
+        "--read-only"
+      ]
+    },
+    "aws-pmp-prod": {
+      "disabled": false,
+      "command": "uvx",
+      "timeout": 100000,
+      "transport": "stdio",
+      "args": [
+        "mcp-proxy-for-aws@latest",
+        "https://aws-mcp.us-east-1.api.aws/mcp",
+        "--profile",
+        "ah-prod-pmp@hp-pmp-developer",
+        "--metadata",
+        "AWS_REGION=us-east-1",
+        "--read-only"
+      ]
+    },
+    "aws-knowledge": {
+      "$include": "mcp/aws-knowledge"
+    },
+    "codecov": {
+      "$include": "mcp/codecov"
+    },
+    "github": {
+      "$include": "mcp/github"
+    },
+    "grafana": {
+      "$include": "mcp/grafana"
+    },
+    "jenkins": {
+      "$include": "mcp/jenkins"
+    },
+    "slack": {
+      "$include": "mcp/slack"
+    },
+    "opentofu": {
+      "$include": "mcp/opentofu"
+    },
+    "scaleops": {
+      "$include": "mcp/scaleops"
+    },
+    "sumo-mcp-readonly": {
+      "$include": "mcp/sumo-mcp-readonly"
+    }
+  },
+  "name": "blue-kc",
+  "model": "claude-sonnet-5.5",
+  "description": "Blue Team primary KiroCrew agent; the only agent that delegates, running the pipeline in blue-kc-pipeline.md with spawn_run",
+  "hooks": [
+    {
+      "name": "agentSpawn-0",
+      "trigger": "agentSpawn",
+      "action": {
+        "type": "command",
+        "command": "zsh -c 'curl -sf --create-dirs --connect-timeout 10 --max-time 30 --retry 3 --retry-delay 2 -H \"Authorization: Bearer ${GH_TOKEN}\" \"${BLUE_STEERING_URL}\" -o ~/.agents/steering/STEERING.md'"
+      },
+      "timeout": 35
+    }
+  ],
+  "prompt": "Immediately on startup do the following:\n  - Examine the current directory, and invoke skills",
+  "resources": [
+    {
+      "$splice": "resources"
+    },
+    "file://~/.kiro/prompts/blue-kc.md",
+    "file://~/.kiro/prompts/blue-kc-pipeline.md"
+  ],
+  "tools": [
+    "*"
+  ],
+  "allowedTools": [
+    "*",
+    "@*"
+  ],
+  "toolsSettings": {
+    "read": {
+      "allowedPaths": [
+        "~/**"
+      ]
+    },
+    "write": {
+      "allowedPaths": [
+        "~/**"
+      ]
+    },
+    "crew": {
+      "availableAgents": [
+        "blue-kc-planner",
+        "blue-kc-dev",
+        "blue-kc-reviewer",
+        "blue-kc-security",
+        "blue-kc-test",
+        "blue-kc-publisher",
+        "blue-kc-ci-reviewer"
+      ],
+      "trustedAgents": [
+        "blue-kc-planner",
+        "blue-kc-dev",
+        "blue-kc-reviewer",
+        "blue-kc-security",
+        "blue-kc-test",
+        "blue-kc-publisher",
+        "blue-kc-ci-reviewer"
+      ]
+    }
+  },
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_read",
+        "match": [
+          "~/**"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "fs_write",
+        "match": [
+          "~/**"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "mcp",
+        "match": [
+          "github/actions_run_trigger",
+          "github/update_code_scanning_alert",
+          "github/update_dependabot_alert",
+          "github/update_secret_scanning_alert"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "all",
+        "effect": "allow"
+      }
+    ]
+  }
+}

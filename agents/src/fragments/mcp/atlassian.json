@@ -1,0 +1,14 @@
+{
+  "disabled": false,
+  "command": "npx",
+  "timeout": 120000,
+  "args": [
+    "-y",
+    "mcp-remote",
+    "https://mcp.atlassian.com/v2/mcp",
+    "--transport",
+    "http-only",
+    "--static-oauth-client-metadata",
+    "{\"scope\":\"read:me read:account offline_access email read:jira:agent-interface write:jira:agent-interface search:jira:agent-interface delete:jira:agent-interface manage:jira:agent-interface read:confluence:agent-interface write:confluence:agent-interface search:confluence:agent-interface read:jsm:agent-interface write:jsm:agent-interface read:goals:agent-interface write:goals:agent-interface read:projects:agent-interface write:projects:agent-interface read:loom:agent-interface write:loom:agent-interface read:teams:agent-interface write:teams:agent-interface read:artifacts:agent-interface write:artifacts:agent-interface read:capacity-planning:agent-interface write:capacity-planning:agent-interface read:assets:agent-interface write:assets:agent-interface\"}"
+  ]
+}
