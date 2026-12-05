@@ -272,6 +272,26 @@
           "gh pr edit * -t *",
           "gh pr edit * -w *",
           "gh pr edit * -e *",
+          "gh pr create * -R*",
+          "gh pr create * --repo*",
+          "gh pr create * -B*",
+          "gh pr create * -H*",
+          "gh pr create * --base=*",
+          "gh pr create * --head=*",
+          "gh pr create * --recover*",
+          "gh pr create * --template*",
+          "gh pr create * -T*",
+          "gh pr create *--body-file*--body-file*",
+          "gh pr edit * -R*",
+          "gh pr edit * --repo*",
+          "gh pr edit * --base*",
+          "gh pr edit * --add-*",
+          "gh pr edit * --remove-*",
+          "gh pr edit * --milestone*",
+          "gh pr edit * -m*",
+          "gh pr edit *--body-file*--body-file*",
+          "gh pr create * -* -* -* -* -*",
+          "gh pr edit * -* -*",
           "gh pr create *--body-file /tmp/pr-*/*",
           "gh pr edit *--body-file /tmp/pr-*/*",
           "rm -rf*",
@@ -288,6 +308,16 @@
           "*\\\\*",
           "*[*",
           "*?*"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "gh pr create * -* -* -* -*"
+        ],
+        "exclude": [
+          "gh pr create --base main --head BLUE-* --draft --fill-first --body-file /tmp/pr-*.md"
         ],
         "effect": "deny"
       },

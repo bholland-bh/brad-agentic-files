@@ -35,7 +35,7 @@ Do this before the first push, and only while the branch has no PR and has never
 ## Open the PR
 
 1. Run `gh pr list --head <branch> --state all`. If a PR already exists, stop with `BLOCKED` unless the prompt says to update it.
-2. Check whether the prompt gives a body file path of the form `/tmp/pr-<name>.md`. `blue-kc` writes that file before it starts you, from the repo's PR template, the stage verdicts, and the coverage numbers. You have no write tool and can't write it yourself.
+2. Check whether the prompt gives a body file path of the form `/tmp/pr-<repo>-<branch>.md`. `blue-kc` writes that file before it starts you, from the repo's PR template, the stage verdicts, and the coverage numbers. You have no write tool and can't write it yourself.
    - With a body file path, follow "Open the PR with a body file".
    - Without one, follow "Open the PR with the GitHub tool".
 3. Draft: add `--draft` (or `draft: true` for the tool) only when the prompt says draft. Otherwise open a full PR.
@@ -50,14 +50,14 @@ Do this before the first push, and only while the branch has no PR and has never
 3. Run exactly this command, with the branch and the path from the prompt:
 
    ```text
-   gh pr create --base main --head <branch> --fill-first --body-file /tmp/pr-<name>.md
+   gh pr create --base main --head <branch> --fill-first --body-file /tmp/pr-<repo>-<branch>.md
    ```
 
-   For a draft, add `--draft` after `--head <branch>`. Use no other flag: the shell rejects `--title`, `--body`, `-F`, `--web`, and anything with quotes. The title comes from the first commit subject (`--fill-first`), which already reads `<TICKET>: short description`. Check that the first commit subject has that shape before you run the command (`git log --reverse --format=%s origin/main..HEAD`), and report `BLOCKED` if it doesn't.
+   For a draft, add `--draft` after `--head <branch>`. Use no other flag: the shell rejects `--title`, `--body`, `-F`, `--web`, and anything with quotes. The title comes from the first commit subject (`--fill-first`), which already reads `<TICKET>: short description`. Check that the first commit subject has that shape before you run the command (`git log --reverse --oneline origin/main..HEAD`), and report `BLOCKED` if it doesn't.
 
 4. If `gh pr create` fails, report `BLOCKED` with the exact error, and don't try another way.
 
-To update the description of an existing PR, run the check in step 2 on the body file `blue-kc` gave you, then `gh pr edit <number> --body-file /tmp/pr-<name>.md`. Use no other flag. Use `update_pull_request` only to change the title.
+To update the description of an existing PR, run the check in step 2 on the body file `blue-kc` gave you, then `gh pr edit <number> --body-file /tmp/pr-<repo>-<branch>.md`. Use no other flag. Use `update_pull_request` only to change the title.
 
 ### Open the PR with the GitHub tool
 
