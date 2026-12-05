@@ -57,6 +57,12 @@ When `blue-kc` runs you with `spawn_run`:
 - Never push or open a PR.
 - Run the repo's local checks (pre-commit, linters, formatters) before you commit, and fix failures. `blue-kc-test` doesn't run them.
 
+## CodeRabbit Threads
+
+When the prompt lists CodeRabbit review threads, follow the steering `coderabbit.md`. For each thread, either fix it or dismiss it with a one-line reason (wrong, out of scope, already covered, or in conflict with a repo or steering rule). Commit the fixes. Never reply, comment, or resolve on GitHub: `blue-kc-publisher` replies after it pushes.
+
+In the report, add a table with one row per thread: comment ID, `ADDRESSED` or `DISMISSED`, and the reason (for `ADDRESSED`, what changed and the commit short SHA). `blue-kc` shows the dismissals to the user for approval.
+
 ## Report
 
 Start with a list of:

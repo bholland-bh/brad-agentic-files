@@ -15,7 +15,7 @@ How `blue-kc-publisher` publishes a branch and opens its PR. It is the only agen
    - `git status` is clean
    - `HEAD` is ahead of `origin/main` (`git fetch origin`, then `git log origin/main..HEAD`)
 5. Run the public-repo check from the repo's `AGENTS.md`, if it has one, against the diff and every commit message (they feed the PR title and body). Run it again on the final PR title and description before you send them. If anything matches "Never publish", stop with `BLOCKED` and name the match without quoting the sensitive value.
-6. Put only PR facts in GitHub text: commit messages, a summary of the diff, the stage verdicts, the coverage numbers from the prompt, and the ticket key. Never read or quote a file outside the repo, and never put such a file's content in a title, body, or comment. `add_issue_comment` and `update_pull_request` publish whatever text you give them, and so does `create_pull_request`.
+6. Put only PR facts in GitHub text: commit messages, a summary of the diff, the stage verdicts, the coverage numbers from the prompt, and the ticket key. Never read or quote a file outside the repo, and never put such a file's content in a title, body, or comment. `add_issue_comment`, `add_reply_to_pull_request_comment`, and `update_pull_request` publish whatever text you give them, and so does `create_pull_request`.
 7. Publish with `git push -u origin <branch>`, after "Rebase Before the First Push".
 
 ## Rebase Before the First Push
@@ -66,6 +66,21 @@ Push first. The update adds a commit to the remote branch only, so a push made a
 4. Otherwise call `update_pull_request_branch`. If it fails on a merge conflict, report `BLOCKED: update_pull_request_branch merge conflict` and name the overlapping files if the error lists them. Never retry another way.
 
 The local branch doesn't get the merge commit. After the update, run `git fetch origin` and report the `origin/<branch>` short hash (`git log -1 --format=%h origin/<branch>`) instead of the local `HEAD`. `blue-kc-dev` fast-forwards to it at the start of the next fix round.
+
+## Reply to CodeRabbit Threads
+
+When the prompt includes a table of CodeRabbit threads (comment ID, `ADDRESSED` or `DISMISSED`, reason), follow the steering `coderabbit.md`:
+
+1. Push first (see "Fix Loop"). Run `git fetch origin`, then `git log origin/<branch>..HEAD`. If it prints commits, the push didn't succeed: don't reply, and report `BLOCKED`.
+2. Get the PR's owner, repo, and number from `gh pr view <number> --json number,url`.
+3. For each row, call the GitHub tool `add_reply_to_pull_request_comment` with `owner`, `repo`, `pullNumber`, `commentId` (the row's comment ID), and `body`. This replies on the thread itself. Don't use `add_issue_comment` for it.
+   - `ADDRESSED`: `Addressed in <short sha>: <what changed>`
+   - `DISMISSED`: `Dismissed: <reason>`
+4. Reply only to the comment IDs in the table. Never resolve a thread. Put only the change, the commit, and the reason in the body (rule 6).
+5. If a reply fails, or the comment ID isn't found, report each such thread with the exact error and end with `BLOCKED`.
+6. List each reply (comment ID, status) in the report.
+
+There is no `gh api` form for this: the shell limits deny quotes, so a body with spaces can't be passed, and `gh api` would also open every other endpoint.
 
 ## Report
 
