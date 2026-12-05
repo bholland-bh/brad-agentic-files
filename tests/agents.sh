@@ -554,6 +554,78 @@ check_shell_rules "$TEST_AGENT" '[
 # (`~/...`, absolute, or relative), the same spellings the rules use. The skill folder's exclude
 # would lift the hard deny for `~/.agents/skills/<skill>/../../../.zshenv`, so a second deny
 # rule with no exclude matches any path with a `..` component.
+# The secret-holding locations, shared by check_skill_reads and the release review read checks so
+# the two can't drift: SECRET_PATHS is the V2 `read.deniedPaths` form, and SECRET_SAMPLE_PATHS holds one
+# sample file in each location for the V3 fs_read checks. The specs take the V2 list from
+# agents/src/fragments/secret-paths.json, and this list is kept separately so a path removed from
+# the fragment fails the checks. It covers shell startup and history files, cloud, registry,
+# package, and database credential files, the macOS keychain, cookie, and app data folders,
+# ~/Downloads, and the .env, config/master.key, and config/credentials files in any folder.
+SECRET_PATHS='[
+  "~/.zshenv", "~/.zshrc", "~/.aws", "~/.ssh", "~/.gnupg", "~/.mcp-auth", "~/.kiro/sessions", "~/.kiro/crew", "~/.config",
+  "~/.netrc", "~/.git-credentials", "~/.docker", "~/.kube", "~/.npmrc", "~/.zsh_history",
+  "~/.zprofile", "~/.zlogin", "~/.bashrc", "~/.bash_profile", "~/.profile",
+  "~/.zsh_sessions", "~/.bash_history", "~/.bash_sessions", "~/.psql_history", "~/.python_history", "~/.irb_history",
+  "~/.node_repl_history", "~/.lesshst",
+  "~/.pgpass", "~/.m2/settings.xml", "~/.m2/settings-security.xml", "~/.gradle/gradle.properties", "~/.pypirc",
+  "~/.gem/credentials", "~/.bundle/config", "~/.terraform.d", "~/.terraformrc", "~/.vault-token", "~/.oci", "~/.azure",
+  "~/.password-store", "~/.kiro/settings",
+  "~/Library/Keychains", "~/Library/Application Support", "~/Library/Cookies",
+  "~/Downloads", "**/.env", "**/.env.*", "**/config/master.key", "**/config/credentials"
+]'
+SECRET_SAMPLE_PATHS='[
+  "~/.zshenv",
+  "~/.zshrc",
+  "~/.aws/config",
+  "~/.ssh/id_ed25519",
+  "~/.gnupg/pubring.kbx",
+  "~/.mcp-auth/tokens.json",
+  "~/.kiro/sessions/abc/session.json",
+  "~/.kiro/crew/config.toml",
+  "~/.config/gh/hosts.yml",
+  "~/.netrc",
+  "~/.git-credentials",
+  "~/.docker/config.json",
+  "~/.kube/config",
+  "~/.npmrc",
+  "~/.zsh_history",
+  "~/.zprofile",
+  "~/.zlogin",
+  "~/.bashrc",
+  "~/.bash_profile",
+  "~/.profile",
+  "~/.zsh_sessions/A1.history",
+  "~/.bash_history",
+  "~/.bash_sessions/A1.history",
+  "~/.psql_history",
+  "~/.python_history",
+  "~/.irb_history",
+  "~/.node_repl_history",
+  "~/.lesshst",
+  "~/.pgpass",
+  "~/.m2/settings.xml",
+  "~/.m2/settings-security.xml",
+  "~/.gradle/gradle.properties",
+  "~/.pypirc",
+  "~/.gem/credentials",
+  "~/.bundle/config",
+  "~/.terraform.d/credentials.tfrc.json",
+  "~/.terraformrc",
+  "~/.vault-token",
+  "~/.oci/config",
+  "~/.azure/msal_token_cache.json",
+  "~/.password-store/a.gpg",
+  "~/.kiro/settings/mcp.json",
+  "~/Library/Keychains/login.keychain-db",
+  "~/Library/Application Support/a/data.sqlite3",
+  "~/Library/Cookies/Cookies.binarycookies",
+  "~/Downloads/export.csv",
+  "~/ws/repos/r1/.env",
+  "~/ws/repos/r1/.env.local",
+  "~/ws/repos/r1/config/master.key",
+  "~/ws/repos/r1/config/credentials/production.key"
+]'
+
 # check_skill_reads <spec> <skill name> <label>: run the V3 and V2 read checks for one agent.
 check_skill_reads() {
   local spec="$1" skill="$2" label="$3" allow_cases deny_cases read_failures denied_failures
@@ -562,22 +634,7 @@ check_skill_reads() {
     ($b + "/references/example.md"),
     ($b + "/scripts/example.py")
   ]')"
-  deny_cases="$(jq -n --arg b "~/.agents/skills/$skill" '[
-    "~/.zshenv",
-    "~/.zshrc",
-    "~/.aws/config",
-    "~/.ssh/id_ed25519",
-    "~/.gnupg/pubring.kbx",
-    "~/.mcp-auth/tokens.json",
-    "~/.kiro/sessions/abc/session.json",
-    "~/.kiro/crew/config.toml",
-    "~/.config/gh/hosts.yml",
-    "~/.netrc",
-    "~/.git-credentials",
-    "~/.docker/config.json",
-    "~/.kube/config",
-    "~/.npmrc",
-    "~/.zsh_history",
+  deny_cases="$(jq -n --arg b "~/.agents/skills/$skill" --argjson secrets "$SECRET_SAMPLE_PATHS" '$secrets + [
     ($b + "/../../../.zshenv"),
     ($b + "/references/../../../../.zshenv"),
     ($b + "/.."),
@@ -612,10 +669,8 @@ check_skill_reads() {
     fail "$label V3 reads only the skill folder (hard deny elsewhere)" "$read_failures"
   fi
 
-  denied_failures="$(jq -r --arg folder "~/.agents/skills/$skill/**" '
-    ["~/.zshenv", "~/.zshrc", "~/.aws", "~/.ssh", "~/.gnupg", "~/.mcp-auth", "~/.kiro/sessions", "~/.kiro/crew", "~/.config",
-     "~/.netrc", "~/.git-credentials", "~/.docker", "~/.kube", "~/.npmrc", "~/.zsh_history"] as $secrets
-    | (.toolsSettings.read.deniedPaths // []) as $denied
+  denied_failures="$(jq -r --arg folder "~/.agents/skills/$skill/**" --argjson secrets "$SECRET_PATHS" '
+    (.toolsSettings.read.deniedPaths // []) as $denied
     | ($secrets[] | select(. as $s | $denied | index($s) | not) | "V2 read.deniedPaths is missing \(.)"),
       (if (.toolsSettings.read.allowedPaths // []) != [$folder]
        then "V2 read.allowedPaths must be only \($folder)" else empty end),
@@ -674,6 +729,475 @@ else
 fi
 
 check_skill_reads "$RENOVATE" "renovate-pr-triage" "renovate triage agent"
+
+# (h3) The release review agent runs read-only git, kubectl, aws, and gh commands, reads only an
+# allow list (see Reads below), and writes only its drafts and two files under /tmp/BLUE-*/.
+# The V2 regexes are the real gate for the shell (V3 `*` absorbs words), so the allow and deny
+# cases below run through both, and a second list runs through V2 only. Values are synthetic.
+RELEASE=agents/blue-kc-release-review.json
+RELEASE_ALLOW_CASES='[
+  "git -C repos/r1 fetch origin",
+  "git -C repos/r1 fetch origin --prune",
+  "git -C /tmp/BLUE-1/infra/r fetch origin pull/12/head:refs/remotes/origin/pr/12",
+  "git -C repos/r1 ls-remote --exit-code origin refs/heads/release/2611-b",
+  "git -C /tmp/BLUE-1/infra/r ls-remote origin refs/tags/v1.2.3",
+  "git -C repos/r1 worktree add --detach /tmp/BLUE-1/wt/r1 origin/release/2611-b",
+  "git -C repos/r1 worktree list",
+  "git -C repos/r1 log --oneline -n 5 origin/release/2611-a..origin/release/2611-b",
+  "git -C repos/r1 log --no-merges --grep=BLUE-1 --format=%h%s origin/release/2611-b",
+  "git -C repos/r1 log --format=%H -n 1",
+  "git -C repos/r1 show --format=%an%ad%cI HEAD --stat",
+  "git -C /tmp/BLUE-1/wt/r1 diff --name-only origin/release/2611-a...HEAD -- src",
+  "git -C repos/r1 diff --stat origin/release/2611-a..origin/release/2611-b",
+  "git -C repos/r1 diff --name-status v1.2.3...HEAD -- src/main README.md",
+  "git -C repos/r1 diff HEAD~3 --stat",
+  "git -C repos/r1 diff",
+  "git -C repos/r1 log --oneline HEAD~3..HEAD -- src/.hidden/x",
+  "git -C repos/r1 show v1.2.3 --stat",
+  "git -C repos/r1 rev-parse HEAD~3",
+  "git -C repos/r1 show HEAD:README.md",
+  "git -C repos/r1 rev-parse --short origin/release/2611-b",
+  "git -C repos/r1 merge-base origin/main origin/release/2611-b",
+  "git -C /tmp/BLUE-1/infra/r ls-files apps/r1",
+  "git -C repos/r1 branch -r",
+  "git -C /tmp/BLUE-1/wt/r1 branch --show-current",
+  "git clone https://github.com/o/r.git /tmp/BLUE-1/infra/r",
+  "kubectl config get-contexts -o name",
+  "kubectl version --client",
+  "kubectl --context ctx-a get deploy,cronjob -A -o \u0027custom-columns=NS:.metadata.namespace,IMG:.spec.template.spec.containers[*].image\u0027",
+  "kubectl --context ctx-a get pods -n ns-a -l app=r1 -o wide",
+  "kubectl --context ctx-a get helmrelease r1 -n ns-a -o yaml",
+  "aws --version",
+  "aws --profile prof-a ecr describe-images --region us-east-1 --repository-name a/b --image-ids imageDigest=sha256:abc --query \u0027imageDetails[0].[imageTags,imagePushedAt]\u0027 --output text",
+  "aws sqs get-queue-attributes --queue-url https://sqs.us-east-1.amazonaws.com/1/q --attribute-names ApproximateNumberOfMessages",
+  "aws --profile prof-a lambda get-function-configuration --function-name f --query \u0027[Runtime,LastModified]\u0027",
+  "aws --profile prof-a lambda get-function-configuration --function-name f --query \u0027Version\u0027",
+  "aws --region us-east-1 lambda get-function-configuration --query \u0027[Version,CodeSha256,State]\u0027 --function-name arn:aws:lambda:us-east-1:1:function:f --output text",
+  "aws --profile prof-a lambda list-functions --query \u0027Functions[].FunctionName\u0027 --output text",
+  "aws --region us-east-1 lambda list-functions --max-items 50 --query \u0027Functions[].[FunctionName,LastModified]\u0027",
+  "aws --profile prof-a lambda list-event-source-mappings --function-name f",
+  "aws --profile prof-a cloudformation describe-stacks --stack-name s1 --query \u0027Stacks[0].[StackStatus,LastUpdatedTime,Tags]\u0027",
+  "aws cloudformation describe-stacks --query \u0027Stacks[].StackName\u0027 --output text",
+  "aws --profile prof-a cloudformation list-stacks",
+  "aws --profile prof-a cloudformation describe-stack-resources --stack-name s1",
+  "aws --profile prof-a --region us-east-1 cloudwatch get-metric-statistics --namespace AWS/SQS --metric-name NumberOfMessagesSent --dimensions Name=QueueName,Value=q --start-time 2026-12-01T00:00:00Z --end-time 2026-12-02T00:00:00Z --period 3600 --statistics Sum",
+  "aws --profile prof-a sts get-caller-identity",
+  "gh --version",
+  "gh api repos/o/r/branches/release/2611-b --jq .commit.sha",
+  "gh api repos/o/r/compare/abc...release/2611-b",
+  "gh api repos/o/r/git/ref/tags/v1.2.3",
+  "impostor eks exec --help",
+  "date -u",
+  "date -u +%Y-%m-%dT%H:%M:%SZ"
+]'
+RELEASE_DENY_CASES='[
+  "kubectl --context ctx-a exec p -- sh",
+  "kubectl --context ctx-a logs p",
+  "kubectl --context ctx-a port-forward p 8080:80",
+  "kubectl --context ctx-a get secrets",
+  "kubectl --context ctx-a get pods,secrets -A",
+  "kubectl --context ctx-a get --raw /x",
+  "kubectl --context ctx-a delete pod p",
+  "kubectl --context ctx-a apply -f x.yaml",
+  "kubectl --context ctx-a get pods --as x",
+  "kubectl --context ctx-a \u0027ex\u0027ec p get x",
+  "kubectl get pods",
+  "impostor eks exec p rails",
+  "docker exec x zsh",
+  "aws secretsmanager get-secret-value --secret-id x",
+  "aws ssm get-parameter --name x",
+  "aws ecr get-login-password",
+  "aws sqs receive-message --queue-url https://sqs.us-east-1.amazonaws.com/1/q",
+  "aws s3 cp s3://b/k /tmp/x",
+  "aws s3api get-object --bucket b --key k /tmp/x",
+  "aws sqs list-queues --endpoint-url https://example.invalid",
+  "aws sqs list-queues --cli-input-json file://x",
+  "aws sqs get-queue-attributes --queue-url file:///etc/x",
+  "aws sqs list-queues --queue-name-prefix =id",
+  "aws lambda get-function --function-name f",
+  "aws lambda get-function-configuration --function-name f",
+  "aws --profile prof-a lambda get-function-configuration --function-name f --output json",
+  "aws --profile prof-a lambda get-function-configuration --function-name f --query \u0027Environment\u0027",
+  "aws --profile prof-a lambda get-function-configuration --function-name f --query \u0027Environment.Variables\u0027",
+  "aws --profile prof-a lambda get-function-configuration --function-name f --query \u0027[Runtime,Environment]\u0027",
+  "aws lambda get-function-configuration --function-name f --query \u0027Version\u0027 --query \u0027Environment\u0027",
+  "aws lambda get-function-configuration --function-name f --query \u0027@\u0027",
+  "aws lambda list-functions",
+  "aws --profile prof-a lambda list-functions --output json",
+  "aws lambda list-functions --query Functions",
+  "aws lambda list-functions --query \u0027Functions\u0027",
+  "aws lambda list-functions --query \u0027Functions[0]\u0027",
+  "aws lambda list-functions --query \u0027Functions[].Environment\u0027",
+  "aws lambda list-functions --query \u0027Functions[].Environment.Variables\u0027",
+  "aws --profile prof-a lambda list-functions --query \u0027Functions[].[FunctionName,Environment]\u0027",
+  "aws lambda list-functions --query \u0027@\u0027",
+  "aws cloudformation describe-stacks",
+  "aws --profile prof-a cloudformation describe-stacks --stack-name s1",
+  "aws cloudformation describe-stacks --query \u0027Stacks\u0027",
+  "aws cloudformation describe-stacks --query \u0027Stacks[0].Parameters\u0027",
+  "aws cloudformation describe-stacks --query \u0027Stacks[0].Outputs\u0027",
+  "aws cloudformation describe-stacks --stack-name s1 --query \u0027Stacks[].[StackName,Parameters]\u0027",
+  "aws cloudformation describe-stacks --query \u0027@\u0027",
+  "aws iam create-user --user-name x",
+  "gh api -X POST repos/o/r/issues",
+  "gh api repos/o/r/branches/x -f a=b",
+  "gh api repos/o/r/branches/x -fa=b",
+  "gh api repos/o/r/branches/x --input x",
+  "gh api graphql -f query=x",
+  "gh api repos/o/r/branches/a/../../../../user",
+  "gh pr list",
+  "git -C repos/r1 push origin x",
+  "git -C repos/r1 commit -m x",
+  "git -C repos/r1 worktree remove --force /tmp/BLUE-1/wt/r1",
+  "git -C repos/r1 worktree prune",
+  "git -C ../x log",
+  "git -C repos/.git log",
+  "git -C repos/r1/.. log",
+  "git -C /tmp/BLUE-1/../x log",
+  "git -C . log",
+  "git -C ~/x log",
+  "git -c core.pager=x -C repos/r1 log",
+  "git -C repos/r1 log --output=/tmp/x",
+  "git -C repos/r1 log --\u0027out\u0027put=/tmp/x",
+  "git -C repos/r1 log --format=%GG",
+  "git -C repos/r1 log --format=%GS -n 1",
+  "git -C repos/r1 show --format=%h%GK HEAD",
+  "git -C /tmp/BLUE-1/infra/r log --format=%G HEAD",
+  "git -C repos/r1 diff --ext-diff",
+  "git -C repos/r1 diff src/../../../.zshenv README.md",
+  "git -C /tmp/BLUE-1/wt/r1 diff a/.. b",
+  "git -C repos/r1 diff --stat src/../../../../../etc/hosts README.md",
+  "git -C repos/r1 diff HEAD -- ../x",
+  "git -C repos/r1 log a/../b",
+  "git -C repos/r1 show HEAD -- a/..",
+  "git -C repos/r1 rev-parse ..",
+  "git -C repos/r1 merge-base a/../b HEAD",
+  "git -C repos/r1 ls-files a/../../x",
+  "git -C repos/r1 ls-remote origin refs/heads/a/../b",
+  "git -C repos/r1 ls-remote --upload-pack=x origin",
+  "git clone https://github.com/o/r.git ~/x",
+  "git clone https://github.com/o/r.git /tmp/BLUE-1/../x",
+  "git clone --config x=y https://github.com/o/r.git /tmp/BLUE-1/infra/r",
+  "git status",
+  "rm -rf /tmp/BLUE-1",
+  "bin/repos",
+  "echo hi",
+  "git -C repos/r1 log; rm x",
+  "git -C repos/r1 log | cat",
+  "git -C repos/r1 log & ls",
+  "git -C repos/r1 log $(id)",
+  "git -C repos/r1 log `id`",
+  "git -C repos/r1 log > /tmp/x",
+  "git -C repos/r1 log < /tmp/x",
+  "git -C repos/r1 log\nid",
+  "git -C repos/r1 log (x)",
+  "git -C repos/r1 log =(id)",
+  "git -C repos/r1 log {a,b}"
+]'
+check_shell_rules "$RELEASE" "$RELEASE_ALLOW_CASES" "$RELEASE_DENY_CASES" "release review agent runs only read-only git, kubectl, aws, and gh forms"
+
+# V3 globs can't whitelist flags, count words, or limit a value's characters, so these are denied
+# by the V2 regexes only: unknown options, extra words, a second word before `--` in `git diff`
+# (two path words switch git diff to --no-index), absolute, `~`, `./`, and trailing `..` words,
+# an `https://` value for any aws option other than `--queue-url`, and a `lambda
+# get-function-configuration`, `lambda list-functions`, or `cloudformation describe-stacks` query
+# outside its field list, or a second query (V3 can't deny a literal `*`).
+release_v2_leaks="$(jq -r '
+  ["aws sqs list-queues --foo x", "git -C repos/r1 rev-parse HEAD extra", "git -C repos/r1 log --unknown",
+   "kubectl --context ctx-a get pods extra words", "gh api repos/o/r/branches/x --paginate",
+   "gh api repos/o/r/branches/a/../../../../user", "gh api repos/o/r/compare/a/./b", "gh api repos/o/r/commits/a//b",
+   "git -C repos/r1 diff a b", "git -C repos/r1 diff --stat HEAD README.md", "git -C repos/r1 diff /etc/hosts README.md",
+   "git -C repos/r1 diff ~/.zshenv README.md", "git -C repos/r1 diff --no-index a b", "git -C repos/r1 diff HEAD -- a --stat",
+   "git -C repos/r1 log a..", "git -C repos/r1 ls-files ./x",
+   "aws ecr describe-images --repository-name https://x", "aws sqs list-queues --queue-name-prefix https://x",
+   "aws --profile prof-a lambda get-function-configuration --function-name https://x --query \u0027Version\u0027",
+   "aws lambda get-function-configuration --function-name f --query \u0027*\u0027",
+   "aws lambda get-function-configuration --function-name f --query \u0027Ver*\u0027",
+   "aws lambda get-function-configuration --function-name f --query \u0027[Version,*]\u0027",
+   "aws lambda get-function-configuration --function-name f --query \u0027Version\u0027 extra",
+   "aws lambda get-function-configuration --function-name f --query \u0027Version\u0027 --foo x",
+   "aws lambda get-function-configuration --function-name f --query \u0027Version.Environment\u0027",
+   "aws lambda list-functions --query \u0027Functions[].*\u0027",
+   "aws lambda list-functions --query \u0027Functions[].[FunctionName,*]\u0027",
+   "aws lambda list-functions --query \u0027Functions[].FunctionName.x\u0027",
+   "aws lambda list-functions --query \u0027Functions[].FunctionName\u0027 --query \u0027Functions\u0027",
+   "aws lambda list-functions --query \u0027Functions[].FunctionName\u0027 --foo x",
+   "aws lambda list-functions --query \u0027Functions[].FunctionName\u0027 extra",
+   "aws cloudformation describe-stacks --query \u0027Stacks[*].*\u0027",
+   "aws cloudformation describe-stacks --query \u0027Stacks[0].[StackName,*]\u0027",
+   "aws cloudformation describe-stacks --query \u0027Stacks[0].StackName\u0027 --query \u0027Stacks\u0027",
+   "aws cloudformation describe-stacks --stack-name https://x --query \u0027Stacks[0].StackName\u0027",
+   "aws sqs get-queue-attributes --queue-url sqs.us-east-1.amazonaws.com/1/q",
+   "aws sqs get-queue-attributes --queue-url https://a https://b"] as $cases
+  | (.toolsSettings.shell.allowedCommands) as $rules
+  | $cases[] | . as $c | select([$rules[] | select(. as $r | $c | test("\\A(" + $r + ")\\z"))] | length > 0)
+  | "V2 should deny: \(.)"
+' "$RELEASE" 2>&1)"
+if [ -z "$release_v2_leaks" ]; then
+  pass "release review agent V2 regexes deny unknown options and extra words"
+else
+  fail "release review agent V2 regexes deny unknown options and extra words" "$release_v2_leaks"
+fi
+
+# `git diff` with exactly two path words, one of them outside the working tree, silently runs as
+# `git diff --no-index` and prints the outside file (checked with git 2.54.0). So in every V2 git
+# form that takes a revision, path, or ref word, a `..` can't sit next to a `/`, a word can't end
+# in `.`, and a word can't start with `.`, `/`, or `~`, while ranges (`a..b`, `a...b`), `~` and
+# `^` suffixes, and dotted names (`v1.2.3`, `src/.hidden/x`) still match. Each bad word is tried in
+# each form, and each good word in the forms that take it.
+release_git_words="$(jq -r '
+  (.toolsSettings.shell.allowedCommands) as $rules
+  | def v2($c): [$rules[] | select(. as $r | $c | test("\\A(" + $r + ")\\z"))] | length > 0;
+  ["a/../b", "src/../../../.zshenv", "a/..", "..", "./x", "a/./b", "a//b", "a..", "a.", "a/.", "/etc/hosts",
+   "~/x", ".git/config", "x/../../y", "a/...b"] as $bad
+  | ["a..b", "a...b", "HEAD~3", "HEAD^", "origin/release/x..origin/release/y", "v1.2.3", "origin/release/2611-b",
+     "src/.hidden/x"] as $good_rev
+  | ["src/main", "v1.2.3", "release/2611-b", "src/.hidden/x", "a.b/c-d_e"] as $good_path
+  | ($bad[] as $w
+      | ("git -C repos/r1 log \($w)", "git -C repos/r1 show \($w)", "git -C repos/r1 log -- \($w)",
+         "git -C repos/r1 diff \($w)", "git -C repos/r1 diff HEAD -- \($w)", "git -C repos/r1 rev-parse \($w)",
+         "git -C repos/r1 merge-base \($w) HEAD", "git -C repos/r1 merge-base HEAD \($w)",
+         "git -C repos/r1 ls-files \($w)", "git -C repos/r1 ls-remote origin refs/heads/\($w)")
+      | select(v2(.)) | "V2 should deny: \(.)"),
+    ($good_rev[] as $w
+      | ("git -C repos/r1 log \($w)", "git -C repos/r1 show \($w)", "git -C repos/r1 diff \($w)",
+         "git -C repos/r1 rev-parse \($w)", "git -C repos/r1 merge-base \($w) HEAD")
+      | select(v2(.) | not) | "V2 should allow: \(.)"),
+    ($good_path[] as $w
+      | ("git -C repos/r1 ls-files \($w)", "git -C repos/r1 diff HEAD -- \($w)", "git -C repos/r1 log -- \($w)",
+         "git -C repos/r1 ls-remote origin refs/heads/\($w)")
+      | select(v2(.) | not) | "V2 should allow: \(.)")
+' "$RELEASE" 2>&1)"
+if [ -z "$release_git_words" ]; then
+  pass "release review agent V2 git words never hold a .. path part, so git diff can't read outside the tree"
+else
+  fail "release review agent V2 git words never hold a .. path part, so git diff can't read outside the tree" "$release_git_words"
+fi
+
+# check_fs_rules <spec> <capability> <allow JSON> <deny JSON> <label>: the V3 fs rules for one
+# capability allow each allow path (an allow rule fires and no deny rule does) and deny each deny
+# path. A rule fires when the path matches `match` (or the rule has no `match`) and none of its
+# `exclude` globs. fs globs: `*` stays inside one path component, `**` crosses them.
+check_fs_rules() {
+  local spec="$1" cap="$2" allow="$3" deny="$4" label="$5" fs_failures
+  fs_failures="$(jq -r --arg cap "$cap" --argjson allow "$allow" --argjson deny "$deny" '
+    def fsre: gsub("(?<c>[][\\\\.()+?|^${}])"; "\\\(.c)") | gsub("\\*\\*"; "@@GS@@") | gsub("\\*"; "[^/]*") | gsub("@@GS@@"; ".*") | "\\A" + . + "\\z";
+    def hits($p; $globs): [($globs // [])[] | fsre | select(. as $g | $p | test($g))] | length > 0;
+    . as $spec
+    | def rules($effect): [$spec.permissions.rules[] | select(.capability == $cap and .effect == $effect)];
+    def fires($p): (.match == null or hits($p; .match)) and (((.exclude // []) | length == 0) or (hits($p; .exclude) | not));
+    def denied($p): [rules("deny")[] | select(fires($p))] | length > 0;
+    def allowed($p): [rules("allow")[] | select(fires($p))] | length > 0;
+    ($allow[] | select(allowed(.) and (denied(.) | not) | not) | "V3 \($cap) should allow: \(.)"),
+    ($deny[] | select(denied(.) | not) | "V3 \($cap) should deny: \(.)")
+  ' "$spec" 2>&1)"
+  if [ -z "$fs_failures" ]; then
+    pass "$label"
+  else
+    fail "$label" "$fs_failures"
+  fi
+}
+
+# Reads. A deny list over ~/** can't keep up with what a home folder holds (shell file backups,
+# database dumps, tool token folders, Desktop and Documents), so the agent reads only an allow list:
+# the steering and prompts, the skills in ~/.agents/skills, the workspace skills and clones and
+# the workspace AGENTS.md through globs that don't name the workspace, and /tmp/BLUE-*/. A V3
+# catch-all deny excludes exactly that list, so any other path, and a case variant such as
+# ~/.AWS/credentials or ~/.ZSHENV, is denied. Inside the allowed folders, the shared secret-path
+# list and RELEASE_READ_DENY_GLOBS stay denied (credentials files, SQL dumps, keys, history files,
+# git config, .envrc, and Terraform state), in V3 with no exclude and in V2 `read`, `grep`, and
+# `glob`, and V2 `deniedPaths` hold exactly that list, so a wider deny can't be added to V2 alone.
+# The credentials globs name file and dot folder shapes (`.credentials/token.json`), not every name
+# that holds `credential`: a clone or worktree whose repo name holds it, and a source file such as `user_credentials_service.rb`, stay
+# readable. V2 also needs the `..` denies: V2 matches the path as written, so
+# `~/ws/repos/../../.zshenv` matches the `~/**/repos/**` allow. Paths are synthetic.
+RELEASE_READ_PATHS='[
+  "~/.kiro/steering/**", "~/.kiro/prompts/**", "~/.agents/skills/**", "~/**/.kiro/skills/**", "~/**/repos/**",
+  "~/**/AGENTS.md", "/tmp/BLUE-*/**", "/private/tmp/BLUE-*/**"
+]'
+RELEASE_READ_DENY_GLOBS='[
+  "**/.*credential*", "**/.*credential*/**", "**/*credentials.json", "**/credentials", "**/*.sql", "**/*.sql.gz", "**/*.pem", "**/*.key",
+  "**/*_history", "**/.git/config", "**/.envrc", "**/*.tfstate", "**/*.tfstate.backup"
+]'
+RELEASE_READ_ALLOW_CASES='[
+  "~/.kiro/steering/git.md",
+  "~/.kiro/prompts/blue-kc-release-review.md",
+  "~/.agents/skills/s/SKILL.md",
+  "~/ws/.kiro/skills/s/SKILL.md",
+  "~/ws/.kiro/skills/s/references/r.md",
+  "~/ws/AGENTS.md",
+  "~/ws/repos/r1/README.md",
+  "~/ws/repos/r1/AGENTS.md",
+  "~/ws/repos/r1/config/settings.yml",
+  "~/ws/repos/r1/src/env.ts",
+  "~/a/b/ws/repos/r1/README.md",
+  "/tmp/BLUE-1/drafts/item-01.md",
+  "/tmp/BLUE-1/wt/r1/README.md",
+  "/tmp/BLUE-1/infra/r/apps/r1/values.yaml",
+  "/private/tmp/BLUE-1/manifest.txt",
+  "~/ws/repos/r-credential-app/template.yaml",
+  "~/ws/repos/r-credential-app/README.md",
+  "~/ws/repos/r-credential-lib/template.yaml",
+  "/tmp/BLUE-1/wt/r-credential-lib/Jenkinsfile",
+  "/tmp/BLUE-1/wt/r-credential-app/Jenkinsfile",
+  "/tmp/BLUE-1/infra/r-credential-lib/main.tf",
+  "~/ws/repos/r1/app/models/user_credentials_service.rb",
+  "~/ws/repos/r1/spec/credential_helper_spec.rb",
+  "~/ws/repos/r1/docs/credentials.md",
+  "~/ws/repos/r1/config/credentials.yml.enc",
+  "/tmp/BLUE-1/infra/r/env/prod.tfvars"
+]'
+RELEASE_READ_DENY_CASES="$(jq -n --argjson secrets "$SECRET_SAMPLE_PATHS" '$secrets + [
+  "~/x/../.zshenv", "~/ws/repos/../../.zshenv", "/tmp/BLUE-1/../../etc/x", "../x", "..",
+  "~/Desktop/x", "~/Documents/x", "~/.zshenv.bak", "~/.zshenv.bak.1", "~/.AWS/credentials", "~/.ZSHENV",
+  "~/.Kube/config", "~/.KIRO/settings/mcp.json", "~/some-dump.sql.gz", "~/a.csv", "~/.codex/x", "~/.kiro_sessions/x",
+  "~/.tool_history", "~/.gitconfig", "~/x/README.md", "~/.m2/repository/a/b.pom",
+  "~/ws/.jira-credentials.json", "~/ws/.kiro/settings/mcp.json", "~/ws/.kiro/agents/a.json", "~/ws/Repos/r1/README.md",
+  "~/ws/repos/r1/.env", "~/ws/.env.production", "/tmp/BLUE-1/infra/r/.env", "/tmp/BLUE-1/wt/r1/config/master.key",
+  "~/ws/repos/r1/.jira-credentials.json", "~/ws/repos/r-credential-app/.jira-credentials.json",
+  "~/ws/repos/r1/.git-credentials", "/tmp/BLUE-1/wt/r1/.credentials", "/tmp/BLUE-1/infra/r/.aws-credentials.json",
+  "~/ws/repos/r1/.credentials/token.json",
+  "~/ws/repos/r1/credentials.json", "/tmp/BLUE-1/infra/r/gcp-credentials.json", "~/ws/repos/r1/.aws/credentials",
+  "/tmp/BLUE-1/wt/r1/credentials", "~/ws/repos/r1/.envrc", "/tmp/BLUE-1/infra/r/terraform.tfstate",
+  "/tmp/BLUE-1/infra/r/env/prod/terraform.tfstate.backup",
+  "~/ws/repos/r1/db/dump.sql", "/tmp/BLUE-1/wt/r1/dump.sql.gz",
+  "~/ws/repos/r1/certs/a.pem", "~/ws/repos/r1/config/a.key", "~/ws/repos/r1/.tool_history",
+  "~/ws/repos/r1/.git/config", "/tmp/BLUE-1/infra/r/.git/config",
+  "/etc/passwd", "/tmp/x"
+]')"
+check_fs_rules "$RELEASE" fs_read "$RELEASE_READ_ALLOW_CASES" "$RELEASE_READ_DENY_CASES" \
+  "release review agent V3 reads only the steering, prompts, skills, workspace clones, AGENTS.md, and /tmp/BLUE-*/, never a secret, dump, key, or .. path"
+
+release_reads="$(jq -r --argjson paths "$RELEASE_READ_PATHS" --argjson globs "$RELEASE_READ_DENY_GLOBS" --argjson secrets "$SECRET_PATHS" '
+  . as $spec
+  | [.permissions.rules[]? | select(.capability == "fs_read")] as $rules
+  | ([$rules[] | select(.effect == "deny" and ((.exclude // []) | length) == 0) | .match[]?]) as $hard
+  | (if ([$rules[] | select(.effect == "allow")] | length) != 1
+        or (([$rules[] | select(.effect == "allow")][0].match // []) | sort) != ($paths | sort)
+     then "expected one V3 fs_read allow rule matching exactly the read allow list" else empty end),
+    (if ([$rules[] | select(.effect == "deny" and ((.match // []) | index("/**") and index("~/**") and index("**"))
+          and (((.exclude // []) | sort) == ($paths | sort)))] | length) != 1
+     then "expected one V3 fs_read deny on /**, ~/**, and ** whose exclude is exactly the read allow list" else empty end),
+    (($secrets + $globs + ["**/../**", "**/..", "../**", ".."])[] | select(. as $g | $hard | index($g) | not)
+      | "V3 fs_read has no deny without an exclude on \(.)"),
+    (["read", "grep", "glob"][] as $t
+      | (if ($spec.toolsSettings[$t].allowedPaths // []) != $paths then "V2 \($t).allowedPaths must equal the read allow list" else empty end),
+        (($secrets + $globs + ["**/..", "**/../**"]) as $want
+          | ($want[] | select(. as $s | ($spec.toolsSettings[$t].deniedPaths // []) | index($s) | not)
+              | "V2 \($t).deniedPaths is missing \(.)"),
+            (($spec.toolsSettings[$t].deniedPaths // [])[] | select(. as $s | $want | index($s) | not)
+              | "V2 \($t).deniedPaths has \(.), which is not in the read deny list"))),
+    ((.allowedTools // [])[] | select(. == "read" or . == "grep" or . == "glob" or . == "write" or . == "shell") | "\(.) must not be in allowedTools")
+' "$RELEASE" 2>&1)"
+if [ -z "$release_reads" ]; then
+  pass "release review agent V2 and V3 read rules name exactly the read allow list and deny the secret paths, the credentials, dump, key, history, and state globs, and .. paths (V2 exactly those)"
+else
+  fail "release review agent V2 and V3 read rules name exactly the read allow list and deny the secret paths, the credentials, dump, key, history, and state globs, and .. paths (V2 exactly those)" "$release_reads"
+fi
+
+# Writes. git reads its config from a repo's .git and from the parent folders, so a written
+# .git/config (remote.<name>.uploadpack, core.fsmonitor, diff.external) or a replaced worktree .git
+# file would make an allowed git command run a program. So the agent writes only its drafts,
+# manifest.txt, and deployed.tsv, never into the worktrees (wt/), the clones (infra/), or a .git
+# path. The allow and the catch-all exclude list name only those paths, so a case variant such as
+# INFRA/.GIT (the same folder on the default case-insensitive macOS file system) or a ./ spelling
+# falls to the catch-all deny. A second deny with no exclude names wt/, infra/, and .git, so a
+# wider allow later can't reopen them. The case and ./ cases below fail if the allow is widened
+# back to /tmp/BLUE-*/**, the drafts/.git cases fail without the second deny, and the drafts/../
+# cases fail without the `..` deny (they match the drafts/** allow as written).
+RELEASE_WRITE_PATHS='[
+  "/tmp/BLUE-*/drafts/**", "/tmp/BLUE-*/manifest.txt", "/tmp/BLUE-*/deployed.tsv",
+  "/private/tmp/BLUE-*/drafts/**", "/private/tmp/BLUE-*/manifest.txt", "/private/tmp/BLUE-*/deployed.tsv"
+]'
+RELEASE_WRITE_DENY_GLOBS='[
+  "/tmp/BLUE-*/wt", "/tmp/BLUE-*/wt/**", "/tmp/BLUE-*/infra", "/tmp/BLUE-*/infra/**",
+  "/private/tmp/BLUE-*/wt", "/private/tmp/BLUE-*/wt/**", "/private/tmp/BLUE-*/infra", "/private/tmp/BLUE-*/infra/**",
+  "**/.git", "**/.git/**"
+]'
+check_fs_rules "$RELEASE" fs_write '[
+  "/tmp/BLUE-1/drafts/item-01.md",
+  "/private/tmp/BLUE-1/drafts/item-02.md",
+  "/tmp/BLUE-1/manifest.txt",
+  "/tmp/BLUE-1/deployed.tsv",
+  "/private/tmp/BLUE-1/deployed.tsv"
+]' '[
+  "~/.zshenv", "/tmp/x", "/tmp/BLUE-1/../x", "~/repo/f", "repos/r1/f", "/etc/x",
+  "~/.gitconfig", "/opt/homebrew/etc/gitconfig",
+  "/tmp/BLUE-1/infra/r/.git/config", "/tmp/BLUE-1/infra/r/.git/hooks/post-checkout", "/tmp/BLUE-1/infra/.git",
+  "/tmp/BLUE-1/wt/r1/.git", "/tmp/BLUE-1/.git/config", "/tmp/BLUE-1/.git",
+  "/tmp/BLUE-1/wt/r1/f", "/tmp/BLUE-1/infra/r/f", "/tmp/BLUE-1/wt", "/tmp/BLUE-1/infra",
+  "/private/tmp/BLUE-1/infra/r/.git/config", "/private/tmp/BLUE-1/wt/r1/.git", "/private/tmp/BLUE-1/.git/config",
+  "/private/tmp/BLUE-1/wt/r1/f", "/private/tmp/BLUE-1/infra/r/f",
+  "/tmp/BLUE-1/drafts/.git/config", "/tmp/BLUE-1/drafts/x/.git",
+  "/tmp/BLUE-1/INFRA/r/.GIT/config", "/tmp/BLUE-1/WT/r1/.git", "/tmp/BLUE-1/Infra/r/f",
+  "/tmp/BLUE-1/./infra/r/f", "/tmp/BLUE-1/./wt/r1/.GIT",
+  "/tmp/BLUE-1/drafts/../infra/r/.GIT/config", "/tmp/BLUE-1/drafts/x/../../wt/r1/f",
+  "/tmp/BLUE-1/console_results.txt", "/tmp/BLUE-1/notes.md", "/tmp/BLUE-1/drafts"
+]' "release review agent V3 writes only its drafts, manifest.txt, and deployed.tsv under /tmp/BLUE-*/, never wt/, infra/, or .git"
+
+release_writes="$(jq -r --argjson paths "$RELEASE_WRITE_PATHS" --argjson globs "$RELEASE_WRITE_DENY_GLOBS" '
+  [.permissions.rules[]? | select(.capability == "fs_write")] as $rules
+  | (.toolsSettings.write.deniedPaths // []) as $v2_denied
+  | (if ([$rules[] | select(.effect == "allow")] | length) != 1 or ([$rules[] | select(.effect == "allow")][0].match | sort) != ($paths | sort)
+     then "expected one V3 fs_write allow rule matching exactly the draft, manifest, and inventory paths" else empty end),
+    (if ([$rules[] | select(.effect == "deny" and ((.exclude // []) | length) == 0
+          and ((.match // []) as $m | $globs | all(. as $g | $m | index($g) != null)))] | length) == 0
+     then "no V3 fs_write deny rule without an exclude matches every wt/, infra/, and .git glob" else empty end),
+    (if (.toolsSettings.write.allowedPaths // []) != $paths then "V2 write.allowedPaths must equal the draft, manifest, and inventory paths" else empty end),
+    (($globs + ["**/..", "**/../**", "~/**", "/opt/**", "/usr/local/**"])[] | select(. as $g | $v2_denied | index($g) | not)
+      | "V2 write.deniedPaths is missing \(.)")
+' "$RELEASE" 2>&1)"
+if [ -z "$release_writes" ]; then
+  pass "release review agent V2 and V3 write rules allow only the draft paths and deny wt/, infra/, .git, .., home, /opt, and /usr/local"
+else
+  fail "release review agent V2 and V3 write rules allow only the draft paths and deny wt/, infra/, .git, .., home, /opt, and /usr/local" "$release_writes"
+fi
+
+RELEASE_TOOLS="$(jq -r '[(.tools[]?, .allowedTools[]?) | select(. == "code" or . == "*" or . == "@*" or . == "@builtin" or . == "@builtin/code" or . == "web_fetch" or test("^@(github|atlassian|grafana)(/\\*)?$"))] | unique | join(", ")' "$RELEASE" 2>&1)"
+if [ -z "$RELEASE_TOOLS" ]; then
+  pass "release review agent lists no code, web_fetch, *, or bare @github, @atlassian, or @grafana tool"
+else
+  fail "release review agent lists no code, web_fetch, *, or bare @github, @atlassian, or @grafana tool" "tools or allowedTools lists: $RELEASE_TOOLS"
+fi
+
+# Grafana gets the same named-tool treatment as GitHub and Atlassian (check_named_mcp covers those two).
+release_grafana="$(jq -r '
+  ([.permissions.rules[]? | select(.capability == "mcp" and .effect == "allow") | .match[]?]) as $allow
+  | ([$allow[] | select(startswith("grafana/"))] | sort) as $named
+  | ([.permissions.rules[]? | select(.capability == "mcp" and .effect == "deny" and .match == ["grafana/*"])]) as $denies
+  | (if ($allow | index("grafana/*")) != null then "V3 mcp allow match grafana/* allows the whole server" else empty end),
+    (if $named == [] then "no V3 mcp allow match names a grafana tool" else empty end),
+    (if ($denies | length) != 1 then "expected one V3 mcp deny with match [\"grafana/*\"], found \($denies | length)"
+     elif (($denies[0].exclude // []) | sort) != $named then "grafana/* deny exclude list differs from the named grafana allows"
+     else empty end)
+' "$RELEASE" 2>&1)"
+if [ -z "$release_grafana" ]; then
+  pass "release review agent V3 mcp rules name each Grafana tool and deny the rest of the server"
+else
+  fail "release review agent V3 mcp rules name each Grafana tool and deny the rest of the server" "$release_grafana"
+fi
+
+# The release review agent's `prompt` field holds its role, the safety limits, the Follow line,
+# and the verdict line rule (the README and AGENTS.md form for a prompt file), so the limits and
+# the verdict names hold even if the prompt file isn't loaded. The verdict names in the field
+# must be the same set as in agents/prompts/blue-kc-release-review.md, so the two can't drift.
+release_prompt_file="${PROMPT_DIR:-agents/prompts}/blue-kc-release-review.md"
+release_prompt="$(jq -r --rawfile md "$release_prompt_file" '
+  (.prompt // "") as $p
+  | ([$p | scan("RELEASE_REVIEW_[A-Z_]+")] | unique) as $in_field
+  | ([$md | scan("RELEASE_REVIEW_[A-Z_]+")] | unique) as $in_file
+  | (if ($p | contains("\n\nFollow blue-kc-release-review.md for the steps.\n\n")) then empty
+     else "prompt field lacks the line: Follow blue-kc-release-review.md for the steps." end),
+    (if ($p | test("Finish your response with exactly one verdict line")) then empty
+     else "prompt field lacks the verdict line rule" end),
+    (if $in_field == $in_file then empty
+     else "prompt field verdicts \($in_field) differ from \($in_file) in the prompt file" end)
+' "${AGENT_SRC_DIR:-agents/src}/blue-kc-release-review.json" 2>&1)"
+if [ -z "$release_prompt" ]; then
+  pass "release review agent prompt field has the Follow line and the same verdict names as its prompt file"
+else
+  fail "release review agent prompt field has the Follow line and the same verdict names as its prompt file" "$release_prompt"
+fi
 
 # (g) The plain Kiro CLI agents exist, and blue and blue-planner are not KiroCrew agents.
 PLAIN_AGENTS="agents/blue.json agents/blue-planner.json"
@@ -1059,10 +1583,11 @@ fi
 # (j) The named-tools check also covers the two read-only triage agents.
 check_named_mcp "$FLAKY" "flaky triage agent"
 check_named_mcp "$RENOVATE" "renovate triage agent"
+check_named_mcp "$RELEASE" "release review agent"
 
-# (k) The read-only triage agents deny the KiroCrew tools in V3 (KiroCrew may still add its own
-# tools to a spawn_run agent, so the smoke test in README.md is the real check).
-for spec in "$FLAKY" "$RENOVATE"; do
+# (k) The read-only triage and release review agents deny the KiroCrew tools in V3 (KiroCrew may
+# still add its own tools to a spawn_run agent, so the smoke test in README.md is the real check).
+for spec in "$FLAKY" "$RENOVATE" "$RELEASE"; do
   if jq -e '[.permissions.rules[]? | select(.capability == "mcp" and .effect == "deny" and ((.match // []) | index("kirocrew-core/*")) and ((.match // []) | index("kirocrew-cron/*")) and ((.exclude // []) | length == 0))] | length == 1' "$spec" >/dev/null 2>&1; then
     pass "$spec denies kirocrew-core/* and kirocrew-cron/* in V3"
   else

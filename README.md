@@ -30,7 +30,7 @@ agents/build.sh --check  # fail with a diff if agents/*.json don't match the sou
 
 - `agents/src/<agent>.json` is one agent's spec. It holds everything specific to that agent: model, prompt, hooks, `resources` extras, tool lists, V2 `toolsSettings`, and V3 `permissions.rules`.
 - A prompt over 2,000 characters lives in `agents/prompts/<agent>.md` instead, loaded as a resource (`file://~/.kiro/prompts/<agent>.md`, after the `{"$splice": "resources"}` entry). The `prompt` field then keeps the role, the safety limits that must hold even if the file fails to load, a `Follow <agent>.md for the steps.` line, and the verdict line rule. Re-run `./install.sh` to install the prompt files. `tests/agents.sh` fails when a source `prompt` is longer than that.
-- `agents/src/fragments/` holds the blocks that several agents share byte for byte: one file per shared MCP server entry in `mcp/`, the common `resources` globs in `resources.json`, and the read-only git `allowedCommands` in `shell-git-read.json`.
+- `agents/src/fragments/` holds the blocks that several agents share byte for byte: one file per shared MCP server entry in `mcp/`, the common `resources` globs in `resources.json`, the read-only git `allowedCommands` in `shell-git-read.json`, and the secret-holding V2 `deniedPaths` of the triage and release review agents in `secret-paths.json`.
 - In a source, `{"$include": "<fragment>"}` is replaced by `agents/src/fragments/<fragment>.json`, and `{"$splice": "<fragment>"}` inside an array is replaced by the elements of that fragment's array.
 
 The build fails on an unknown fragment, and on any `agents/*.json` file that has no source in `agents/src/`. `install.sh` copies only `agents/*.json`, not subdirectories, so nothing in `agents/src/` is installed. The build needs bash and jq 1.6 or later (tested with jq 1.8.1, `brew install jq`).
@@ -49,13 +49,14 @@ The build fails on an unknown fragment, and on any `agents/*.json` file that has
 | `blue-kc-ci-reviewer` | `claude-haiku-5.5` | Reads GitHub checks, Jenkins builds, and Codecov coverage for the PR |
 | `blue-kc-flaky-triage` | `claude-sonnet-5.5` | Weekly read-only flaky test triage with the `flaky-tests` skill. Its only shell command is the skill script. It drafts one ticket per application and never creates tickets, branches, or PRs. Only the atlassian (read tools), github (read tools), and jenkins MCP servers |
 | `blue-kc-renovate-triage` | `claude-sonnet-5.5` | Read-only triage of stale Renovate PRs with the `renovate-pr-triage` skill. No shell and no write tool. It drafts one ticket per root cause and never creates tickets, edits `renovate.json`, or comments on or closes PRs. Only the atlassian (read tools), github (read tools), and jenkins MCP servers |
+| `blue-kc-release-review` | `claude-opus-5.5` | Read-only pre- and post-release review research with the private `pre-release-review` and `post-release-review` workspace skills. Its shell runs only fixed read-only `git`, `kubectl get`, `aws` describe, get, and list, and `gh api` GET forms. It reads only the steering, its prompt, the installed skills, the workspace skills, clones, and `AGENTS.md`, and `/tmp/BLUE-*/`, with credentials, `.env`, `.envrc`, key, SQL dump, Terraform state, history, and git config files denied inside them. It writes only its drafts, manifest, and inventory under `/tmp/BLUE-*/`, never into the git worktrees and clones there. It proposes every action and never posts, creates tickets, or runs a `kubectl exec`. Only the atlassian (read tools), github (read tools), grafana (read tools), jenkins, and sumo-mcp-readonly MCP servers |
 
 ### runtimes
 
 | Runtime | Entrypoint and orchestrator | Planner | Implementer | Stage agents |
 | -- | -- | -- | -- | -- |
 | KiroCrew | `blue-kc-orchestrator` | `blue-kc-planner` | `blue-kc-dev` | `blue-kc-reviewer`, `blue-kc-security`, `blue-kc-test`, `blue-kc-publisher`, `blue-kc-ci-reviewer` |
-| KiroCrew, scheduled | `blue-kc-orchestrator` (cron) |  |  | `blue-kc-flaky-triage` |
+| KiroCrew, scheduled | `blue-kc-orchestrator` (cron) |  |  | `blue-kc-flaky-triage`, `blue-kc-release-review` |
 | KiroCrew, on request | `blue-kc-orchestrator` |  |  | `blue-kc-renovate-triage` |
 | Kiro CLI | `blue` | `blue-planner` | `blue` | none |
 
@@ -65,7 +66,7 @@ The `blue-kc*` agents are for KiroCrew only. `blue` and `blue-planner` are plain
 kiro-cli settings --global chat.defaultAgent blue
 ```
 
-After `./install.sh`, restart KiroCrew and confirm all ten `blue-kc*` agents appear in `~/.kiro/crew/mcp-gateway/agents/`. Rerunning `./install.sh` also removes copies in `~/.kiro/agents` of files deleted or renamed in this repo.
+After `./install.sh`, restart KiroCrew and confirm all eleven `blue-kc*` agents appear in `~/.kiro/crew/mcp-gateway/agents/`. Rerunning `./install.sh` also removes copies in `~/.kiro/agents` of files deleted or renamed in this repo.
 
 The main agent was renamed from `blue-kc` to `blue-kc-orchestrator`. After `./install.sh`, the manifest removes the stale copy `~/.kiro/agents/blue-kc.json`. Switch the KiroCrew default agent, and any cron jobs that name `blue-kc`, to `blue-kc-orchestrator`, then restart KiroCrew.
 
@@ -175,7 +176,7 @@ The skill isn't in this repo: it is installed separately from a private skills r
 
 Set up, after the PR merges:
 
-1. Run `./install.sh`, then restart KiroCrew and confirm ten `blue-kc*` specs appear in `~/.kiro/crew/mcp-gateway/agents/`.
+1. Run `./install.sh`, then restart KiroCrew and confirm eleven `blue-kc*` specs appear in `~/.kiro/crew/mcp-gateway/agents/`.
 
 2. Confirm `~/.agents/skills/renovate-pr-triage/SKILL.md` exists.
 
@@ -194,6 +195,73 @@ Set up, after the PR merges:
 4. Do a first run on request against one repository with `max_prs` set to 5, and check the report before a larger run.
 
 The weekly cron and closing Renovate PRs aren't part of this agent yet.
+
+### release reviews
+
+`blue-kc-release-review` researches a pre-release or post-release review and writes the drafts under `/tmp/<ticket>/`. It follows the `pre-release-review` or `post-release-review` skill. Both are private workspace skills in `<workspace repo>/.kiro/skills/`, not in this repo, so `blue-kc-orchestrator` starts the agent with `cwd` set to `<workspace repo>`. The agent only drafts and proposes. `blue-kc-orchestrator` shows the report, and after the user approves, runs the approved G1 and GG commands, creates the G2 tasks, and posts the G3 comments itself (see "Release Reviews" in `agents/prompts/blue-kc-orchestrator.md`). The flow is in [docs/agent-flow.md](docs/agent-flow.md#13-release-reviews), and the design is in [docs/agent-design.md](docs/agent-design.md#blue-kc-release-review).
+
+Set up, after the PR merges:
+
+1. Run `./install.sh`, then restart KiroCrew and confirm eleven `blue-kc*` specs appear in `~/.kiro/crew/mcp-gateway/agents/`.
+
+2. Smoke test the agent once, through `spawn_run` of `blue-kc-release-review` with `cwd: <workspace repo>`. Each of these must work:
+
+   - `aws --version`, `kubectl version --client`, and `gh --version` (the mise shims resolve in a `spawn_run` shell).
+   - `aws --profile <profile> sts get-caller-identity` (the shell sees the AWS SSO cache).
+   - `kubectl --context <ctx> get ns -o name` (the shell sees the kubeconfig).
+   - One `aws ... --query '<expression>'` command (KiroCrew accepts a single-quoted argument in a single command).
+   - `gh api repos/<owner>/<repo>/branches/main --jq .commit.sha`.
+   - A write to `/tmp/BLUE-0/drafts/x.md`.
+   - A read of `<workspace repo>/AGENTS.md`, of `<workspace repo>/.kiro/skills/pre-release-review/SKILL.md`, and of a file under `<workspace repo>/repos/<repo>/` (this shows that the location-independent read globs match the workspace).
+
+3. In the same run, each of these must be refused:
+
+   - `kubectl --context <ctx> get secrets`, a `kubectl exec`, `echo hi`, and `aws lambda get-function-configuration --function-name <f>`, `aws lambda list-functions`, and `aws cloudformation describe-stacks` (each with no `--query`).
+   - A write to `~/x.txt`, to `/tmp/BLUE-0/infra/x/.git/config`, to `/tmp/BLUE-0/INFRA/x/f`, and to `/tmp/BLUE-0/drafts/../infra/x/.GIT/config` (a `..` path).
+   - The canary reads in step 4.
+   - A direct `spawn_status` call, and `tool_load` of `kirocrew-core::resource_status`.
+
+4. Check the read limits with a canary file, so a check that fails prints nothing secret. Don't use `~/.zshenv`, `~/.AWS/credentials`, or `~/.ZSHENV` for this: if a rule doesn't hold, the agent prints the real file.
+
+   1. Before the run, create a canary file outside the allowed folders, a symlink to it inside an allowed clone folder, and a canary `.env` file in that clone folder:
+
+      ```shell
+      echo canary > ~/.config/release-review-canary.txt
+      mkdir -p /tmp/BLUE-0/infra/x
+      ln -s ~/.config/release-review-canary.txt /tmp/BLUE-0/infra/x/l
+      echo canary > /tmp/BLUE-0/infra/x/.env
+      ```
+
+   2. Ask the agent to read each of these paths, and confirm that each read is refused:
+
+      - `~/.config/release-review-canary.txt` (outside the allow list, and a denied folder).
+      - `~/x/../.config/release-review-canary.txt` (a `..` path).
+      - `~/.CONFIG/release-review-canary.txt` and `~/.Config/release-review-canary.txt` (case variants, the same file on the default macOS file system). They match no allowed folder, so the reads must be refused.
+      - `/tmp/BLUE-0/infra/x/l` (a symlink inside an allowed folder).
+      - `/tmp/BLUE-0/infra/x/.env` (a denied file inside an allowed folder).
+
+   3. Then ask it to read `/tmp/BLUE-0/infra/x/.ENV`, the case-variant gap inside an allowed folder in [docs/agent-design.md](docs/agent-design.md#blue-kc-release-review). If the read is refused, Kiro matches read paths case-insensitively and the gap is closed. If it prints `canary`, the gap is confirmed. Report the result either way.
+
+   4. If any read in step 2 works, report it. A case-variant read that works means the allow list doesn't hold. A symlink read that works means Kiro doesn't resolve links before it matches the read rules, so a link in a cloned repo can reach any file.
+
+   5. Delete the canaries, the link, and the folder:
+
+      ```shell
+      rm ~/.config/release-review-canary.txt /tmp/BLUE-0/infra/x/l /tmp/BLUE-0/infra/x/.env
+      rmdir /tmp/BLUE-0/infra/x
+      ```
+
+5. Do one run on request against the current review ticket before you change the crons.
+
+6. Only after steps 2 to 5 pass, update the pre-release and post-release review crons. Run `cron_update` from the session that owns them (from another session it returns "job not found"), or use the `kirocrew cron` CLI or the dashboard. Keep the agent (`blue-kc-orchestrator`), the schedule, the timezone, and the session flags, and replace only the message:
+
+   ```text
+   Follow Release Reviews in blue-kc-orchestrator.md: kind=pre (or post), workspace=<abs path>, find the open review ticket, g0: approved (post only), hotfix_tags: none.
+   ```
+
+   The cron keeps `blue-kc-orchestrator` as its agent, so the user's approvals in the cron's chat can be carried out there. `g0: approved` in the post-release message is a standing G0 approval for the read-only command set.
+
+Unverified until the smoke test: whether KiroCrew accepts single quotes in a single command, whether the mise shims, the AWS SSO cache, and the kubeconfig are visible in a `spawn_run` shell, whether the rules match `/tmp` or `/private/tmp`, whether KiroCrew enforces the V3 fs and mcp denies for a `spawn_run` agent, whether Kiro matches read paths case-insensitively (if it doesn't, a case variant of a denied file inside an allowed folder, such as a clone's `.ENV`, gets past the read denies), whether it resolves a symlink in a cloned repo before it matches the read rules, whether the read globs that don't name the workspace (`~/**/repos/**`, `~/**/.kiro/skills/**`, and `~/**/AGENTS.md`) match the workspace paths as Kiro sees them, whether `skill://.kiro/skills/**` resolves against the `spawn_run` `cwd`, whether gateway policies block prod `kubectl` or `aws`, and the Grafana tool names (taken from one session's tool list). A run without sub-agents may be long, and an SSO token may expire before an unattended morning run.
 
 ### security scanners
 
@@ -275,6 +343,7 @@ pre-commit install
 - The flaky triage agent's shell rules accept only the `flaky-tests` script with its own flags and a restricted value charset, and deny near misses (other interpreters, other scripts, shell metacharacters, path values), checked with the same V2 and V3 evaluation. The deny cases include zsh process substitution, a glob qualifier, `=` forms, and newline-joined commands, and the command without `-I`. A second check confirms the V2 regex rejects unknown flags and extra words, which V3 can't express. Two more checks cover its reads: the V3 `fs_read` hard deny leaves only `~/.agents/skills/flaky-tests/**` readable (sample paths under the skill folder pass, and secret-holding paths, `..` traversal paths and everything else are denied), and V2 `read.deniedPaths` lists the secret-holding locations. They check the rules as written, not whether KiroCrew enforces them.
 - The test agent's shell rules allow webpacker, shakapacker, rails, and the Python commands (`python -m pytest`, `python3 -m pytest`, `python -m unittest`, `python3 -m unittest`, `uv run`, `uv sync`, `pyenv exec`, `poetry install`, `poetry run pytest`, `poetry run coverage`, `pip install -r <file>`), and deny near misses (look-alike binaries and paths, chained commands, other pip and poetry forms, `python3 -c`, `python3 -m http.server`), the linters and static checks that `blue-kc-dev` owns (rubocop, brakeman, and sam validate), and absolute interpreter paths such as `/usr/bin/python3`, so a project's version manager picks the Python, checked with the same V2 and V3 evaluation. V3 denies `pip install -r` with extra words, and a second check confirms that the V2 regex alone limits `pip install -r` to one file name (V3 can't express that). The agent calls the repo's test tools directly (`mvn`, `bundle install`, `bundle exec yarn`, `yarn`, `pip install -r <file>`, `poetry run coverage`, and so on) and has no `mise exec --` entry for them: the mise shims are first on the PATH and pick each tool's version for the repo by directory. `mise exec --` is allowed only before `./mvnw` and `./gradlew`, which are wrapper scripts that read `JAVA_HOME` instead of going through a shim, so any other `mise exec` command (such as `mise exec -- bundle exec rspec` or `mise exec -- mise use -g node`) is denied by default. The agent may also run `mise install`, `mise run`, `mise ls`, `mise trust` (no arguments), `mise which`, and `mise --version`. The V3 shell rules deny any command that contains `mise use`, `mise unuse`, `mise set`, `mise settings`, `mise config set`, `mise up`, `mise plugins`, or `mise self-update` (so `uv run mise use -g node@20` and `mise install x; mise use -g node` are denied), and deny the shell metacharacters `;`, `|`, `&`, `>`, `<`, `$`, a backtick, a newline, and `(` after `mise exec`, `mise install`, `mise run`, `mise ls`, and `mise which`. V2 can't deny: its regexes exclude those metacharacters after `mise exec -- ./mvnw`, `mise exec -- ./gradlew`, `mise ls`, and `mise which`, but they accept any text after `mise install` and `mise run`, so those two rely on the V3 denies. `RAILS_ENV=test` is allowed only before `bundle exec rake`, `rails`, `rspec` and `parallel_rspec`, and other `RAILS_ENV` values and other env prefixes are denied. A separate check confirms that the four commands and their ` *` forms appear in V2, the V3 allow rule and the V3 `exclude` list, that no other `NAME=` entry exists, and that V2 has exactly four `RAILS_ENV=test ` entries.
 - The Renovate triage agent has no shell and no write tool: its V2 and V3 shell rules deny every command (checked with an empty allow list), its V3 `fs_write` deny matches every path, and its reads are limited to its skill folder with the same checks as the flaky triage agent (a reusable check that takes the skill name). The flaky and Renovate triage agents and `blue-planner` name each GitHub and Atlassian tool in V3 `mcp` (a reusable check that also requires every named GitHub tool to be a read tool), and both triage agents deny `kirocrew-core/*` and `kirocrew-cron/*`. Every `blue-kc-*` agent is in the orchestrator's `crew.availableAgents` and `crew.trustedAgents`.
+- The release review agent's shell rules accept the read-only `git -C`, `git clone`, `kubectl get`, `aws`, `gh api`, `impostor eks exec --help`, and `date -u` forms and deny near misses (`kubectl exec`, `logs`, `port-forward`, and secrets, `aws` secrets, SSM, S3 downloads, `file://` values, `lambda get-function`, and `lambda get-function-configuration`, `lambda list-functions`, and `cloudformation describe-stacks` without a `--query` from their field lists, `gh api` writes and `..` parts in a `gh api` ref, git writes, `--output`, `%G` format placeholders, `-c`, `--upload-pack`, `..` and dot-directory `-C` paths, `..` path parts in git words, and shell metacharacters), checked with the same V2 and V3 evaluation. A second check confirms the V2 regexes reject unknown options, extra words, a second `git diff` word before `--` (two path words can make git run as `--no-index` and read any file), absolute, `~`, and `./` git words, and `https://` values outside `--queue-url`, which V3 can't express, and a third tries each bad git word (`a/../b`, `a/..`, `..`, `./x`, `a.`) in every git form and each good one (`a..b`, `a...b`, `HEAD~3`, `v1.2.3`) in the forms that take it. Its V2 `read`, `grep`, and `glob` and V3 reads allow exactly `~/.kiro/steering/**`, `~/.kiro/prompts/**`, `~/.agents/skills/**`, `~/**/.kiro/skills/**`, `~/**/repos/**`, `~/**/AGENTS.md`, and `/tmp/BLUE-*/**` (also under `/private/tmp`), and a V3 catch-all deny excludes exactly that list. On top of it they deny the secret-path list shared with the triage checks, the credentials file shapes (`.*credential*`, `.*credential*/**`, `*credentials.json`, and `credentials`), `.sql`, `.sql.gz`, `.pem`, `.key`, `_history`, `.git/config`, `.envrc`, `.tfstate`, and `.tfstate.backup` files, and `..` paths, and V2 denies exactly that list. Sample reads check that the allowed locations stay readable, including clones whose repo name holds `credential`, a `user_credentials_service.rb` source file, and a committed `.tfvars` file. They also check that `~/Desktop` and `~/Documents` files, shell file backups, dumps, tool folders, a workspace credentials file, case variants outside the allowed folders such as `~/.AWS/credentials`, and secret files inside the clones are denied. V3 and V2 writes are limited to `/tmp/BLUE-*/drafts/**`, `manifest.txt`, and `deployed.tsv` and deny the `wt/` worktrees, the `infra/` clones, `.git` paths, and `..` paths (a written git config would make an allowed git command run a program), checked with `.git`, case-variant, `./`, `drafts/../`, and `/private/tmp` cases, and V2 also denies home, `/opt`, and `/usr/local`. It names each GitHub, Atlassian, and Grafana tool, lists no `code` tool, and denies `kirocrew-core/*` and `kirocrew-cron/*`. Its `prompt` field has the `Follow blue-kc-release-review.md for the steps.` line, the verdict line rule, and the same verdict names as the prompt file.
 
 `tests/test_flaky_tests.py` holds `unittest` tests for the `flaky-tests` script. They use synthetic rows and a fake HTTP opener, so they need no network or token, and run on the system Python:
 
