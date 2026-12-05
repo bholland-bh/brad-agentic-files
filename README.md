@@ -36,8 +36,8 @@ The build fails on an unknown fragment, and on any `agents/*.json` file that has
 
 | Agent | Model | Role |
 | -- | -- | -- |
-| `blue-kc` | `claude-sonnet-5.5` | Main KiroCrew agent and the only one that delegates. Does ops and research work, and runs the pipeline with `spawn_run` |
-| `blue-kc-planner` | `claude-opus-5.5` | Investigates, asks clarifying questions, and returns an implementation plan to `blue-kc`. No write tool, read-only shell, never spawns agents |
+| `blue-kc-orchestrator` | `claude-sonnet-5.5` | Main KiroCrew agent and the only one that delegates. Does ops and research work, and runs the pipeline with `spawn_run` |
+| `blue-kc-planner` | `claude-opus-5.5` | Investigates, asks clarifying questions, and returns an implementation plan to `blue-kc-orchestrator`. No write tool, read-only shell, never spawns agents |
 | `blue-kc-dev` | `claude-sonnet-5.5` | Implementer: runs pre-commit and the repo's local checks before it commits, then commits. Never pushes or opens PRs (workflow in `agents/prompts/blue-kc-dev.md`). Only the atlassian, aws-knowledge, github, and opentofu MCP servers |
 | `blue-kc-reviewer` | `claude-opus-5.5` | Read-only check of the branch diff against the original task and plan, for anything missed or problematic |
 | `blue-kc-security` | `claude-opus-5.5` | Read-only security review of the diff, with scanners. Runs only when the diff touches application or infrastructure files |
@@ -49,9 +49,11 @@ The build fails on an unknown fragment, and on any `agents/*.json` file that has
 
 | Runtime | Entrypoint and orchestrator | Planner | Implementer | Stage agents |
 | -- | -- | -- | -- | -- |
-| KiroCrew | `blue-kc` | `blue-kc-planner` | `blue-kc-dev` | `blue-kc-reviewer`, `blue-kc-security`, `blue-kc-test`, `blue-kc-publisher`, `blue-kc-ci-reviewer` |
+| KiroCrew | `blue-kc-orchestrator` | `blue-kc-planner` | `blue-kc-dev` | `blue-kc-reviewer`, `blue-kc-security`, `blue-kc-test`, `blue-kc-publisher`, `blue-kc-ci-reviewer` |
 
 After `./install.sh`, restart KiroCrew and confirm all eight `blue-kc*` agents appear in `~/.kiro/crew/mcp-gateway/agents/`. Rerunning `./install.sh` also removes copies in `~/.kiro/agents` of files deleted or renamed in this repo.
+
+The main agent was renamed from `blue-kc` to `blue-kc-orchestrator`. After `./install.sh`, the manifest removes the stale copy `~/.kiro/agents/blue-kc.json`. Switch the KiroCrew default agent, and any cron jobs that name `blue-kc`, to `blue-kc-orchestrator`, then restart KiroCrew.
 
 ### Kiro CLI V2 and V3 settings
 
@@ -71,14 +73,14 @@ The `atlassian`, `github`, and `aws-knowledge` MCP entries must be identical in 
 
 ### pipeline
 
-`blue-kc` runs every stage with `spawn_run`, because KiroCrew refuses in-chat handoff to agents that define their own MCP servers or shell limits. No other agent spawns anything:
+`blue-kc-orchestrator` runs every stage with `spawn_run`, because KiroCrew refuses in-chat handoff to agents that define their own MCP servers or shell limits. No other agent spawns anything:
 
 ```text
-blue-kc-planner (questions, plan) -> blue-kc (relay to user, get approval) -> blue-kc-dev (implement, commit)
+blue-kc-planner (questions, plan) -> blue-kc-orchestrator (relay to user, get approval) -> blue-kc-dev (implement, commit)
   -> blue-kc-reviewer + blue-kc-security -> blue-kc-test -> blue-kc-publisher (publish, PR) -> blue-kc-ci-reviewer
 ```
 
-`blue-kc-security` runs only when the diff touches application or infrastructure files, and `blue-kc-test` only when the repo has tests. `blue-kc-dev` owns pre-commit, linters, and formatters. The gates, verdicts, fix loops, and what each stage prompt must include are in [agents/prompts/blue-kc-pipeline.md](agents/prompts/blue-kc-pipeline.md), which only `blue-kc` loads. The flow charts are in [docs/agent-flow.md](docs/agent-flow.md).
+`blue-kc-security` runs only when the diff touches application or infrastructure files, and `blue-kc-test` only when the repo has tests. `blue-kc-dev` owns pre-commit, linters, and formatters. The gates, verdicts, fix loops, and what each stage prompt must include are in [agents/prompts/blue-kc-pipeline.md](agents/prompts/blue-kc-pipeline.md), which only `blue-kc-orchestrator` loads. The flow charts are in [docs/agent-flow.md](docs/agent-flow.md).
 
 ### environment variables
 
@@ -100,11 +102,11 @@ export KIRO_GH_TOKEN=<value>
 
 A running Kiro session doesn't see new variables. Restart it after editing `~/.zshenv`.
 
-`blue-kc` runs two AWS MCP servers, one per AWS profile: `aws-pmp-nonprod` uses `ah-nonprod-pmp@hd-pmp-developer`, and `aws-pmp-prod` uses `ah-prod-pmp@hp-pmp-developer`. Both servers run with `--read-only`. Both profiles must exist in `~/.aws/config`.
+`blue-kc-orchestrator` runs two AWS MCP servers, one per AWS profile: `aws-pmp-nonprod` uses `ah-nonprod-pmp@hd-pmp-developer`, and `aws-pmp-prod` uses `ah-prod-pmp@hp-pmp-developer`. Both servers run with `--read-only`. Both profiles must exist in `~/.aws/config`.
 
 #### KiroCrew secrets vault
 
-The agent specs (`blue-kc`, `blue-kc-planner`, `blue-kc-dev`, and the stage agents that have MCP servers) read MCP credentials from the KiroCrew secrets vault instead. Their MCP `env` values use `secret://NAME`, for example:
+The agent specs (`blue-kc-orchestrator`, `blue-kc-planner`, `blue-kc-dev`, and the stage agents that have MCP servers) read MCP credentials from the KiroCrew secrets vault instead. Their MCP `env` values use `secret://NAME`, for example:
 
 ```json
 "env": {
@@ -123,7 +125,7 @@ Save each secret on the KiroCrew dashboard settings page, under the same name as
 
 Because `headers` can't use `secret://`, `github` and `scaleops` run through an `sh -c` wrapper around `mcp-remote` that reads the token from `env`.
 
-`blue-kc` also has an `agentSpawn` hook that downloads the steering file at spawn. Kiro doesn't expand `${VAR}` in hook commands, so the command runs through `zsh -c` with single quotes. zsh sources `~/.zshenv`, which must define `BLUE_STEERING_URL` and `GH_TOKEN`.
+`blue-kc-orchestrator` also has an `agentSpawn` hook that downloads the steering file at spawn. Kiro doesn't expand `${VAR}` in hook commands, so the command runs through `zsh -c` with single quotes. zsh sources `~/.zshenv`, which must define `BLUE_STEERING_URL` and `GH_TOKEN`.
 
 ### security scanners
 

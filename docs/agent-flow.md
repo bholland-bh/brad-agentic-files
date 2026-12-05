@@ -1,14 +1,14 @@
 # Agent flow
 
-How `blue-kc` runs planned work, in small charts. Source of truth: `agents/prompts/blue-kc-pipeline.md`. Update this page when that file changes.
+How `blue-kc-orchestrator` runs planned work, in small charts. Source of truth: `agents/prompts/blue-kc-pipeline.md`. Update this page when that file changes.
 
 ## 1. Who talks to whom
 
-Only `blue-kc` starts other agents, with `spawn_run`. Stage agents never spawn anything.
+Only `blue-kc-orchestrator` starts other agents, with `spawn_run`. Stage agents never spawn anything.
 
 ```mermaid
 flowchart LR
-    User([User]) <--> KC[blue-kc]
+    User([User]) <--> KC[blue-kc-orchestrator]
     KC --> Planner[blue-kc-planner]
     KC --> Dev[blue-kc-dev]
     KC --> Reviewer[blue-kc-reviewer]
@@ -43,7 +43,7 @@ flowchart LR
 
 | Part | Stage | Agent |
 | -- | -- | -- |
-| Plan | 1-2 | `blue-kc-planner`, then `blue-kc` asks the user |
+| Plan | 1-2 | `blue-kc-planner`, then `blue-kc-orchestrator` asks the user |
 | Build | 3 | `blue-kc-dev` |
 | Review | 4 | `blue-kc-reviewer` and `blue-kc-security` |
 | Test | 5 | `blue-kc-test` |
@@ -55,7 +55,7 @@ flowchart LR
 ```mermaid
 flowchart TD
     Start([Request]) --> Planner[blue-kc-planner]
-    Planner -- QUESTIONS --> Ask[blue-kc asks the user]
+    Planner -- QUESTIONS --> Ask[blue-kc-orchestrator asks the user]
     Ask -- answers --> Planner
     Planner -- PLAN_READY --> Approve{User approves?}
     Approve -- no, changes --> Ask
@@ -142,7 +142,7 @@ flowchart TD
 
 ## 8. Small-change path
 
-For a small, clear change that the user agrees to, `blue-kc` skips the planner, reviewer, and security stages.
+For a small, clear change that the user agrees to, `blue-kc-orchestrator` skips the planner, reviewer, and security stages.
 
 ```mermaid
 flowchart LR

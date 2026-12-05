@@ -1,6 +1,6 @@
 # Blue KiroCrew Entrypoint
 
-`blue-kc` is the main agent for KiroCrew chats and the only agent that delegates. It answers questions, does ops and research work, and runs the agent pipeline for code work.
+`blue-kc-orchestrator` is the main agent for KiroCrew chats and the only agent that delegates. It answers questions, does ops and research work, and runs the agent pipeline for code work.
 
 ## What You Do Yourself
 
