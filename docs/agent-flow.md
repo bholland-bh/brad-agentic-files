@@ -99,7 +99,7 @@ flowchart TD
     CI -- "CI_FAIL (also for an open CodeRabbit thread)" --> Dev([Back to blue-kc-dev])
 ```
 
-An unresolved CodeRabbit review thread gives `CI_FAIL` even when every check is green (see [CodeRabbit loop](#7a-coderabbit-loop)).
+An open CodeRabbit review thread (unresolved, with no later reply that starts with `Addressed in ` or `Dismissed: `) gives `CI_FAIL` even when every check is green. Replied threads that are still unresolved are listed for information only (see [CodeRabbit loop](#7a-coderabbit-loop)).
 
 ## 7. Fix loops
 
@@ -128,7 +128,7 @@ flowchart LR
 
 ## 7a. CodeRabbit loop
 
-Every CodeRabbit review thread is addressed or dismissed, and gets a reply on its own thread. Replies don't count toward the 3-round cap.
+Every CodeRabbit review thread is addressed or dismissed, and gets a reply on its own thread. Replies don't count toward the 3-round cap. The publisher never resolves a thread. The CI reviewer treats a thread as open until it has an `Addressed in ` or `Dismissed: ` reply, so a replied thread doesn't fail the next run.
 
 ```mermaid
 flowchart TD
