@@ -29,7 +29,7 @@ agents/build.sh --check  # fail with a diff if agents/*.json don't match the sou
 ```
 
 - `agents/src/<agent>.json` is one agent's spec. It holds everything specific to that agent: model, prompt, hooks, `resources` extras, tool lists, V2 `toolsSettings`, and V3 `permissions.rules`.
-- A prompt over 2,000 characters lives in `agents/prompts/<agent>.md` instead, loaded as a resource (`file://~/.kiro/prompts/<agent>.md`, after the `{"$splice": "resources"}` entry). The `prompt` field then keeps the role, the safety limits that must hold even if the file fails to load, a `Follow <agent>.md for the steps.` line, and the verdict line rule. Re-run `./install.sh` to install the prompt files.
+- A prompt over 2,000 characters lives in `agents/prompts/<agent>.md` instead, loaded as a resource (`file://~/.kiro/prompts/<agent>.md`, after the `{"$splice": "resources"}` entry). The `prompt` field then keeps the role, the safety limits that must hold even if the file fails to load, a `Follow <agent>.md for the steps.` line, and the verdict line rule. Re-run `./install.sh` to install the prompt files. `tests/agents.sh` fails when a source `prompt` is longer than that.
 - `agents/src/fragments/` holds the blocks that several agents share byte for byte: one file per shared MCP server entry in `mcp/`, the common `resources` globs in `resources.json`, and the read-only git `allowedCommands` in `shell-git-read.json`.
 - In a source, `{"$include": "<fragment>"}` is replaced by `agents/src/fragments/<fragment>.json`, and `{"$splice": "<fragment>"}` inside an array is replaced by the elements of that fragment's array.
 
@@ -260,6 +260,7 @@ pre-commit install
 - Every MCP `env` value is a `secret://` reference, apart from the public settings listed in the script (`CODECOV_BASE_URL` and `SUMO_API_BASE_URL`).
 - Every literal V2 `toolsSettings.shell.allowedCommands` entry (no regex metacharacters) is also a V3 shell allow match.
 - The publisher's `gh pr create` and `gh pr edit` rules accept only the exact forms and deny a list of near misses. The check applies V2 (a full regex match) and V3 (an allow glob, and no deny rule that matches without matching its `exclude` list) to each command.
+- No `agents/src/*.json` `prompt` is over the limit above (the failure names the agent and its length), and every `file://~/.kiro/prompts/<name>.md` resource has an `agents/prompts/<name>.md` file. `AGENT_SRC_DIR` and `PROMPT_DIR` point the check at a copy, which is how to confirm it can fail.
 - `blue` and `blue-planner` exist and have no `crew` key.
 - `blue` has full access: no `effect: deny` rule, exactly one `all` allow rule (its V3 full access), no shell `denyByDefault`, and `"*"` in `tools` and `allowedTools`.
 - `blue` has no V2 deny: no non-empty `denied*` list (such as `deniedPaths` or `deniedCommands`) and no `denyByDefault: true` anywhere under `toolsSettings`, and no top-level `disabledTools` or `deniedTools` key. Set `BLUE_SPEC` to a file path to run this check on a copy.

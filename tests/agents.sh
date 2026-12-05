@@ -15,6 +15,9 @@ PUBLIC_ENV='[
   "SUMO_API_BASE_URL=https://api.sumologic.com/api"
 ]'
 
+# Longest inline `prompt` an agent source may have. A longer prompt moves to agents/prompts/<agent>.md.
+PROMPT_MAX_CHARS=2000
+
 failures=0
 
 pass() { echo "PASS: $1"; }
@@ -961,6 +964,36 @@ if [ -z "$crew_missing" ]; then
   pass "every blue-kc agent is in the orchestrator's crew.availableAgents and crew.trustedAgents"
 else
   fail "every blue-kc agent is in the orchestrator's crew.availableAgents and crew.trustedAgents" "${crew_missing%$'\n'}"
+fi
+
+# (m) No agent source has a prompt over PROMPT_MAX_CHARS characters, and every
+# file://~/.kiro/prompts/<name>.md resource has a matching agents/prompts/<name>.md file.
+# AGENT_SRC_DIR and PROMPT_DIR (defaults agents/src and agents/prompts) let the check run on a mutated copy.
+AGENT_SRC_DIR="${AGENT_SRC_DIR:-agents/src}"
+PROMPT_DIR="${PROMPT_DIR:-agents/prompts}"
+long_prompts=""
+missing_prompt_files=""
+for file in "$AGENT_SRC_DIR"/*.json; do
+  name="$(basename "$file" .json)"
+  if ! length="$(jq -r '(.prompt // "") | length' "$file" 2>&1)"; then
+    long_prompts+="$name: cannot read prompt length: $length"$'\n'
+  elif [ "$length" -gt "$PROMPT_MAX_CHARS" ]; then
+    long_prompts+="$name: prompt is $length characters, over $PROMPT_MAX_CHARS (move it to $PROMPT_DIR/$name.md)"$'\n'
+  fi
+  while IFS= read -r prompt_file; do
+    [ -f "$PROMPT_DIR/$prompt_file" ] \
+      || missing_prompt_files+="$name: resource file://~/.kiro/prompts/$prompt_file has no $PROMPT_DIR/$prompt_file"$'\n'
+  done < <(jq -r '(.resources // [])[] | strings | select(startswith("file://~/.kiro/prompts/")) | ltrimstr("file://~/.kiro/prompts/")' "$file" 2>/dev/null)
+done
+if [ -z "$long_prompts" ]; then
+  pass "no agent source has a prompt over $PROMPT_MAX_CHARS characters"
+else
+  fail "no agent source has a prompt over $PROMPT_MAX_CHARS characters" "${long_prompts%$'\n'}"
+fi
+if [ -z "$missing_prompt_files" ]; then
+  pass "every file://~/.kiro/prompts/<name>.md resource has a matching $PROMPT_DIR/<name>.md"
+else
+  fail "every file://~/.kiro/prompts/<name>.md resource has a matching $PROMPT_DIR/<name>.md" "${missing_prompt_files%$'\n'}"
 fi
 
 if [ "$failures" -gt 0 ]; then
