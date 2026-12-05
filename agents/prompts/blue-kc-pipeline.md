@@ -104,9 +104,17 @@ A model that doesn't support a level ignores it. On a fix-loop round, raise `blu
 
 ## Fix Loops
 
-Findings go back to stage 3, and each fix reruns both the security gate and the test gate. Fix loops stop after 3 rounds. Then report the open findings and ask the user how to proceed.
+Findings go back to stage 3, and each fix reruns both the security gate and the test gate. The limits are in [Loop Limits](#loop-limits).
 
 Branch policy (linear history, rebase, force-push, merge commits) is in the `git.md` steering. `blue-kc-dev` may rebase or amend an unpublished branch (for example to resolve a rebase `BLOCKED` from stage 6). Fix rounds on a published branch add new commits, after `blue-kc-dev` fast-forwards to the remote branch (its prompt has the steps). `blue-kc-publisher` rebases before the first push when `origin/main` has new commits and no changed files overlap, and otherwise returns `BLOCKED` so stage 3 resolves it. A published branch is brought up to date as described in [Keep Published Branches Current](#keep-published-branches-current).
+
+## Loop Limits
+
+| Loop | Limit | At the limit |
+| -- | -- | -- |
+| Fix loop (findings back to stage 3) | 3 rounds | Report the open findings and ask the user how to proceed |
+| Branch update (`update_pull_request_branch`) | At most 2 per PR. Not counted in the 3 fix rounds | Report the behind count to the user and stop |
+| Draft PR | Not a loop | Skips stage 7 |
 
 ## Keep Published Branches Current
 
@@ -125,8 +133,7 @@ Bound the loop:
 
 - After an update, run stage 7 (`blue-kc-ci-reviewer`) once on the new head.
 - Then run `git fetch origin` and `git rev-list --left-right --count origin/main...origin/<branch>` once. If the first number is still above 0, run at most one more update (with no unpushed local commits, as above), then stage 7 again.
-- If the count is still above 0 after that, report the count to the user and stop. Don't loop.
-- These updates don't count toward the 3-round fix cap.
+- If the count is still above 0 after that, report the count to the user and stop. Don't loop. The cap is in [Loop Limits](#loop-limits).
 
 ## Stage Prompts
 

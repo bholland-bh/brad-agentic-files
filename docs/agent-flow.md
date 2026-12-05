@@ -103,7 +103,7 @@ An OPEN CodeRabbit review thread gives `CI_FAIL` even when every check is green.
 
 ## 7. Fix loops
 
-Almost every problem goes back to `blue-kc-dev`. Each fix reruns the security gate and the test gate. A loop stops after 3 rounds, then `blue-kc` reports the open findings and asks the user.
+Almost every problem goes back to `blue-kc-dev`. Each fix reruns the security gate and the test gate. The limits are in [Loop Limits](../agents/prompts/blue-kc-pipeline.md#loop-limits).
 
 | Stage | Verdict | Goes to |
 | -- | -- | -- |
