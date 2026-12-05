@@ -69,6 +69,7 @@
         "uv run( .*)?",
         "uv sync( .*)?",
         "pyenv exec( .*)?",
+        "bats (tests/|tests/[A-Za-z0-9_-]+\\.bats( tests/[A-Za-z0-9_-]+\\.bats)*)",
         "pip install -r [A-Za-z0-9_./-]+",
         "tofu validate( .*)?",
         "tofu init -backend=false( .*)?",
@@ -176,6 +177,7 @@
           "uv sync",
           "pyenv exec *",
           "pyenv exec",
+          "bats tests/*",
           "pip install -r *",
           "tofu validate *",
           "tofu validate",
@@ -289,6 +291,25 @@
       {
         "capability": "shell",
         "match": [
+          "bats*;*",
+          "bats*|*",
+          "bats*&*",
+          "bats*>*",
+          "bats*<*",
+          "bats*$*",
+          "bats*`*",
+          "bats*\n*",
+          "bats*(*",
+          "bats*..*",
+          "bats* /*",
+          "bats* ~*",
+          "bats* -*"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "shell",
+        "match": [
           "*mise use*",
           "*mise set*",
           "*mise settings*",
@@ -323,6 +344,7 @@
           "RAILS_ENV=test bundle exec rspec",
           "RAILS_ENV=test bundle exec rspec *",
           "agents/build.sh --check",
+          "bats tests/*",
           "brew services list",
           "bundle exec parallel_rspec",
           "bundle exec parallel_rspec *",

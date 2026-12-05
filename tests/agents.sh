@@ -560,6 +560,70 @@ check_shell_rules "$TEST_AGENT" '[
   "uv run pytest mise plugins install x"
 ]'
 
+# (g5) The test agent runs `bats` only on `tests/<name>.bats` files (one or more) or on the
+# `tests/` directory, called directly through the mise shim. It has no option (`-f`, `-r`, and
+# `--help` are denied), no absolute or `..` path, no env prefix (`CI=true bats ...` is denied, as
+# g3 allows no env prefix except RAILS_ENV=test), and no shell metacharacter. V3 can only say
+# `bats tests/*`, so V3 denies the metacharacters, `..`, ` /`, ` ~`, and ` -` after `bats`. It
+# can't limit a path to `tests/<name>.bats`, so the V2 regex is the gate for that and the last
+# list is checked against V2 only.
+check_shell_rules "$TEST_AGENT" '[
+  "bats tests/node-lint.bats",
+  "bats tests/node-lint.bats tests/bundle-exec.bats",
+  "bats tests/maven.bats",
+  "bats tests/a_b-C1.bats",
+  "bats tests/"
+]' '[
+  "bats",
+  "bats tests",
+  "bats /etc/passwd",
+  "bats ../x.bats",
+  "bats tests/../../x.bats",
+  "bats tests/a.bats ../x.bats",
+  "bats ~/x.bats",
+  "bats tests/a.bats ~/x.bats",
+  "bats tests/a.bats /etc/passwd",
+  "bats tests/a.bats; rm -rf /",
+  "bats tests/a.bats && id",
+  "bats tests/a.bats & id",
+  "bats tests/a.bats | sh",
+  "bats tests/a.bats > /tmp/x",
+  "bats tests/a.bats < /tmp/x",
+  "bats tests/a.bats\nid",
+  "bats tests/$(id).bats",
+  "bats tests/$HOME.bats",
+  "bats tests/`id`.bats",
+  "bats tests/a.bats =(id)",
+  "bats --help",
+  "bats -f x tests/a.bats",
+  "bats -r tests/",
+  "bats tests/a.bats --tap",
+  "CI=true bats tests/a.bats",
+  "CI=true bats tests/",
+  "RAILS_ENV=test bats tests/a.bats",
+  "batsx tests/a.bats",
+  "x/bats tests/a.bats",
+  "/usr/bin/bats tests/a.bats",
+  "mise exec -- bats tests/a.bats"
+]' "test agent runs bats only on tests/<name>.bats files or the tests/ directory, with no option, env prefix, absolute path, or metacharacter"
+
+# The V2 regex alone limits each bats argument to tests/<name>.bats (V3 allows `bats tests/*`),
+# so each of these must be denied by V2.
+v2_bats_leaks="$(jq -r '
+  ["bats tests/a.bats other/x.bats", "bats tests/a.bats extra.txt", "bats tests/a.txt", "bats tests/.bats", "bats tests/sub/a.bats",
+   "bats tests/a.bats tests/", "bats tests/ tests/a.bats", "bats tests/a b.bats", "bats tests/a*.bats", "bats tests/a?.bats",
+   "bats tests/{a,b}.bats", "bats tests/a.bats\u0027", "bats tests/\u0027a\u0027.bats", "bats tests/a.bats\\\\", "bats tests/a.bats\ttests/b.bats",
+   "bats  tests/a.bats", "bats tests/a.bats ", "bats tests/a.bats\n"] as $cases
+  | (.toolsSettings.shell.allowedCommands) as $rules
+  | $cases[] | . as $c | select([$rules[] | select(. as $r | $c | test("\\A(" + $r + ")\\z"))] | length > 0)
+  | "V2 should deny: \(.)"
+' "$TEST_AGENT" 2>&1)"
+if [ -z "$v2_bats_leaks" ]; then
+  pass "test agent V2 regex limits each bats argument to tests/<name>.bats"
+else
+  fail "test agent V2 regex limits each bats argument to tests/<name>.bats" "$v2_bats_leaks"
+fi
+
 # (h) A read-only triage agent can read only its skill folder. An fs_read allow rule and
 # `read.allowedPaths` only skip the approval prompt, and a path that no rule matches is read once
 # approval is automatic. So a V3 hard deny covers every other path (deny beats allow, and an
