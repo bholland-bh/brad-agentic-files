@@ -434,6 +434,16 @@ else
     fail "blue has full access: no deny rule, one all allow rule, no shell denyByDefault, all tools in V2" "agents/blue.json must have no effect: deny rule, exactly one {\"capability\": \"all\", \"effect\": \"allow\"} rule without match or exclude, no shell denyByDefault: true, and \"*\" in tools and allowedTools"
   fi
 
+  # blue also has no V2 deny: no non-empty `denied*` list (`deniedPaths`, `deniedCommands`) and no
+  # `denyByDefault: true` anywhere under toolsSettings, and no top-level `disabledTools` or
+  # `deniedTools` key. BLUE_SPEC (default agents/blue.json) lets the check run on a mutated copy.
+  BLUE_SPEC="${BLUE_SPEC:-agents/blue.json}"
+  if jq -e '([.toolsSettings | .. | objects | to_entries[] | select((.key | test("^denied")) and ((.value // []) | length > 0))] | length == 0) and ([.toolsSettings | .. | objects | select(.denyByDefault == true)] | length == 0) and ((keys | map(select(. == "disabledTools" or . == "deniedTools")) | length) == 0)' "$BLUE_SPEC" >/dev/null 2>&1; then
+    pass "blue has no V2 deny: no denied* list or denyByDefault under toolsSettings, no disabledTools or deniedTools"
+  else
+    fail "blue has no V2 deny: no denied* list or denyByDefault under toolsSettings, no disabledTools or deniedTools" "$BLUE_SPEC must have no non-empty denied* key (such as deniedPaths or deniedCommands) or denyByDefault: true under toolsSettings, and no top-level disabledTools or deniedTools"
+  fi
+
   # (h) blue-planner is read-only in V2 and V3: no fs_write allow rule, an empty V2 write path list,
   # a shell that denies by default, and no write, build, or scanner command in either shell list.
   PLANNER=agents/blue-planner.json
