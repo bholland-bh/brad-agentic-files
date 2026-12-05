@@ -47,7 +47,9 @@
         "mise exec( .*)?",
         "brew services list",
         "pg_isready( .*)?",
-        "valkey-cli ping"
+        "valkey-cli ping",
+        "tests/agents\\.sh",
+        "agents/build\\.sh --check"
       ]
     },
     "write": {
@@ -116,7 +118,9 @@
           "brew services list",
           "pg_isready *",
           "pg_isready",
-          "valkey-cli ping"
+          "valkey-cli ping",
+          "tests/agents.sh",
+          "agents/build.sh --check"
         ],
         "effect": "allow"
       },
@@ -154,6 +158,7 @@
         ],
         "exclude": [
           "./gradlew",
+          "agents/build.sh --check",
           "./gradlew *",
           "brew services list",
           "bundle exec parallel_rspec",
@@ -209,6 +214,7 @@
           "tofu test *",
           "tofu validate",
           "tofu validate *",
+          "tests/agents.sh",
           "valkey-cli ping",
           "yarn",
           "yarn *"
