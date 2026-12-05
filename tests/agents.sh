@@ -278,8 +278,9 @@ else
   fail "flaky triage agent V2 regex denies unknown flags and extra words" "$v2_leaks"
 fi
 
-# (g2) The test agent runs webpacker, shakapacker, rails, rubocop, brakeman, sam validate, and a
-# few Python commands (pytest, `python -m unittest`, uv, pyenv, poetry), and nothing near them.
+# (g2) The test agent runs webpacker, shakapacker, rails, and a few Python commands (pytest,
+# `python -m unittest`, uv, pyenv, poetry), and nothing near them. It runs no linter or static
+# check (rubocop, brakeman, sam validate): blue-kc-dev owns those, so they are denied.
 # It never runs an absolute interpreter path such as /usr/bin/python3, so a project's version
 # manager picks the Python. The pip rule is a V2 regex that accepts only `pip install -r <file
 # name>`. V3 can only say `pip install -r *`, plus a deny on `pip install -r * *` for extra
@@ -290,14 +291,8 @@ check_shell_rules "$TEST_AGENT" '[
   "./bin/webpacker compile",
   "./bin/shakapacker",
   "./bin/shakapacker compile",
-  "bundle exec rubocop",
-  "bundle exec rubocop app spec",
   "bundle exec rails",
   "bundle exec rails db:schema:load",
-  "bundle exec brakeman",
-  "bundle exec brakeman -q --no-pager",
-  "sam validate",
-  "sam validate --lint",
   "poetry install",
   "poetry install --no-root",
   "poetry run pytest",
@@ -322,14 +317,13 @@ check_shell_rules "$TEST_AGENT" '[
   "bin/shakapacker",
   "x/bin/webpacker",
   "x/bin/shakapacker",
-  "bundle exec rubocop; rm x",
-  "bundle exec rubop",
-  "bundle exec rubocopx",
-  "bundle exec rubocop-x",
   "bundle exec railsx",
-  "bundle exec brakemanx",
-  "sam validatex",
   "sam deploy",
+  "bundle exec rubocop",
+  "bundle exec brakeman",
+  "bundle exec brakeman -w2",
+  "sam validate",
+  "sam validate --lint",
   "poetry runx pytest",
   "poetry installx",
   "poetry run python x.py",
@@ -355,7 +349,7 @@ check_shell_rules "$TEST_AGENT" '[
   "make test",
   "yamllint .",
   "kubectl get pods"
-]' "test agent runs webpacker, shakapacker, rails, rubocop, brakeman, sam validate, Python test commands (python and python3 -m unittest, uv, pyenv), and denies absolute interpreter paths"
+]' "test agent runs webpacker, shakapacker, rails, Python test commands (python and python3 -m unittest, uv, pyenv), and denies linters (rubocop, brakeman, sam validate) and absolute interpreter paths"
 
 # V3 denies extra words after `pip install -r <file>` but can't limit a chain written without a
 # space (`a&&rm x`), a substitution, or the characters in the file name, so the V2 regex also
