@@ -568,9 +568,9 @@ check_shell_rules "$TEST_AGENT" '[
 # can't limit a path to `tests/<name>.bats`, so the V2 regex is the gate for that and the last
 # list is checked against V2 only.
 check_shell_rules "$TEST_AGENT" '[
-  "bats tests/node-lint.bats",
-  "bats tests/node-lint.bats tests/bundle-exec.bats",
-  "bats tests/maven.bats",
+  "bats tests/a.bats",
+  "bats tests/b-c.bats tests/one.bats",
+  "bats tests/one.bats",
   "bats tests/a_b-C1.bats",
   "bats tests/"
 ]' '[
@@ -594,6 +594,7 @@ check_shell_rules "$TEST_AGENT" '[
   "bats tests/$HOME.bats",
   "bats tests/`id`.bats",
   "bats tests/a.bats =(id)",
+  "bats tests/a.bats =somescript",
   "bats --help",
   "bats -f x tests/a.bats",
   "bats -r tests/",

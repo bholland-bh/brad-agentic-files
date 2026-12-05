@@ -303,7 +303,8 @@
           "bats*..*",
           "bats* /*",
           "bats* ~*",
-          "bats* -*"
+          "bats* -*",
+          "bats* =*"
         ],
         "effect": "deny"
       },
