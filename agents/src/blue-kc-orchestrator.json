@@ -4,34 +4,10 @@
       "$include": "mcp/atlassian"
     },
     "aws-pmp-nonprod": {
-      "disabled": false,
-      "command": "uvx",
-      "timeout": 100000,
-      "transport": "stdio",
-      "args": [
-        "mcp-proxy-for-aws@latest",
-        "https://aws-mcp.us-east-1.api.aws/mcp",
-        "--profile",
-        "ah-nonprod-pmp@hd-pmp-developer",
-        "--metadata",
-        "AWS_REGION=us-east-1",
-        "--read-only"
-      ]
+      "$include": "mcp/aws-pmp-nonprod"
     },
     "aws-pmp-prod": {
-      "disabled": false,
-      "command": "uvx",
-      "timeout": 100000,
-      "transport": "stdio",
-      "args": [
-        "mcp-proxy-for-aws@latest",
-        "https://aws-mcp.us-east-1.api.aws/mcp",
-        "--profile",
-        "ah-prod-pmp@hp-pmp-developer",
-        "--metadata",
-        "AWS_REGION=us-east-1",
-        "--read-only"
-      ]
+      "$include": "mcp/aws-pmp-prod"
     },
     "aws-knowledge": {
       "$include": "mcp/aws-knowledge"

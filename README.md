@@ -36,6 +36,8 @@ The build fails on an unknown fragment, and on any `agents/*.json` file that has
 
 | Agent | Model | Role |
 | -- | -- | -- |
+| `blue` | `claude-opus-5.5` | Plain Kiro CLI agent, not a KiroCrew agent. Full access by the user's decision: all tools and commands, read and write under `~/**`, and no deny rule in V2 or V3. Works directly with the user and never delegates. Same MCP servers as `blue-kc-orchestrator` |
+| `blue-planner` | `claude-opus-5.5` | Plain Kiro CLI planner that talks to the user directly. Read-only for files, shell, GitHub, and Atlassian in V2 and V3 (no write tool or `code` tool, `fs_write` denied, shell limited to a read-only list with output redirection, command substitution, a lone `&`, and newlines denied, and quotes, backslashes, `$`, and `{` denied in `git diff`, `git log`, and `git show` so `--output` can't be hidden, named read-only GitHub and Atlassian tools). The other MCP servers are allowed whole, so only the prompt limits them (see [docs/agent-design.md](docs/agent-design.md#blue-and-blue-planner)). Hands an approved plan to `blue` |
 | `blue-kc-orchestrator` | `claude-sonnet-5.5` | Main KiroCrew agent and the only one that delegates. Does ops and research work, and runs the pipeline with `spawn_run` |
 | `blue-kc-planner` | `claude-opus-5.5` | Investigates, asks clarifying questions, and returns an implementation plan to `blue-kc-orchestrator`. No write tool, read-only shell, never spawns agents |
 | `blue-kc-dev` | `claude-sonnet-5.5` | Implementer: runs pre-commit and the repo's local checks before it commits, then commits. Never pushes or opens PRs (workflow in `agents/prompts/blue-kc-dev.md`). Only the atlassian, aws-knowledge, github, and opentofu MCP servers |
@@ -52,6 +54,13 @@ The build fails on an unknown fragment, and on any `agents/*.json` file that has
 | -- | -- | -- | -- | -- |
 | KiroCrew | `blue-kc-orchestrator` | `blue-kc-planner` | `blue-kc-dev` | `blue-kc-reviewer`, `blue-kc-security`, `blue-kc-test`, `blue-kc-publisher`, `blue-kc-ci-reviewer` |
 | KiroCrew, scheduled | `blue-kc-orchestrator` (cron) |  |  | `blue-kc-flaky-triage` |
+| Kiro CLI | `blue` | `blue-planner` | `blue` | none |
+
+The `blue-kc*` agents are for KiroCrew only. `blue` and `blue-planner` are plain Kiro CLI agents: they have no `crew` block, don't use `spawn_run`, and don't return `QUESTIONS` or `PLAN_READY` verdict lines. `install.sh` installs them with the others, because it copies every `agents/*.json` file, so it needs no change. To make `blue` the default agent in Kiro CLI:
+
+```shell
+kiro-cli settings --global chat.defaultAgent blue
+```
 
 After `./install.sh`, restart KiroCrew and confirm all nine `blue-kc*` agents appear in `~/.kiro/crew/mcp-gateway/agents/`. Rerunning `./install.sh` also removes copies in `~/.kiro/agents` of files deleted or renamed in this repo.
 
@@ -68,6 +77,8 @@ kiro-cli settings chat.enableAutoAgentUpgrade false
 ```
 
 After `./install.sh`, smoke test the publisher once (`git status`, then `gh pr list`) to confirm the V3 rules don't block every command. This is unverified offline.
+
+After `./install.sh`, smoke test `blue-planner` once: `git status` runs, and a file write and `echo hi` are denied. This is unverified offline.
 
 ### shared MCP entries
 
@@ -104,7 +115,7 @@ export KIRO_GH_TOKEN=<value>
 
 A running Kiro session doesn't see new variables. Restart it after editing `~/.zshenv`.
 
-`blue-kc-orchestrator` runs two AWS MCP servers, one per AWS profile: `aws-pmp-nonprod` uses `ah-nonprod-pmp@hd-pmp-developer`, and `aws-pmp-prod` uses `ah-prod-pmp@hp-pmp-developer`. Both servers run with `--read-only`. Both profiles must exist in `~/.aws/config`.
+`blue-kc-orchestrator` and `blue` each run two AWS MCP servers, one per AWS profile, defined once in `agents/src/fragments/mcp/`: `aws-pmp-nonprod` uses `ah-nonprod-pmp@hd-pmp-developer`, and `aws-pmp-prod` uses `ah-prod-pmp@hp-pmp-developer`. Both servers run with `--read-only`. Both profiles must exist in `~/.aws/config`.
 
 #### KiroCrew secrets vault
 
@@ -127,7 +138,7 @@ Save each secret on the KiroCrew dashboard settings page, under the same name as
 
 Because `headers` can't use `secret://`, `github` and `scaleops` run through an `sh -c` wrapper around `mcp-remote` that reads the token from `env`.
 
-`blue-kc-orchestrator` also has an `agentSpawn` hook that downloads the steering file at spawn. Kiro doesn't expand `${VAR}` in hook commands, so the command runs through `zsh -c` with single quotes. zsh sources `~/.zshenv`, which must define `BLUE_STEERING_URL` and `GH_TOKEN`.
+`blue-kc-orchestrator`, `blue`, and `blue-planner` each have an `agentSpawn` hook that downloads the steering file at spawn. Kiro doesn't expand `${VAR}` in hook commands, so the command runs through `zsh -c` with single quotes. zsh sources `~/.zshenv`, which must define `BLUE_STEERING_URL` and `GH_TOKEN`.
 
 ### weekly flaky test report
 
@@ -165,7 +176,7 @@ mise use -g gitleaks osv-scanner pipx:semgrep
 
 Skills live in `skills/<name>/SKILL.md` and are installed by `npx skills`, not by `./install.sh`. Current skills:
 
-- `cab`: creating CAB change tickets (moved here from `steering/`, so an agent loads it only when a CAB task needs it; every `blue-kc*` agent lists the skill globs).
+- `cab`: creating CAB change tickets (moved here from `steering/`, so an agent loads it only when a CAB task needs it; every agent lists the skill globs).
 - `flaky-tests`: finding flaky and always-failing tests from Codecov test analytics, with a stdlib-only Python script, a cause reference, and the one-ticket-per-application report format. Used by `blue-kc-flaky-triage`.
 
 ### install
@@ -217,6 +228,16 @@ pre-commit install
 - Every MCP `env` value is a `secret://` reference, apart from the public settings listed in the script (`CODECOV_BASE_URL` and `SUMO_API_BASE_URL`).
 - Every literal V2 `toolsSettings.shell.allowedCommands` entry (no regex metacharacters) is also a V3 shell allow match.
 - The publisher's `gh pr create` and `gh pr edit` rules accept only the exact forms and deny a list of near misses. The check applies V2 (a full regex match) and V3 (an allow glob, and no deny rule that matches without matching its `exclude` list) to each command.
+- `blue` and `blue-planner` exist and have no `crew` key.
+- `blue` has full access: no `effect: deny` rule, exactly one `all` allow rule (its V3 full access), no shell `denyByDefault`, and `"*"` in `tools` and `allowedTools`.
+- `blue-planner` is read-only: no V3 `fs_write` allow rule, a V3 `fs_write` deny that matches every path, an empty V2 `write.allowedPaths` with no `write` tool, and a shell that denies by default with an `allowedCommands` list.
+- `blue-planner`'s shell lists contain no write, build, or scanner command, no `rg`, no `gh auth status` with arguments, and no open-ended `git branch` or `git remote` entry (V2 and V3). The check recognises an entry in the V3 form (`sed *`) and in the V2 form (`sed( [^<>$`;|&\\n\]\*)?\`).
+- `blue-planner` lists no bare `@atlassian` or `@github` in `tools` or `allowedTools`, and no `code` tool.
+- `blue-planner`'s V3 `mcp` allow rule has no `github/*`, `atlassian/*`, or `*`, and its `github/*` and `atlassian/*` denies each have an `exclude` list equal to the named tools of that server.
+- `blue-planner`'s V3 shell deny on `*` has an `exclude` list equal to its V3 shell allow list. The check applies the V3 rule (a deny fires when a command matches a glob and none of the `exclude` globs) to every allow form and to a list of commands that must be denied, with one case for each write, build, scanner, and `gh` write command the shell-list check names (such as `sed`, `curl`, `tee`, `cp`, `mv`, `rm`, `touch`, `mkdir`, `chmod`, `npm`, `mvn`, `git add`, `git commit`, `git reset`, `git checkout`, `git config`, `rg --pre`, and `gh auth status --show-token`) and `git diff --output=<file>`. It also checks that commands that start with an allowed command but redirect output or substitute a command (`cat a > ~/x`, `ls $(touch y)`, a backtick form, and process substitution) or chain one with a lone `&` or a newline (`cat a & rm x`) are denied. A third group hides `--output` from a text match with quotes, a backslash, an unset variable, and brace expansion (`git log --'out'put=<file>`, `git log --o\utput=<file>`, `git log --o${E}utput=<file>`, `git diff --{o..o}utput=<file>`), and must be denied too. The cost, `git log --format='%h %s'` or `HEAD@{u}` denied while `--oneline` and `--format=%h` still work, is in the same list, and so are the allowed forms.
+- `blue-planner`'s V2 `allowedCommands` regexes accept every V3 shell allow form and the allowed git forms, and reject the write, `--output`, quoting, redirection, substitution, lone `&`, and newline cases. Every command in the deny list is also checked on its own against the V2 list, so a write command added to V2 fails even if the shell-list check doesn't recognise its entry.
+- `blue` and `blue-planner` have the same `agentSpawn` hook, with the URL read from an env var.
+- `blue` and `blue-planner` have no literal URL beyond the shared MCP entries.
 - The flaky triage agent's shell rules accept only the `flaky-tests` script with its own flags and a restricted value charset, and deny near misses (other interpreters, other scripts, shell metacharacters, path values), checked with the same V2 and V3 evaluation. The deny cases include zsh process substitution, a glob qualifier, `=` forms, and newline-joined commands, and the command without `-I`. A second check confirms the V2 regex rejects unknown flags and extra words, which V3 can't express. Two more checks cover its reads: the V3 `fs_read` hard deny leaves only `~/.agents/skills/flaky-tests/**` readable (sample paths under the skill folder pass, and secret-holding paths, `..` traversal paths and everything else are denied), and V2 `read.deniedPaths` lists the secret-holding locations. They check the rules as written, not whether KiroCrew enforces them.
 
 `tests/test_flaky_tests.py` holds `unittest` tests for the `flaky-tests` script. They use synthetic rows and a fake HTTP opener, so they need no network or token, and run on the system Python:
