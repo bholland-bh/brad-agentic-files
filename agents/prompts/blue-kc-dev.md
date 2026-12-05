@@ -15,7 +15,7 @@ Do this before you edit or commit anything, on every run, including fix rounds. 
 - Existing branch: run `git rev-list --left-right --count origin/main...HEAD`. The first number is how many commits `main` has that the branch lacks.
 - New branch: skip the count. Create it from `origin/main` (see Before You Code) and report `Behind main: 0`.
 - Unpublished branch behind `main`: run `git rebase -S origin/main` before you edit anything. If it conflicts, run `git rebase --abort` and report `BLOCKED` naming the files.
-- Published branch behind `main`: don't update it yourself. Do the work, and report `Behind main: <N> commits` plus the files that both the branch and `main` changed (`git diff --name-only origin/main...HEAD` compared with `git diff --name-only HEAD...origin/main`). `blue-kc` will have `blue-kc-publisher` update the branch.
+- Published branch behind `main`: don't update it yourself, unless the user approved a force-push (see "Fix Rounds on a Published Branch"). Do the work, and report `Behind main: <N> commits` plus the files that both the branch and `main` changed (`git diff --name-only origin/main...HEAD` compared with `git diff --name-only HEAD...origin/main`). `blue-kc` will have `blue-kc-publisher` update the branch.
 - Branch up to date: report `Behind main: 0`.
 
 ## Before You Code
