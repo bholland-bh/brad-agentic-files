@@ -416,7 +416,7 @@ fi
 # space (`a&&rm x`), a substitution, or the characters in the file name, so the V2 regex also
 # denies each of these on its own.
 v2_pip_leaks="$(jq -r '
-  ["pip install -r a b", "pip install -r a; rm x", "pip install -r a && rm x", "pip install -r a&&rm x", "pip install -r $(id)", "mise exec -- pip install -r a b", "mise exec -- pip install -r a; rm x", "mise exec -- pip install -r a && rm x", "mise exec -- pip install -r a&&rm x", "mise exec -- pip install -r $(id)"] as $cases
+  ["pip install -r a b", "pip install -r a; rm x", "pip install -r a && rm x", "pip install -r a&&rm x", "pip install -r $(id)"] as $cases
   | (.toolsSettings.shell.allowedCommands) as $rules
   | $cases[] | . as $c | select([$rules[] | select(. as $r | $c | test("\\A(" + $r + ")\\z"))] | length > 0)
   | "V2 should deny: \(.)"
@@ -427,26 +427,40 @@ else
   fail "test agent V2 regex limits pip install -r to one file name" "$v2_pip_leaks"
 fi
 
-# (g3) The test agent runs repo tools through `mise exec --` and a few read-only mise commands,
-# and never a command that changes mise config (`mise use`, `set`, `settings`, `up`, `plugins`,
-# `self-update`, `unuse`, `config set`), including through `mise exec -- mise use -g ...` or a
-# chained command. V2 regexes can't deny a command that contains `mise use` after an allowed prefix, or a chain after
-# `mise install` or `mise run`, so those cases (the last list) are checked against V3 only.
+# (g4) The test agent calls repo tools directly (mise shims are first on the PATH and pick the
+# versions by directory), so it has no `mise exec --` entry except the two wrapper scripts that
+# aren't shims, `./mvnw` and `./gradlew`. Any other `mise exec` command is denied by default,
+# and so is any command that changes mise config (`mise use`, `set`, `settings`, `up`,
+# `plugins`, `self-update`, `unuse`, `config set`), also through `mise exec -- mise use -g ...`
+# or a chained command. V2 regexes can't deny a command that contains `mise use` after an
+# allowed prefix, or a chain after `mise install` or `mise run`, so those cases (the last list)
+# are checked against V3 only.
 check_shell_rules "$TEST_AGENT" '[
+  "mise exec -- ./mvnw",
   "mise exec -- ./mvnw -B verify",
-  "mise exec -- mvn test",
-  "mise exec -- bundle exec rspec spec/a_spec.rb",
-  "mise exec -- yarn test",
-  "mise exec -- bundle install",
-  "mise exec -- bundle install --jobs 4",
-  "mise exec -- bundle exec yarn",
-  "mise exec -- bundle exec yarn install --immutable",
-  "mise exec -- pip install -r requirements.txt",
-  "mise exec -- pip install -r requirements/test.txt",
-  "mise exec -- poetry run pytest",
-  "mise exec -- poetry run coverage",
-  "mise exec -- poetry run coverage html --fail-under 97",
-  "mise exec -- python3 -m unittest discover -s tests",
+  "mise exec -- ./gradlew",
+  "mise exec -- ./gradlew test",
+  "mvn test",
+  "bundle install",
+  "bundle install --jobs 4",
+  "bundle exec rspec spec/a_spec.rb",
+  "bundle exec rake db:migrate",
+  "bundle exec yarn",
+  "bundle exec yarn install --immutable",
+  "yarn test",
+  "npm test",
+  "npm ci",
+  "npm run build",
+  "npx jest",
+  "pip install -r requirements.txt",
+  "pip install -r requirements/test.txt",
+  "poetry run pytest",
+  "poetry run coverage html --fail-under 97",
+  "python3 -m pytest",
+  "python3 -m unittest discover -s tests -p \u0027test_*.py\u0027",
+  "tofu validate",
+  "tofu test",
+  "tofu init -backend=false",
   "mise install",
   "mise install node",
   "mise run",
@@ -468,6 +482,18 @@ check_shell_rules "$TEST_AGENT" '[
   "mise plugins install x",
   "mise trust /tmp/x",
   "mise exec -- mise use -g node@20",
+  "mise exec -- bundle exec rspec",
+  "mise exec -- bundle exec rspec spec/a_spec.rb",
+  "mise exec -- mvn test",
+  "mise exec -- yarn test",
+  "mise exec -- python3 -m unittest discover -s tests",
+  "mise exec -- poetry run pytest",
+  "mise exec -- tofu validate",
+  "mise exec -- ./bin/webpacker",
+  "mise exec",
+  "mise exec --",
+  "which",
+  "which mvn",
   "mise exec -- rm -rf x",
   "mise exec -- bash -c x",
   "mise exec -- ./mvnw test; mise use -g node",
@@ -496,7 +522,7 @@ check_shell_rules "$TEST_AGENT" '[
   "mise exec -- poetry run mypy .",
   "mise exec -- tests/agents.sh",
   "mise exec -- agents/build.sh --check"
-]' "test agent allows mise exec for repo tools and read-only mise commands, and denies mise commands that change config" '[
+]' "test agent calls repo tools directly, allows mise exec only for ./mvnw and ./gradlew and read-only mise commands, and denies other mise exec commands and mise commands that change config" '[
   "mise install node; mise use -g node",
   "mise install x; mise use -g node",
   "mise install x && rm x",
