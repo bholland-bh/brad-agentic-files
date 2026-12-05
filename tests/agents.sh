@@ -390,7 +390,7 @@ else
   # or add remotes), rg (its --pre option runs a program), and gh auth status with arguments (its
   # --show-token option prints the token). V2 entries are regexes and V3 entries are globs, so both
   # forms are listed. A V2 entry names its command and then opens an optional argument group, as in
-  # `sed( [^<>$`;|&\n]*)?`, so each command group ends in `( |\(|$)`: a space (V3 `sed *`), a `(`
+  # `sed( [^<>$`;|&\n(]*)?`, so each command group ends in `( |\(|$)`: a space (V3 `sed *`), a `(`
   # (V2), or the end. The last group is the open-ended `git branch`, `git remote`, and
   # `gh auth status` entries in the V3 form (` *`) and the V2 forms (` .*`, ` [^...]*`, ` [^...]+`,
   # and the same inside an optional or repeated group), so a character-class entry is recognised.
@@ -610,7 +610,12 @@ else
   # the allow globs and the V2 regexes accept the base command, so only the V3 redirection and
   # substitution deny and the argument class in the V2 regexes can stop them. `2>/dev/null` and
   # a `>` inside a quoted argument are denied too, which is the cost of this rule. A lone `&` and a
-  # newline are covered the same way, in case V3 doesn't split a command on them.
+  # newline are covered the same way, in case V3 doesn't split a command on them. zsh also runs a
+  # command from `=(<command>)` and from a glob qualifier such as `*(e:<command>:)` (in zsh 5.9
+  # `cat =(touch f)` and `ls *(e:touch f:)` created the file), and `*(+f)` calls a function, so
+  # these cases cover them, with the other qualifier spellings that also ran a command. A `(`
+  # anywhere in an argument is denied in V3, and the V2 argument class excludes it, which also
+  # denies a parenthesis in a quoted jq filter or grep pattern (`jq map(.a) f`).
   PLANNER_INJECTION_CASES='[
     "cat a > ~/x",
     "head a >> ~/x",
@@ -622,7 +627,17 @@ else
     "cat a & rm x",
     "ls & touch y",
     "ls a\ntouch y",
-    "cat a\nrm x"
+    "cat a\nrm x",
+    "cat =(touch f)",
+    "cat a =(true)",
+    "ls *(e:touch f:)",
+    "ls *(e:\"touch f\":)",
+    "ls *(.e:touch f:)",
+    "ls *(N.e:touch f:)",
+    "ls *(e+touch f+)",
+    "ls *(+f)",
+    "jq \u0027map(.a)\u0027 f.json",
+    "grep \u0027(x)\u0027 f"
   ]'
   planner_shell="$(jq -r --argjson deny "$PLANNER_DENY_CASES" --argjson quoting "$PLANNER_QUOTING_CASES" --argjson allowok "$PLANNER_ALLOW_CASES" --argjson inject "$PLANNER_INJECTION_CASES" '
     def glob2re: gsub("(?<c>[][\\\\.()+?|^${}])"; "\\\(.c)") | gsub("\\*"; ".*") | "^" + . + "$";
@@ -656,9 +671,9 @@ else
   planner_denied="$(jq -n --argjson a "$PLANNER_DENY_CASES" --argjson b "$PLANNER_QUOTING_CASES" --argjson c "$PLANNER_INJECTION_CASES" '($a | length) + ($b | length) + ($c | length)')"
   planner_allowed="$(jq -n --argjson d "$PLANNER_ALLOW_CASES" '$d | length')"
   if [ -z "$planner_shell" ]; then
-    pass "blue-planner V3 shell denies everything outside its allow list, output redirection, command substitution, and quoting that hides --output (catch-all exclude equals the allow list): $planner_denied denied and $planner_allowed allowed commands checked"
+    pass "blue-planner V3 shell denies everything outside its allow list, output redirection, command substitution, zsh process substitution and glob qualifiers, and quoting that hides --output (catch-all exclude equals the allow list): $planner_denied denied and $planner_allowed allowed commands checked"
   else
-    fail "blue-planner V3 shell denies everything outside its allow list, output redirection, command substitution, and quoting that hides --output (catch-all exclude equals the allow list)" "$planner_shell"
+    fail "blue-planner V3 shell denies everything outside its allow list, output redirection, command substitution, zsh process substitution and glob qualifiers, and quoting that hides --output (catch-all exclude equals the allow list)" "$planner_shell"
   fi
 
   # V2: a command must fully match one allowedCommands regex (anchored). Every V3 allow form must
@@ -677,9 +692,9 @@ else
       ($inject[] | select(v2(.)) | "V2 should deny: \(.)")
   ' "$PLANNER" 2>&1)"
   if [ -z "$planner_v2" ]; then
-    pass "blue-planner V2 shell regexes accept every V3 allow form and reject the write, --output, quoting, redirection, and substitution cases"
+    pass "blue-planner V2 shell regexes accept every V3 allow form and reject the write, --output, quoting, redirection, substitution, and zsh process substitution and glob qualifier cases"
   else
-    fail "blue-planner V2 shell regexes accept every V3 allow form and reject the write, --output, quoting, redirection, and substitution cases" "$planner_v2"
+    fail "blue-planner V2 shell regexes accept every V3 allow form and reject the write, --output, quoting, redirection, substitution, and zsh process substitution and glob qualifier cases" "$planner_v2"
   fi
 
   # Both agents run the same agentSpawn hook, in the V3 array form, with the URL read from an env var.
