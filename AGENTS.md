@@ -70,6 +70,10 @@ agents/                   # Kiro agent configs, generated from agents/src/ and c
     blue-kc-dev.md        # blue-kc-dev workflow, origin/main base, IMPLEMENTED/BLOCKED verdict
     blue-kc-publisher.md  # blue-kc-publisher publish and PR rules, PUBLISHED/BLOCKED verdict
     blue-kc-planner.md    # blue-kc-planner rules and QUESTIONS/PLAN_READY verdict
+    blue-kc-test.md       # blue-kc-test steps, TESTS_PASS/TESTS_FAIL verdict
+    blue-kc-ci-reviewer.md # blue-kc-ci-reviewer steps, CodeRabbit thread rules, CI_PASS/CI_FAIL/CI_PENDING verdict
+    blue-kc-flaky-triage.md # blue-kc-flaky-triage steps and report format
+    blue-kc-renovate-triage.md # blue-kc-renovate-triage steps and report format
 docs/
   agent-flow.md           # flow charts of the blue-kc-orchestrator pipeline
   agent-design.md         # why the specs are built this way: V2 and V3 rules, shared MCP entries, publisher rules
@@ -174,6 +178,7 @@ npx skills update
 
 - `install.sh` copies files and must not create symlinks. KiroCrew refuses a symlinked agent spec (`kirocrew doctor`: "default custom agent has no installed spec"), and `kiro-cli chat --v3` skips symlinked steering files (kirodotdev/Kiro#9787). Re-run `./install.sh` after every change here, and edit this repo, never the copies in `~/.kiro`.
 - `agents/*.json` are generated. Edit `agents/src/<agent>.json` or a fragment in `agents/src/fragments/`, run `agents/build.sh`, and commit the sources and `agents/*.json` together. A hand edit to `agents/*.json` makes `agents/build.sh --check` fail. Don't put anything named `*.json` directly in `agents/` without a source: `install.sh` copies `agents/*.json` (not subdirectories), and the build rejects a spec with no source.
+- A prompt over 2,000 characters lives in `agents/prompts/<agent>.md`, loaded through the agent's `resources` (`file://~/.kiro/prompts/<agent>.md`), and the `prompt` field keeps only the role, the safety limits, a `Follow <agent>.md for the steps.` line, and the verdict line rule. Re-run `./install.sh` to install the prompt files, because the installed agent reads `~/.kiro/prompts`, not this repo.
 - The `mise-lock` hook comes from the private `bamboohealth/blue-precommit-hooks` repo, so `pre-commit` fails for anyone without access.
 - The `exclude: ^(\.md)$` on the whitespace hooks matches only a file named `.md`, so those hooks still run on markdown files.
 - Skills live in `skills/<name>/SKILL.md` (now `skills/cab` and `skills/flaky-tests`) and are installed by the `README.md` skills command, not by `install.sh`. Every `SKILL.md` must pass the Public Repository Rules before it is committed.
