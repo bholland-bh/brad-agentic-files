@@ -1,0 +1,15 @@
+{
+  "disabled": false,
+  "command": "uvx",
+  "timeout": 100000,
+  "transport": "stdio",
+  "args": [
+    "mcp-proxy-for-aws@latest",
+    "https://aws-mcp.us-east-1.api.aws/mcp",
+    "--profile",
+    "ah-nonprod-pmp@hd-pmp-developer",
+    "--metadata",
+    "AWS_REGION=us-east-1",
+    "--read-only"
+  ]
+}

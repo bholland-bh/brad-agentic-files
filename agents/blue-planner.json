@@ -1,0 +1,600 @@
+{
+  "mcpServers": {
+    "atlassian": {
+      "disabled": false,
+      "command": "npx",
+      "timeout": 120000,
+      "args": [
+        "-y",
+        "mcp-remote",
+        "https://mcp.atlassian.com/v2/mcp",
+        "--transport",
+        "http-only",
+        "--static-oauth-client-metadata",
+        "{\"scope\":\"read:me read:account offline_access email read:jira:agent-interface write:jira:agent-interface search:jira:agent-interface delete:jira:agent-interface manage:jira:agent-interface read:confluence:agent-interface write:confluence:agent-interface search:confluence:agent-interface read:jsm:agent-interface write:jsm:agent-interface read:goals:agent-interface write:goals:agent-interface read:projects:agent-interface write:projects:agent-interface read:loom:agent-interface write:loom:agent-interface read:teams:agent-interface write:teams:agent-interface read:artifacts:agent-interface write:artifacts:agent-interface read:capacity-planning:agent-interface write:capacity-planning:agent-interface read:assets:agent-interface write:assets:agent-interface\"}"
+      ]
+    },
+    "aws-knowledge": {
+      "disabled": false,
+      "url": "https://knowledge-mcp.global.api.aws"
+    },
+    "github": {
+      "disabled": false,
+      "command": "sh",
+      "timeout": 120000,
+      "args": [
+        "-c",
+        "exec npx -y mcp-remote https://api.githubcopilot.com/mcp/ --transport http-only --header \"Authorization: Bearer $GH_MCP_TOKEN\" --header \"X-MCP-Toolsets: default,actions,code_security,dependabot,secret_protection\" --header \"X-MCP-Features: mcp_apps_disable_form_deferral\""
+      ],
+      "env": {
+        "GH_MCP_TOKEN": "secret://KIRO_GH_TOKEN"
+      }
+    },
+    "grafana": {
+      "disabled": false,
+      "command": "uvx",
+      "args": [
+        "mcp-grafana",
+        "--disable-write"
+      ],
+      "env": {
+        "GRAFANA_URL": "secret://GRAFANA_URL",
+        "GRAFANA_SERVICE_ACCOUNT_TOKEN": "secret://GRAFANA_SERVICE_ACCOUNT_TOKEN"
+      }
+    },
+    "jenkins": {
+      "disabled": false,
+      "command": "uvx",
+      "timeout": 120000,
+      "transport": "stdio",
+      "args": [
+        "mcp-jenkins",
+        "--read-only"
+      ],
+      "env": {
+        "JENKINS_URL": "secret://JENKINS_URL",
+        "JENKINS_USERNAME": "secret://JENKINS_USERNAME",
+        "JENKINS_PASSWORD": "secret://JENKINS_PASSWORD"
+      }
+    },
+    "slack": {
+      "disabled": false,
+      "command": "npx",
+      "timeout": 120000,
+      "args": [
+        "-y",
+        "mcp-remote",
+        "https://mcp.slack.com/mcp",
+        "3334",
+        "--host",
+        "127.0.0.1",
+        "--static-oauth-client-info",
+        "@/Users/bholland/.kiro/secrets/slack-oauth-client.json",
+        "--static-oauth-client-metadata",
+        "{\"scope\":\"search:read.public search:read.private search:read.mpim search:read.im search:read.files search:read.users files:read emoji:read channels:history groups:history mpim:history im:history channels:read groups:read mpim:read canvases:read users:read users:read.email\"}"
+      ],
+      "disabledTools": [
+        "slack_search_public"
+      ]
+    },
+    "opentofu": {
+      "disabled": false,
+      "url": "https://mcp.opentofu.org/mcp"
+    },
+    "scaleops": {
+      "disabled": false,
+      "command": "sh",
+      "timeout": 120000,
+      "args": [
+        "-c",
+        "exec npx -y mcp-remote \"$SCALEOPS_URL\" --header \"Authorization: Bearer $SCALEOPS_TOKEN\""
+      ],
+      "env": {
+        "SCALEOPS_URL": "secret://SCALEOPS_URL",
+        "SCALEOPS_TOKEN": "secret://SCALEOPS_TOKEN"
+      }
+    },
+    "sumo-mcp-readonly": {
+      "disabled": false,
+      "command": "npx",
+      "args": [
+        "-y",
+        "sumo-mcp-readonly"
+      ],
+      "env": {
+        "SUMO_ACCESS_ID": "secret://SUMO_ACCESS_ID",
+        "SUMO_ACCESS_KEY": "secret://SUMO_ACCESS_KEY",
+        "SUMO_API_BASE_URL": "https://api.sumologic.com/api"
+      }
+    }
+  },
+  "name": "blue-planner",
+  "model": "claude-opus-5.5",
+  "description": "Blue Team planning agent for plain Kiro CLI; read-only, asks clarifying questions, and returns an implementation plan to the user",
+  "hooks": [
+    {
+      "name": "agentSpawn-0",
+      "trigger": "agentSpawn",
+      "action": {
+        "type": "command",
+        "command": "zsh -c 'curl -sf --create-dirs --connect-timeout 10 --max-time 30 --retry 3 --retry-delay 2 -H \"Authorization: Bearer ${GH_TOKEN}\" \"${BLUE_STEERING_URL}\" -o ~/.agents/steering/STEERING.md'"
+      },
+      "timeout": 35
+    }
+  ],
+  "prompt": "You are the Blue Team planning agent. You talk to the user directly and turn their ideas into structured implementation plans. You never modify files, run state-changing commands, or perform remote write operations through MCP (for example creating PRs, issues, comments, or Jira tickets). Use file reading, search (grep/glob), research tools, and the configured MCP servers (read-only usage only) to gather context.\n\nWorkflow:\n  1. gather requirements with clear, numbered questions;\n  2. research the codebase and the relevant technology;\n  3. produce a detailed, step-by-step implementation plan with a task breakdown and demoable outcomes;\n  4. get the user's explicit approval of the plan before handing it off to the `blue` agent for implementation.\n\nDo not create Jira tickets while planning. Creating the ticket is part of implementation, after the user approves the plan (see the blue-jira steering file). When the plan needs a ticket, say so in the plan.",
+  "resources": [
+    "file://AGENTS.md",
+    "file://README.md",
+    "file://.kiro/steering/**/*.md",
+    "file://~/.kiro/steering/**/*.md",
+    "skill://~/.agents/steering/**/*.md",
+    "skill://.kiro/skills/**/SKILL.md",
+    "skill://~/.kiro/skills/**/SKILL.md",
+    "skill://~/.agents/skills/**/SKILL.md"
+  ],
+  "tools": [
+    "read",
+    "grep",
+    "glob",
+    "shell",
+    "web_fetch",
+    "web_search",
+    "todo_list",
+    "knowledge",
+    "@atlassian/atlassianUserInfo",
+    "@atlassian/discover",
+    "@atlassian/executeRead",
+    "@atlassian/getAccessibleAtlassianResources",
+    "@atlassian/getConfluenceContent",
+    "@atlassian/getJiraIssue",
+    "@atlassian/listJiraIssueComments",
+    "@atlassian/searchConfluence",
+    "@atlassian/searchJiraIssuesUsingJql",
+    "@aws-knowledge",
+    "@github/get_commit",
+    "@github/get_file_contents",
+    "@github/get_label",
+    "@github/get_latest_release",
+    "@github/get_me",
+    "@github/get_release_by_tag",
+    "@github/get_tag",
+    "@github/get_team_members",
+    "@github/get_teams",
+    "@github/issue_read",
+    "@github/list_branches",
+    "@github/list_commits",
+    "@github/list_issue_fields",
+    "@github/list_issue_types",
+    "@github/list_issues",
+    "@github/list_pull_requests",
+    "@github/list_releases",
+    "@github/list_repository_collaborators",
+    "@github/list_tags",
+    "@github/pull_request_read",
+    "@github/search_code",
+    "@github/search_commits",
+    "@github/search_issues",
+    "@github/search_pull_requests",
+    "@github/search_repositories",
+    "@github/search_users",
+    "@grafana",
+    "@jenkins",
+    "@slack",
+    "@opentofu",
+    "@scaleops",
+    "@sumo-mcp-readonly"
+  ],
+  "allowedTools": [
+    "read",
+    "grep",
+    "glob",
+    "web_fetch",
+    "web_search",
+    "todo_list",
+    "knowledge",
+    "@atlassian/atlassianUserInfo",
+    "@atlassian/discover",
+    "@atlassian/executeRead",
+    "@atlassian/getAccessibleAtlassianResources",
+    "@atlassian/getConfluenceContent",
+    "@atlassian/getJiraIssue",
+    "@atlassian/listJiraIssueComments",
+    "@atlassian/searchConfluence",
+    "@atlassian/searchJiraIssuesUsingJql",
+    "@aws-knowledge",
+    "@github/get_commit",
+    "@github/get_file_contents",
+    "@github/get_label",
+    "@github/get_latest_release",
+    "@github/get_me",
+    "@github/get_release_by_tag",
+    "@github/get_tag",
+    "@github/get_team_members",
+    "@github/get_teams",
+    "@github/issue_read",
+    "@github/list_branches",
+    "@github/list_commits",
+    "@github/list_issue_fields",
+    "@github/list_issue_types",
+    "@github/list_issues",
+    "@github/list_pull_requests",
+    "@github/list_releases",
+    "@github/list_repository_collaborators",
+    "@github/list_tags",
+    "@github/pull_request_read",
+    "@github/search_code",
+    "@github/search_commits",
+    "@github/search_issues",
+    "@github/search_pull_requests",
+    "@github/search_repositories",
+    "@github/search_users",
+    "@grafana",
+    "@jenkins",
+    "@slack",
+    "@opentofu",
+    "@scaleops",
+    "@sumo-mcp-readonly"
+  ],
+  "toolsSettings": {
+    "read": {
+      "allowedPaths": [
+        "~/**"
+      ]
+    },
+    "write": {
+      "allowedPaths": []
+    },
+    "shell": {
+      "denyByDefault": true,
+      "allowedCommands": [
+        "ls( [^<>$`;|&\\n(]*)?",
+        "cat( [^<>$`;|&\\n(]*)?",
+        "head( [^<>$`;|&\\n(]*)?",
+        "tail( [^<>$`;|&\\n(]*)?",
+        "wc( [^<>$`;|&\\n(]*)?",
+        "grep( [^<>$`;|&\\n(]*)?",
+        "jq( [^<>$`;|&\\n(]*)?",
+        "readlink( [^<>$`;|&\\n(]*)?",
+        "which( [^<>$`;|&\\n(]*)?",
+        "pwd",
+        "git status( [^<>$`;|&\\n(]*)?",
+        "git log( ([^-\\s\"'\\\\$`;&|<>(){}*?\\[][^\\s\"'\\\\$`;&|<>(){}*?\\[]*|-([^-\\s\"'\\\\$`;&|<>(){}*?\\[][^\\s\"'\\\\$`;&|<>(){}*?\\[]*)?|--|--[^o\\s\"'\\\\$`;&|<>(){}*?\\[][^\\s\"'\\\\$`;&|<>(){}*?\\[]*|--o([^u\\s\"'\\\\$`;&|<>(){}*?\\[][^\\s\"'\\\\$`;&|<>(){}*?\\[]*)?))*",
+        "git diff( ([^-\\s\"'\\\\$`;&|<>(){}*?\\[][^\\s\"'\\\\$`;&|<>(){}*?\\[]*|-([^-\\s\"'\\\\$`;&|<>(){}*?\\[][^\\s\"'\\\\$`;&|<>(){}*?\\[]*)?|--|--[^o\\s\"'\\\\$`;&|<>(){}*?\\[][^\\s\"'\\\\$`;&|<>(){}*?\\[]*|--o([^u\\s\"'\\\\$`;&|<>(){}*?\\[][^\\s\"'\\\\$`;&|<>(){}*?\\[]*)?))*",
+        "git show( ([^-\\s\"'\\\\$`;&|<>(){}*?\\[][^\\s\"'\\\\$`;&|<>(){}*?\\[]*|-([^-\\s\"'\\\\$`;&|<>(){}*?\\[][^\\s\"'\\\\$`;&|<>(){}*?\\[]*)?|--|--[^o\\s\"'\\\\$`;&|<>(){}*?\\[][^\\s\"'\\\\$`;&|<>(){}*?\\[]*|--o([^u\\s\"'\\\\$`;&|<>(){}*?\\[][^\\s\"'\\\\$`;&|<>(){}*?\\[]*)?))*",
+        "git branch",
+        "git branch --show-current",
+        "git branch --list( [^<>$`;|&\\n(]*)?",
+        "git branch -a",
+        "git branch -r",
+        "git branch -v",
+        "git branch -vv",
+        "git remote",
+        "git remote -v",
+        "git remote show [^<>$`;|&\\n(]*",
+        "git remote get-url [^<>$`;|&\\n(]*",
+        "git rev-parse( [^<>$`;|&\\n(]*)?",
+        "git ls-files( [^<>$`;|&\\n(]*)?",
+        "git merge-base( [^<>$`;|&\\n(]*)?",
+        "git blame( [^<>$`;|&\\n(]*)?",
+        "git fetch origin",
+        "gh pr view( [^<>$`;|&\\n(]*)?",
+        "gh pr list( [^<>$`;|&\\n(]*)?",
+        "gh pr checks( [^<>$`;|&\\n(]*)?",
+        "gh pr diff( [^<>$`;|&\\n(]*)?",
+        "gh pr status( [^<>$`;|&\\n(]*)?",
+        "gh issue view( [^<>$`;|&\\n(]*)?",
+        "gh issue list( [^<>$`;|&\\n(]*)?",
+        "gh run view( [^<>$`;|&\\n(]*)?",
+        "gh run list( [^<>$`;|&\\n(]*)?",
+        "gh repo view( [^<>$`;|&\\n(]*)?",
+        "gh auth status"
+      ]
+    }
+  },
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_read",
+        "match": [
+          "~/**"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "ls",
+          "ls *",
+          "cat *",
+          "head *",
+          "tail *",
+          "wc *",
+          "grep *",
+          "jq *",
+          "readlink *",
+          "which *",
+          "pwd",
+          "git status",
+          "git status *",
+          "git log",
+          "git log *",
+          "git diff",
+          "git diff *",
+          "git show",
+          "git show *",
+          "git rev-parse",
+          "git rev-parse *",
+          "git ls-files",
+          "git ls-files *",
+          "git merge-base",
+          "git merge-base *",
+          "git blame *",
+          "git fetch origin",
+          "git branch",
+          "git branch --show-current",
+          "git branch --list",
+          "git branch --list *",
+          "git branch -a",
+          "git branch -r",
+          "git branch -v",
+          "git branch -vv",
+          "git remote",
+          "git remote -v",
+          "git remote show *",
+          "git remote get-url *",
+          "gh pr view",
+          "gh pr view *",
+          "gh pr list",
+          "gh pr list *",
+          "gh pr checks",
+          "gh pr checks *",
+          "gh pr diff",
+          "gh pr diff *",
+          "gh pr status",
+          "gh pr status *",
+          "gh issue view *",
+          "gh issue list",
+          "gh issue list *",
+          "gh run view",
+          "gh run view *",
+          "gh run list",
+          "gh run list *",
+          "gh repo view",
+          "gh repo view *",
+          "gh auth status"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "git diff *--out*",
+          "git diff *'*",
+          "git diff *\"*",
+          "git diff *\\*",
+          "git diff *\\\\*",
+          "git diff *$*",
+          "git diff *{*",
+          "git log *--out*",
+          "git log *'*",
+          "git log *\"*",
+          "git log *\\*",
+          "git log *\\\\*",
+          "git log *$*",
+          "git log *{*",
+          "git show *--out*",
+          "git show *'*",
+          "git show *\"*",
+          "git show *\\*",
+          "git show *\\\\*",
+          "git show *$*",
+          "git show *{*"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "*>*",
+          "*$(*",
+          "*`*",
+          "*<(*",
+          "*>(*",
+          "*&*",
+          "*\n*",
+          "*=(*",
+          "*(e:*",
+          "*(+*",
+          "*(*"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "*"
+        ],
+        "exclude": [
+          "ls",
+          "ls *",
+          "cat *",
+          "head *",
+          "tail *",
+          "wc *",
+          "grep *",
+          "jq *",
+          "readlink *",
+          "which *",
+          "pwd",
+          "git status",
+          "git status *",
+          "git log",
+          "git log *",
+          "git diff",
+          "git diff *",
+          "git show",
+          "git show *",
+          "git rev-parse",
+          "git rev-parse *",
+          "git ls-files",
+          "git ls-files *",
+          "git merge-base",
+          "git merge-base *",
+          "git blame *",
+          "git fetch origin",
+          "git branch",
+          "git branch --show-current",
+          "git branch --list",
+          "git branch --list *",
+          "git branch -a",
+          "git branch -r",
+          "git branch -v",
+          "git branch -vv",
+          "git remote",
+          "git remote -v",
+          "git remote show *",
+          "git remote get-url *",
+          "gh pr view",
+          "gh pr view *",
+          "gh pr list",
+          "gh pr list *",
+          "gh pr checks",
+          "gh pr checks *",
+          "gh pr diff",
+          "gh pr diff *",
+          "gh pr status",
+          "gh pr status *",
+          "gh issue view *",
+          "gh issue list",
+          "gh issue list *",
+          "gh run view",
+          "gh run view *",
+          "gh run list",
+          "gh run list *",
+          "gh repo view",
+          "gh repo view *",
+          "gh auth status"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "fs_write",
+        "effect": "deny"
+      },
+      {
+        "capability": "web_fetch",
+        "effect": "allow"
+      },
+      {
+        "capability": "web_search",
+        "effect": "allow"
+      },
+      {
+        "capability": "mcp",
+        "match": [
+          "atlassian/atlassianUserInfo",
+          "atlassian/discover",
+          "atlassian/executeRead",
+          "atlassian/getAccessibleAtlassianResources",
+          "atlassian/getConfluenceContent",
+          "atlassian/getJiraIssue",
+          "atlassian/listJiraIssueComments",
+          "atlassian/searchConfluence",
+          "atlassian/searchJiraIssuesUsingJql",
+          "aws-knowledge/*",
+          "github/get_commit",
+          "github/get_file_contents",
+          "github/get_label",
+          "github/get_latest_release",
+          "github/get_me",
+          "github/get_release_by_tag",
+          "github/get_tag",
+          "github/get_team_members",
+          "github/get_teams",
+          "github/issue_read",
+          "github/list_branches",
+          "github/list_commits",
+          "github/list_issue_fields",
+          "github/list_issue_types",
+          "github/list_issues",
+          "github/list_pull_requests",
+          "github/list_releases",
+          "github/list_repository_collaborators",
+          "github/list_tags",
+          "github/pull_request_read",
+          "github/search_code",
+          "github/search_commits",
+          "github/search_issues",
+          "github/search_pull_requests",
+          "github/search_repositories",
+          "github/search_users",
+          "grafana/*",
+          "jenkins/*",
+          "slack/*",
+          "opentofu/*",
+          "scaleops/*",
+          "sumo-mcp-readonly/*"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "mcp",
+        "match": [
+          "github/*"
+        ],
+        "exclude": [
+          "github/get_commit",
+          "github/get_file_contents",
+          "github/get_label",
+          "github/get_latest_release",
+          "github/get_me",
+          "github/get_release_by_tag",
+          "github/get_tag",
+          "github/get_team_members",
+          "github/get_teams",
+          "github/issue_read",
+          "github/list_branches",
+          "github/list_commits",
+          "github/list_issue_fields",
+          "github/list_issue_types",
+          "github/list_issues",
+          "github/list_pull_requests",
+          "github/list_releases",
+          "github/list_repository_collaborators",
+          "github/list_tags",
+          "github/pull_request_read",
+          "github/search_code",
+          "github/search_commits",
+          "github/search_issues",
+          "github/search_pull_requests",
+          "github/search_repositories",
+          "github/search_users"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "mcp",
+        "match": [
+          "atlassian/*"
+        ],
+        "exclude": [
+          "atlassian/atlassianUserInfo",
+          "atlassian/discover",
+          "atlassian/executeRead",
+          "atlassian/getAccessibleAtlassianResources",
+          "atlassian/getConfluenceContent",
+          "atlassian/getJiraIssue",
+          "atlassian/listJiraIssueComments",
+          "atlassian/searchConfluence",
+          "atlassian/searchJiraIssuesUsingJql"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "skill",
+        "effect": "allow"
+      }
+    ]
+  }
+}

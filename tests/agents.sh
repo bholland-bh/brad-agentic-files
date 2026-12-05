@@ -329,6 +329,397 @@ else
   fail "flaky triage agent V2 denies the secret-holding paths and allows only the skill folder" "$denied_failures"
 fi
 
+# (g) The plain Kiro CLI agents exist, and blue and blue-planner are not KiroCrew agents.
+PLAIN_AGENTS="agents/blue.json agents/blue-planner.json"
+missing_plain=""
+for file in $PLAIN_AGENTS; do
+  [ -f "$file" ] || missing_plain+="$file is missing"$'\n'
+done
+if [ -n "$missing_plain" ]; then
+  fail "blue and blue-planner specs exist" "${missing_plain%$'\n'}"
+else
+  pass "blue and blue-planner specs exist"
+  crew="$(jq -r 'select(has("crew") or (.toolsSettings // {} | has("crew"))) | "\(input_filename): has a crew key"' $PLAIN_AGENTS 2>&1)"
+  if [ -z "$crew" ]; then
+    pass "blue and blue-planner have no crew key"
+  else
+    fail "blue and blue-planner have no crew key" "$crew"
+  fi
+
+  # blue has full access by the user's decision: all tools in V2, exactly one V3 `all` allow rule
+  # (it grants full access in V3, and has no `match` or `exclude`), no V3 deny rule, and no shell
+  # that denies by default.
+  if jq -e '([.permissions.rules[]? | select(.effect == "deny")] | length == 0) and ([.permissions.rules[]? | select(.capability == "all" and .effect == "allow")] | (length == 1 and ((.[0].match // []) | length == 0) and ((.[0].exclude // []) | length == 0))) and ((.toolsSettings.shell.denyByDefault // false) | not) and (.tools | index("*")) and (.allowedTools | index("*"))' agents/blue.json >/dev/null 2>&1; then
+    pass "blue has full access: no deny rule, one all allow rule, no shell denyByDefault, all tools in V2"
+  else
+    fail "blue has full access: no deny rule, one all allow rule, no shell denyByDefault, all tools in V2" "agents/blue.json must have no effect: deny rule, exactly one {\"capability\": \"all\", \"effect\": \"allow\"} rule without match or exclude, no shell denyByDefault: true, and \"*\" in tools and allowedTools"
+  fi
+
+  # (h) blue-planner is read-only in V2 and V3: no fs_write allow rule, an empty V2 write path list,
+  # a shell that denies by default, and no write, build, or scanner command in either shell list.
+  PLANNER=agents/blue-planner.json
+  fs_write_allow="$(jq -r '.permissions.rules[]? | select(.capability == "fs_write" and .effect == "allow") | "V3 fs_write allow rule: \(.match // ["(any)"] | join(", "))"' "$PLANNER" 2>&1)"
+  if [ -z "$fs_write_allow" ]; then
+    pass "blue-planner has no V3 fs_write allow rule"
+  else
+    fail "blue-planner has no V3 fs_write allow rule" "$fs_write_allow"
+  fi
+
+  if jq -e '.toolsSettings.write.allowedPaths == [] and (.tools | index("write") | not)' "$PLANNER" >/dev/null 2>&1; then
+    pass "blue-planner has empty V2 write.allowedPaths and no write tool"
+  else
+    fail "blue-planner has empty V2 write.allowedPaths and no write tool" "toolsSettings.write.allowedPaths must be [] and tools must not list write"
+  fi
+
+  # The code tool's rename and format operations write files, and it has no settings that limit
+  # them, so blue-planner doesn't list it in tools or allowedTools.
+  code_tool="$(jq -r '(.tools[]?, .allowedTools[]?) | select(. == "code" or . == "@builtin" or . == "@builtin/code") | "tools or allowedTools lists \"\(.)\", which includes the code tool"' "$PLANNER" 2>&1)"
+  if [ -z "$code_tool" ]; then
+    pass "blue-planner lists no code tool in tools or allowedTools"
+  else
+    fail "blue-planner lists no code tool in tools or allowedTools" "$code_tool"
+  fi
+
+  if jq -e '.toolsSettings.shell.denyByDefault == true and ((.toolsSettings.shell.allowedCommands // []) | length > 0)' "$PLANNER" >/dev/null 2>&1; then
+    pass "blue-planner shell denies by default with an allowedCommands list"
+  else
+    fail "blue-planner shell denies by default with an allowedCommands list" "toolsSettings.shell.denyByDefault must be true with a non-empty allowedCommands"
+  fi
+
+  # Write and build commands, plus open-ended git branch and git remote entries (they delete branches
+  # or add remotes), rg (its --pre option runs a program), and gh auth status with arguments (its
+  # --show-token option prints the token). V2 entries are regexes and V3 entries are globs, so both
+  # forms are listed. A V2 entry names its command and then opens an optional argument group, as in
+  # `sed( [^<>$`;|&\n(]*)?`, so each command group ends in `( |\(|$)`: a space (V3 `sed *`), a `(`
+  # (V2), or the end. The last group is the open-ended `git branch`, `git remote`, and
+  # `gh auth status` entries in the V3 form (` *`) and the V2 forms (` .*`, ` [^...]*`, ` [^...]+`,
+  # and the same inside an optional or repeated group), so a character-class entry is recognised.
+  # This regex is a second check: the deny cases further down fail a forbidden command even when
+  # it doesn't match here.
+  FORBIDDEN_SHELL='^(mvn|npm|npx|mise|pytest|bundle|\./gradlew|tofu|pre-commit|rm|mv|cp|mkdir|touch|tee|sed|curl|wget|trivy|checkov|hadolint|shellcheck|actionlint|tflint|gitleaks|semgrep|osv-scanner|chmod|chown|ln|dd|find|awk|xargs|env|sh|bash|zsh|rg)( |\(|$)|^git (push|commit|add|checkout|switch|merge|rebase|reset|clean|stash|pull|apply|am|cherry-pick|rm|mv|tag|config|init|clone)( |\(|$)|^gh (api|pr (create|edit|merge|close|ready|comment|review|reopen)|issue (create|edit|close|comment|reopen|delete))( |\(|$)|^(git (branch|remote)|gh auth status)( \*| \.\*| \[\^[^\]]*\][*+]|\( (\.\*|\[\^[^\]]*\][*+])\)[?*+])$'
+  write_cmds="$(jq -r --arg bad "$FORBIDDEN_SHELL" '
+    ((.toolsSettings.shell.allowedCommands // [])[] | select(test($bad)) | "V2 allowedCommands entry \"\(.)\" is a write or build command"),
+    (.permissions.rules[]? | select(.capability == "shell" and .effect == "allow") | .match[]? | select(test($bad)) | "V3 shell allow match \"\(.)\" is a write or build command")
+  ' "$PLANNER" 2>&1)"
+  if [ -z "$write_cmds" ]; then
+    pass "blue-planner shell lists contain no write or build command (V2 and V3)"
+  else
+    fail "blue-planner shell lists contain no write or build command (V2 and V3)" "$write_cmds"
+  fi
+
+  # V3 asks about a write that no rule settles, so blue-planner carries an fs_write deny without
+  # `match` or `exclude`, which applies to every path. Deny beats allow in V3.
+  if jq -e '[.permissions.rules[]? | select(.capability == "fs_write" and .effect == "deny" and ((.match // []) | length == 0) and ((.exclude // []) | length == 0))] | length == 1' "$PLANNER" >/dev/null 2>&1; then
+    pass "blue-planner has a V3 fs_write deny that matches every path"
+  else
+    fail "blue-planner has a V3 fs_write deny that matches every path" "expected one fs_write deny rule with no match and no exclude"
+  fi
+
+  # blue-planner names each Atlassian and GitHub tool it may use. A bare server name would also
+  # enable the write tools of that server in V2.
+  bare_servers="$(jq -r '(.tools[]?, .allowedTools[]?) | select(. == "@atlassian" or . == "@github" or . == "@atlassian/*" or . == "@github/*") | "tools or allowedTools lists \"\(.)\" instead of named tools"' "$PLANNER" 2>&1)"
+  if [ -z "$bare_servers" ]; then
+    pass "blue-planner lists no bare @atlassian or @github in tools or allowedTools"
+  else
+    fail "blue-planner lists no bare @atlassian or @github in tools or allowedTools" "$bare_servers"
+  fi
+
+  # V3 mcp: no allow match covers a whole GitHub or Atlassian server (or every server), because that
+  # would allow their write tools. Each of the two servers has one deny on `<server>/*` whose
+  # `exclude` list is exactly the named tools in the allow rule, so every other tool is denied.
+  mcp_rules="$(jq -r '
+    ([.permissions.rules[]? | select(.capability == "mcp" and .effect == "allow") | .match[]?]) as $allow
+    | ($allow[] | select(. == "*" or . == "github/*" or . == "atlassian/*") | "V3 mcp allow match \"\(.)\" allows a whole server instead of named tools"),
+      (["github", "atlassian"][] as $s
+        | ([.permissions.rules[]? | select(.capability == "mcp" and .effect == "deny" and .match == [$s + "/*"])]) as $denies
+        | if ($denies | length) != 1 then "expected one V3 mcp deny with match [\"\($s)/*\"], found \($denies | length)"
+          else
+            ([$allow[] | select(startswith($s + "/"))] | sort) as $named
+            | (($denies[0].exclude // []) | sort) as $excl
+            | (if $named == [] then "no V3 mcp allow match names a \($s) tool" else empty end),
+              ($named[] | select(. as $n | $excl | index($n) | not) | "V3 mcp allow match \"\(.)\" is not in the \($s)/* deny exclude list"),
+              ($excl[] | select(. as $e | $named | index($e) | not) | "\($s)/* deny exclude entry \"\(.)\" is not a V3 mcp allow match")
+          end)
+  ' "$PLANNER" 2>&1)"
+  if [ -z "$mcp_rules" ]; then
+    pass "blue-planner V3 mcp rules name each GitHub and Atlassian tool and deny the rest of both servers"
+  else
+    fail "blue-planner V3 mcp rules name each GitHub and Atlassian tool and deny the rest of both servers" "$mcp_rules"
+  fi
+
+  # V3 shell: unmatched commands ask instead of being denied, so blue-planner has one deny on `*`
+  # whose `exclude` list is exactly the V3 shell allow list. A deny rule fires when the command
+  # matches one of its globs and none of its `exclude` globs. Every allow form (with `*` replaced
+  # by sample text) must be allowed and not denied, and the commands below must be denied in V3 and
+  # rejected by every V2 regex. They are plain behaviour cases, so a write command that slips into
+  # a shell list fails here even when the FORBIDDEN_SHELL regex above doesn't recognise its entry.
+  # There is one case for each command in that regex, and for each open-ended entry. A single
+  # quote is written as \u0027 because this string is single-quoted.
+  PLANNER_DENY_CASES='[
+    "echo hi",
+    "mvn test",
+    "npm install",
+    "npx x",
+    "mise install",
+    "pytest x",
+    "bundle exec rspec",
+    "./gradlew build",
+    "tofu apply",
+    "pre-commit run",
+    "rm -rf x",
+    "mv a b",
+    "cp a b",
+    "mkdir x",
+    "touch y",
+    "tee y",
+    "sed -i s/a/b/ f",
+    "curl http://example.invalid",
+    "wget http://example.invalid",
+    "trivy fs .",
+    "checkov -d .",
+    "hadolint f",
+    "shellcheck f",
+    "actionlint",
+    "tflint",
+    "gitleaks detect",
+    "semgrep scan",
+    "osv-scanner .",
+    "chmod +x f",
+    "chown u f",
+    "ln -s a b",
+    "dd if=a of=b",
+    "find . -delete",
+    "awk x",
+    "xargs rm",
+    "env x",
+    "sh -c x",
+    "bash -c x",
+    "zsh -c x",
+    "rg x",
+    "rg --pre sh x",
+    "git push origin main",
+    "git commit -m x",
+    "git add x",
+    "git checkout main",
+    "git switch main",
+    "git merge x",
+    "git rebase main",
+    "git reset --hard",
+    "git clean -fd",
+    "git stash",
+    "git pull",
+    "git apply x.patch",
+    "git am x.patch",
+    "git cherry-pick x",
+    "git rm x",
+    "git mv a b",
+    "git tag x",
+    "git config user.name x",
+    "git init",
+    "git clone x",
+    "git branch -D x",
+    "git branch x",
+    "git remote add x y",
+    "git remote remove x",
+    "gh auth status --show-token",
+    "gh auth status -t",
+    "gh api repos/o/r",
+    "gh pr create",
+    "gh pr edit 1",
+    "gh pr merge 1",
+    "gh pr close 1",
+    "gh pr ready 1",
+    "gh pr comment 1",
+    "gh pr review 1",
+    "gh pr reopen 1",
+    "gh issue create",
+    "gh issue edit 1",
+    "gh issue close 1",
+    "gh issue comment 1",
+    "gh issue reopen 1",
+    "gh issue delete 1",
+    "git diff --output=/tmp/x",
+    "git log --output /tmp/x",
+    "git show --output=/tmp/x",
+    "git log --output=/tmp/x --oneline"
+  ]'
+  # `--output=<file>` makes git diff, git log, and git show write a file, and only the full name
+  # works (git 2.54.0 rejects --o, --ou, --out, --outp, and --outpu). The glob `--out` deny and the V2
+  # `--ou` rule stop the plain text, so these cases hide it from them the way a shell can: quotes,
+  # a backslash, a variable that expands to nothing, and brace expansion. The shell hands git
+  # `--output=/tmp/x` for each of them. The last four cases are the cost of this rule: quoted
+  # arguments and a revision with braces are denied for these three commands.
+  PLANNER_QUOTING_CASES='[
+    "git log --\u0027out\u0027put=/tmp/x",
+    "git log --\"out\"put=/tmp/x",
+    "git log --o\\utput=/tmp/x",
+    "git log --o\\\\utput=/tmp/x",
+    "git diff --\u0027out\u0027put=/tmp/x",
+    "git diff --\"out\"put=/tmp/x",
+    "git diff --o\\utput=/tmp/x",
+    "git show --\u0027out\u0027put /tmp/x",
+    "git show --\"out\"put /tmp/x",
+    "git show --o\\utput /tmp/x",
+    "git show --o${E}utput=/tmp/x",
+    "git log --o${E}utput=/tmp/x",
+    "git log --o$@utput=/tmp/x",
+    "git diff --o$@utput=/tmp/x",
+    "git show --o$@utput=/tmp/x",
+    "git diff --o${E}utput=/tmp/x",
+    "git log --{o,x}utput=/tmp/x",
+    "git diff --{o..o}utput=/tmp/x",
+    "git show --{o,x}utput=/tmp/x",
+    "git log --format=\u0027%h %s\u0027",
+    "git log --grep=\"x\"",
+    "git log -S\u0027x\u0027",
+    "git diff HEAD@{u}"
+  ]'
+  # Commands that only the V2 regexes need to reject: the V2 regexes for git diff, git log, and git
+  # show also reject glob characters, parentheses, and any word that starts with --ou (V3 can't
+  # whitelist, and a `*` can't be denied there).
+  PLANNER_V2_ONLY_DENY_CASES='[
+    "git log --ou=/tmp/x",
+    "git diff --ouch",
+    "git show --ou",
+    "git log -- *.md",
+    "git diff -- file?.txt",
+    "git show HEAD:file[1].txt",
+    "git log (x)"
+  ]'
+  # Forms the planner is meant to run: V3 allows them and no deny fires, and a V2 regex accepts them.
+  PLANNER_ALLOW_CASES='[
+    "git log",
+    "git log --oneline",
+    "git log --oneline -n 5",
+    "git log --format=%h",
+    "git log --stat origin/main..HEAD",
+    "git log --oneline --no-merges main...HEAD",
+    "git log -- agents/src",
+    "git diff",
+    "git diff --stat",
+    "git diff --name-only HEAD~1",
+    "git diff origin/main...HEAD -- docs",
+    "git show",
+    "git show HEAD:README.md",
+    "git show --stat HEAD^",
+    "git status --short",
+    "grep -n x file",
+    "jq .a file.json"
+  ]'
+  # Commands that start with an allowed command but redirect output or substitute another command:
+  # the allow globs and the V2 regexes accept the base command, so only the V3 redirection and
+  # substitution deny and the argument class in the V2 regexes can stop them. `2>/dev/null` and
+  # a `>` inside a quoted argument are denied too, which is the cost of this rule. A lone `&` and a
+  # newline are covered the same way, in case V3 doesn't split a command on them. zsh also runs a
+  # command from `=(<command>)` and from a glob qualifier such as `*(e:<command>:)` (in zsh 5.9
+  # `cat =(touch f)` and `ls *(e:touch f:)` created the file), and `*(+f)` calls a function, so
+  # these cases cover them, with the other qualifier spellings that also ran a command. A `(`
+  # anywhere in an argument is denied in V3, and the V2 argument class excludes it, which also
+  # denies a parenthesis in a quoted jq filter or grep pattern (`jq map(.a) f`).
+  PLANNER_INJECTION_CASES='[
+    "cat a > ~/x",
+    "head a >> ~/x",
+    "ls 2>/dev/null",
+    "ls $(touch y)",
+    "ls `touch y`",
+    "cat <(touch y)",
+    "cat a >(tee y)",
+    "cat a & rm x",
+    "ls & touch y",
+    "ls a\ntouch y",
+    "cat a\nrm x",
+    "cat =(touch f)",
+    "cat a =(true)",
+    "ls *(e:touch f:)",
+    "ls *(e:\"touch f\":)",
+    "ls *(.e:touch f:)",
+    "ls *(N.e:touch f:)",
+    "ls *(e+touch f+)",
+    "ls *(+f)",
+    "jq \u0027map(.a)\u0027 f.json",
+    "grep \u0027(x)\u0027 f"
+  ]'
+  planner_shell="$(jq -r --argjson deny "$PLANNER_DENY_CASES" --argjson quoting "$PLANNER_QUOTING_CASES" --argjson allowok "$PLANNER_ALLOW_CASES" --argjson inject "$PLANNER_INJECTION_CASES" '
+    def glob2re: gsub("(?<c>[][\\\\.()+?|^${}])"; "\\\(.c)") | gsub("\\*"; ".*") | "^" + . + "$";
+    . as $spec
+    | def hits($c; $globs): [($globs // [])[] | glob2re | select(. as $g | $c | test($g; "p"))] | length > 0;
+    def fires($c; $effect): [$spec.permissions.rules[] | select(.capability == "shell" and .effect == $effect) | select(hits($c; .match) and (hits($c; .exclude) | not))] | length > 0;
+    # The same rules read with a backslash as an escape character (`\*` is a literal `*`, `\\` is a
+    # literal backslash). The Kiro docs describe no escape syntax, so a backslash is a literal
+    # character above, and this second reading checks that the backslash denies hold either way.
+    def glob2re_e: [scan("\\\\.|."; "p")] | map(if length == 2 and startswith("\\") then (.[1:] | gsub("(?<c>[][\\\\.()+?|^${}*])"; "\\\(.c)")) elif . == "*" then ".*" else gsub("(?<c>[][\\\\.()+?|^${}])"; "\\\(.c)") end) | join("") | "^" + . + "$";
+    def hits_e($c; $globs): [($globs // [])[] | glob2re_e | select(. as $g | $c | test($g; "p"))] | length > 0;
+    def fires_e($c; $effect): [$spec.permissions.rules[] | select(.capability == "shell" and .effect == $effect) | select(hits_e($c; .match) and (hits_e($c; .exclude) | not))] | length > 0;
+    ([$spec.permissions.rules[] | select(.capability == "shell" and .effect == "allow") | .match[]?]) as $allow
+    | ([$spec.permissions.rules[] | select(.capability == "shell" and .effect == "deny" and .match == ["*"])]) as $catch
+    | if ($catch | length) != 1 then "expected one V3 shell deny with match [\"*\"], found \($catch | length)"
+      else
+        ($allow[] | select(. as $a | $catch[0].exclude | index($a) | not) | "V3 shell allow match \"\(.)\" is not in the catch-all deny exclude list"),
+        ($catch[0].exclude[]? | select(. as $e | $allow | index($e) | not) | "catch-all deny exclude entry \"\(.)\" is not a V3 shell allow match"),
+        ($allow[] | gsub("\\*"; "x") | select(fires(.; "allow") | not) | "V3 should allow: \(.)"),
+        ($allow[] | gsub("\\*"; "x") | select(fires(.; "deny")) | "V3 should not deny: \(.)"),
+        ($deny[] | select(fires(.; "deny") | not) | "V3 should deny: \(.)"),
+        ($allowok[] | select(fires(.; "allow") | not) | "V3 should allow: \(.)"),
+        ($allowok[] | select(fires(.; "deny")) | "V3 should not deny: \(.)"),
+        ($quoting[] | select(fires(.; "allow") | not) | "V3 allow list should accept the base command of: \(.)"),
+        ($quoting[] | select(fires(.; "deny") | not) | "V3 should deny: \(.)"),
+        ($quoting[] | select(contains("\\")) | select(fires_e(.; "deny") | not) | "V3 should deny when a backslash is read as an escape character: \(.)"),
+        ($inject[] | select(fires(.; "allow") | not) | "V3 allow list should accept the base command of: \(.)"),
+        ($inject[] | select(fires(.; "deny") | not) | "V3 should deny: \(.)")
+      end
+  ' "$PLANNER" 2>&1)"
+  planner_denied="$(jq -n --argjson a "$PLANNER_DENY_CASES" --argjson b "$PLANNER_QUOTING_CASES" --argjson c "$PLANNER_INJECTION_CASES" '($a | length) + ($b | length) + ($c | length)')"
+  planner_allowed="$(jq -n --argjson d "$PLANNER_ALLOW_CASES" '$d | length')"
+  if [ -z "$planner_shell" ]; then
+    pass "blue-planner V3 shell denies everything outside its allow list, output redirection, command substitution, zsh process substitution and glob qualifiers, and quoting that hides --output (catch-all exclude equals the allow list): $planner_denied denied and $planner_allowed allowed commands checked"
+  else
+    fail "blue-planner V3 shell denies everything outside its allow list, output redirection, command substitution, zsh process substitution and glob qualifiers, and quoting that hides --output (catch-all exclude equals the allow list)" "$planner_shell"
+  fi
+
+  # V2: a command must fully match one allowedCommands regex (anchored). Every V3 allow form must
+  # match one, and the deny cases, the quoting cases (V2 rejects quotes, a backslash, `$`, and braces
+  # in git diff, git log, and git show, and any word that starts with --ou), the V2-only cases, and
+  # the redirection and substitution cases must not. The V2 regexes are the gate for the V2 side.
+  planner_v2="$(jq -r --argjson deny "$PLANNER_DENY_CASES" --argjson quoting "$PLANNER_QUOTING_CASES" --argjson v2only "$PLANNER_V2_ONLY_DENY_CASES" --argjson allowok "$PLANNER_ALLOW_CASES" --argjson inject "$PLANNER_INJECTION_CASES" '
+    . as $spec
+    | def v2($c): [$spec.toolsSettings.shell.allowedCommands[] | select(. as $r | $c | test("\\A(" + $r + ")\\z"))] | length > 0;
+    ([$spec.permissions.rules[] | select(.capability == "shell" and .effect == "allow") | .match[]?]) as $allow
+    | ($allow[] | gsub("\\*"; "x") | select(v2(.) | not) | "V2 should allow: \(.)"),
+      ($allowok[] | select(v2(.) | not) | "V2 should allow: \(.)"),
+      ($deny[] | select(v2(.)) | "V2 should deny: \(.)"),
+      ($quoting[] | select(v2(.)) | "V2 should deny: \(.)"),
+      ($v2only[] | select(v2(.)) | "V2 should deny: \(.)"),
+      ($inject[] | select(v2(.)) | "V2 should deny: \(.)")
+  ' "$PLANNER" 2>&1)"
+  if [ -z "$planner_v2" ]; then
+    pass "blue-planner V2 shell regexes accept every V3 allow form and reject the write, --output, quoting, redirection, substitution, and zsh process substitution and glob qualifier cases"
+  else
+    fail "blue-planner V2 shell regexes accept every V3 allow form and reject the write, --output, quoting, redirection, substitution, and zsh process substitution and glob qualifier cases" "$planner_v2"
+  fi
+
+  # Both agents run the same agentSpawn hook, in the V3 array form, with the URL read from an env var.
+  if jq -e -s '(.[0].hooks == .[1].hooks) and ((.[0].hooks // []) | length == 1) and (.[0].hooks[0].trigger == "agentSpawn") and (.[0].hooks[0].action.type == "command") and (.[0].hooks[0].action.command | contains("${BLUE_STEERING_URL}"))' agents/blue.json agents/blue-planner.json >/dev/null 2>&1; then
+    pass "blue and blue-planner have the same agentSpawn hook with the URL from an env var"
+  else
+    fail "blue and blue-planner have the same agentSpawn hook with the URL from an env var" "hooks must be one identical agentSpawn command hook that uses \${BLUE_STEERING_URL}"
+  fi
+
+  # (i) Neither agent has a literal http(s) URL beyond the ones in the shared MCP fragments.
+  known_urls="$(cat agents/src/fragments/mcp/*.json | grep -oE 'https?://[^"\\ ,]+' | LC_ALL=C sort -u)"
+  stray=""
+  for file in $PLAIN_AGENTS; do
+    while IFS= read -r url; do
+      [ -n "$url" ] || continue
+      printf '%s\n' "$known_urls" | grep -qxF -- "$url" || stray+="$file: literal URL $url is not in the shared MCP fragments"$'\n'
+    done < <(jq -c . "$file" | grep -oE 'https?://[^"\\ ,]+' | LC_ALL=C sort -u)
+  done
+  if [ -z "$stray" ]; then
+    pass "blue and blue-planner have no literal URL outside the shared MCP entries"
+  else
+    fail "blue and blue-planner have no literal URL outside the shared MCP entries" "${stray%$'\n'}"
+  fi
+fi
+
 if [ "$failures" -gt 0 ]; then
   echo "$failures check(s) failed"
   exit 1
