@@ -165,13 +165,15 @@ DENY_CASES='[
   "gh pr ready 31",
   "gh api repos/o/r"
 ]'
-# check_shell_rules <spec> <allow cases JSON> <deny cases JSON> <label>: apply the V2 and V3 rules
-# described above to each case, and print one PASS or FAIL line.
+# check_shell_rules <spec> <allow cases JSON> <deny cases JSON> <label> [<V3-only deny cases JSON>]:
+# apply the V2 and V3 rules described above to each case, and print one PASS or FAIL line. A
+# command in the optional last list must be denied by V3 only: V2 regexes can't express the
+# deny (they accept it), so those cases don't assert anything about V2.
 check_shell_rules() {
-  local spec="$1" allow="$2" deny="$3" label="$4" allow_count deny_count rule_failures
+  local spec="$1" allow="$2" deny="$3" label="$4" v3deny="${5:-[]}" allow_count deny_count rule_failures
   allow_count="$(jq -n --argjson c "$allow" '$c | length')"
-  deny_count="$(jq -n --argjson c "$deny" '$c | length')"
-  rule_failures="$(jq -r --argjson allow "$allow" --argjson deny "$deny" '
+  deny_count="$(jq -n --argjson c "$deny" --argjson d "$v3deny" '($c | length) + ($d | length)')"
+  rule_failures="$(jq -r --argjson allow "$allow" --argjson deny "$deny" --argjson v3deny "$v3deny" '
     def glob2re: gsub("(?<c>[][\\\\.()+?|^${}])"; "\\\(.c)") | gsub("\\*"; "[\\s\\S]*") | "\\A" + . + "\\z";
     . as $spec
     | def rules($effect): [$spec.permissions.rules[] | select(.capability == "shell" and .effect == $effect)];
@@ -182,7 +184,8 @@ check_shell_rules() {
     ($allow[] | select(v2(.) | not) | "V2 should allow: \(.)"),
     ($allow[] | select(v3(.) | not) | "V3 should allow: \(.)"),
     ($deny[] | select(v2(.)) | "V2 should deny: \(.)"),
-    ($deny[] | select(v3(.)) | "V3 should deny: \(.)")
+    ($deny[] | select(v3(.)) | "V3 should deny: \(.)"),
+    ($v3deny[] | select(v3(.)) | "V3 should deny: \(.)")
   ' "$spec" 2>&1)"
   if [ -z "$rule_failures" ]; then
     pass "$label (V2 and V3): $allow_count allowed and $deny_count denied commands checked"
@@ -413,7 +416,7 @@ fi
 # space (`a&&rm x`), a substitution, or the characters in the file name, so the V2 regex also
 # denies each of these on its own.
 v2_pip_leaks="$(jq -r '
-  ["pip install -r a b", "pip install -r a; rm x", "pip install -r a && rm x", "pip install -r a&&rm x", "pip install -r $(id)"] as $cases
+  ["pip install -r a b", "pip install -r a; rm x", "pip install -r a && rm x", "pip install -r a&&rm x", "pip install -r $(id)", "mise exec -- pip install -r a b", "mise exec -- pip install -r a; rm x", "mise exec -- pip install -r a && rm x", "mise exec -- pip install -r a&&rm x", "mise exec -- pip install -r $(id)"] as $cases
   | (.toolsSettings.shell.allowedCommands) as $rules
   | $cases[] | . as $c | select([$rules[] | select(. as $r | $c | test("\\A(" + $r + ")\\z"))] | length > 0)
   | "V2 should deny: \(.)"
@@ -423,6 +426,98 @@ if [ -z "$v2_pip_leaks" ]; then
 else
   fail "test agent V2 regex limits pip install -r to one file name" "$v2_pip_leaks"
 fi
+
+# (g3) The test agent runs repo tools through `mise exec --` and a few read-only mise commands,
+# and never a command that changes mise config (`mise use`, `set`, `settings`, `up`, `plugins`,
+# `self-update`, `unuse`, `config set`), including through `mise exec -- mise use -g ...` or a
+# chained command. V2 regexes can't deny a command that contains `mise use` after an allowed prefix, or a chain after
+# `mise install` or `mise run`, so those cases (the last list) are checked against V3 only.
+check_shell_rules "$TEST_AGENT" '[
+  "mise exec -- ./mvnw -B verify",
+  "mise exec -- mvn test",
+  "mise exec -- bundle exec rspec spec/a_spec.rb",
+  "mise exec -- yarn test",
+  "mise exec -- bundle install",
+  "mise exec -- bundle install --jobs 4",
+  "mise exec -- bundle exec yarn",
+  "mise exec -- bundle exec yarn install --immutable",
+  "mise exec -- pip install -r requirements.txt",
+  "mise exec -- pip install -r requirements/test.txt",
+  "mise exec -- poetry run pytest",
+  "mise exec -- poetry run coverage",
+  "mise exec -- poetry run coverage html --fail-under 97",
+  "mise exec -- python3 -m unittest discover -s tests",
+  "mise install",
+  "mise install node",
+  "mise run",
+  "mise run test",
+  "mise ls",
+  "mise ls --current",
+  "mise trust",
+  "mise which java",
+  "mise --version"
+]' '[
+  "mise use -g node@20",
+  "mise use node@20",
+  "mise settings set experimental true",
+  "mise set FOO=bar",
+  "mise up",
+  "mise self-update",
+  "mise unuse node",
+  "mise config set tools.node 20",
+  "mise plugins install x",
+  "mise trust /tmp/x",
+  "mise exec -- mise use -g node@20",
+  "mise exec -- rm -rf x",
+  "mise exec -- bash -c x",
+  "mise exec -- ./mvnw test; mise use -g node",
+  "mise exec -- ./mvnw test && rm x",
+  "mise exec -- ./mvnw $(id)",
+  "mise exec -- ./mvnw test > /tmp/x",
+  "mise exec -- ./mvnw test\nmise use -g node",
+  "mise exec -- /usr/bin/python3 -m unittest",
+  "mise exec -- ./mvnwx",
+  "mise exec node@20 -- ./mvnw test",
+  "mise ls; mise use -g node",
+  "mise which java | sh",
+  "mise exec -- bundle install; id",
+  "mise exec -- bundle install $(id)",
+  "mise exec -- bundle installx",
+  "mise exec -- bundle exec yarnx",
+  "mise exec -- bundle exec yarn; id",
+  "mise exec -- bundle exec rubocop",
+  "mise exec -- pip install -r a b",
+  "mise exec -- pip install -r a; rm x",
+  "mise exec -- pip install -r a && rm x",
+  "mise exec -- pip install -r",
+  "mise exec -- pip install requests",
+  "mise exec -- poetry run coveragex",
+  "mise exec -- poetry run coverage; id",
+  "mise exec -- poetry run mypy .",
+  "mise exec -- tests/agents.sh",
+  "mise exec -- agents/build.sh --check"
+]' "test agent allows mise exec for repo tools and read-only mise commands, and denies mise commands that change config" '[
+  "mise install node; mise use -g node",
+  "mise install x; mise use -g node",
+  "mise install x && rm x",
+  "mise install x | sh",
+  "mise install $(id)",
+  "mise install x > /tmp/x",
+  "mise run test; mise use -g node",
+  "mise run test; rm x",
+  "mise run test && rm x",
+  "mise run test | sh",
+  "mise run test\nmise use -g node",
+  "mise exec -- uv run mise use -g node@20",
+  "mise exec -- npx foo mise use -g node",
+  "mise exec -- uv run mise settings set experimental true",
+  "mise exec -- uv run mise self-update",
+  "mise exec -- uv run mise unuse node",
+  "mise exec -- uv run mise config set tools.node 20",
+  "bundle exec rspec spec; mise use -g node",
+  "yarn test; mise up",
+  "uv run pytest mise plugins install x"
+]'
 
 # (h) A read-only triage agent can read only its skill folder. An fs_read allow rule and
 # `read.allowedPaths` only skip the approval prompt, and a path that no rule matches is read once
