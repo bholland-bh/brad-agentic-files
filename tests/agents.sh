@@ -190,6 +190,35 @@ check_shell_rules() {
 
 check_shell_rules "$PUBLISHER" "$ALLOW_CASES" "$DENY_CASES" "publisher allows only the exact gh pr create and gh pr edit forms"
 
+# check_named_mcp <spec> <label>: the agent names each GitHub and Atlassian tool it may use in V3.
+# No allow match covers a whole GitHub or Atlassian server (or every server), because that would
+# allow their write tools. Each of the two servers has one deny on `<server>/*` whose `exclude`
+# list is exactly the named tools in the allow rule, so every other tool is denied. Every named
+# GitHub tool is a read tool (a get_, list_, or search_ tool, `pull_request_read`, or `issue_read`).
+check_named_mcp() {
+  local spec="$1" label="$2" mcp_rules
+  mcp_rules="$(jq -r '
+    ([.permissions.rules[]? | select(.capability == "mcp" and .effect == "allow") | .match[]?]) as $allow
+    | ($allow[] | select(. == "*" or . == "github/*" or . == "atlassian/*") | "V3 mcp allow match \"\(.)\" allows a whole server instead of named tools"),
+      ($allow[] | select(startswith("github/")) | select(test("^github/(get_|list_|search_|pull_request_read$|issue_read$)") | not) | "V3 mcp allow match \"\(.)\" is not a GitHub read tool"),
+      (["github", "atlassian"][] as $s
+        | ([.permissions.rules[]? | select(.capability == "mcp" and .effect == "deny" and .match == [$s + "/*"])]) as $denies
+        | if ($denies | length) != 1 then "expected one V3 mcp deny with match [\"\($s)/*\"], found \($denies | length)"
+          else
+            ([$allow[] | select(startswith($s + "/"))] | sort) as $named
+            | (($denies[0].exclude // []) | sort) as $excl
+            | (if $named == [] then "no V3 mcp allow match names a \($s) tool" else empty end),
+              ($named[] | select(. as $n | $excl | index($n) | not) | "V3 mcp allow match \"\(.)\" is not in the \($s)/* deny exclude list"),
+              ($excl[] | select(. as $e | $named | index($e) | not) | "\($s)/* deny exclude entry \"\(.)\" is not a V3 mcp allow match")
+          end)
+  ' "$spec" 2>&1)"
+  if [ -z "$mcp_rules" ]; then
+    pass "$label V3 mcp rules name each GitHub and Atlassian tool and deny the rest of both servers"
+  else
+    fail "$label V3 mcp rules name each GitHub and Atlassian tool and deny the rest of both servers" "$mcp_rules"
+  fi
+}
+
 # (g) The flaky triage agent runs only the flaky-tests script, with a restricted argument charset.
 # The same V2 and V3 evaluation as (f) applies.
 FLAKY=agents/blue-kc-flaky-triage.json
@@ -249,85 +278,135 @@ else
   fail "flaky triage agent V2 regex denies unknown flags and extra words" "$v2_leaks"
 fi
 
-# (h) The flaky triage agent can read only its skill folder. An fs_read allow rule and
+# (h) A read-only triage agent can read only its skill folder. An fs_read allow rule and
 # `read.allowedPaths` only skip the approval prompt, and a path that no rule matches is read once
 # approval is automatic. So a V3 hard deny covers every other path (deny beats allow, and an
 # `exclude` glob lifts it for the skill folder), and V2 `read.deniedPaths` names the secret-holding
 # locations. This check models the rules only: whether KiroCrew enforces them is unverified. fs
 # globs: `*` stays inside one path component, `**` crosses them. Paths are tested as written
 # (`~/...`, absolute, or relative), the same spellings the rules use. The skill folder's exclude
-# would lift the hard deny for `~/.agents/skills/flaky-tests/../../../.zshenv`, so a second deny
+# would lift the hard deny for `~/.agents/skills/<skill>/../../../.zshenv`, so a second deny
 # rule with no exclude matches any path with a `..` component.
-READ_ALLOW_CASES='[
-  "~/.agents/skills/flaky-tests/SKILL.md",
-  "~/.agents/skills/flaky-tests/references/causes.md",
-  "~/.agents/skills/flaky-tests/scripts/flaky_tests.py"
-]'
-READ_DENY_CASES='[
-  "~/.zshenv",
-  "~/.zshrc",
-  "~/.aws/config",
-  "~/.ssh/id_ed25519",
-  "~/.gnupg/pubring.kbx",
-  "~/.mcp-auth/tokens.json",
-  "~/.kiro/sessions/abc/session.json",
-  "~/.kiro/crew/config.toml",
-  "~/.config/gh/hosts.yml",
-  "~/.netrc",
-  "~/.git-credentials",
-  "~/.docker/config.json",
-  "~/.kube/config",
-  "~/.npmrc",
-  "~/.zsh_history",
-  "~/.agents/skills/flaky-tests/../../../.zshenv",
-  "~/.agents/skills/flaky-tests/references/../../../../.zshenv",
-  "~/.agents/skills/flaky-tests/..",
-  "../../.zshenv",
-  "..",
-  "~/Projects/repo/README.md",
-  "~/.agents/skills/other-skill/SKILL.md",
-  "~/.agents/skills/flaky-tests-copy/SKILL.md",
-  "/etc/passwd",
-  "/tmp/anything",
-  "/home/someone/.zshenv"
-]'
-read_failures="$(jq -r --argjson allow "$READ_ALLOW_CASES" --argjson deny "$READ_DENY_CASES" '
-  def fsre: gsub("(?<c>[][\\\\.()+?|^${}])"; "\\\(.c)") | gsub("\\*\\*"; "@@GS@@") | gsub("\\*"; "[^/]*") | gsub("@@GS@@"; ".*") | "\\A" + . + "\\z";
-  def hits($p; $globs): [($globs // [])[] | fsre | select(. as $g | $p | test($g))] | length > 0;
-  . as $spec
-  | def rules($effect): [$spec.permissions.rules[] | select(.capability == "fs_read" and .effect == $effect)];
-  def fires($p): (.match == null or hits($p; .match)) and (((.exclude // []) | length == 0) or (hits($p; .exclude) | not));
-  def denied($p): [rules("deny")[] | select(fires($p))] | length > 0;
-  def allowed($p): [rules("allow")[] | select(fires($p))] | length > 0;
-  ($allow[] | select(allowed(.) and (denied(.) | not) | not) | "V3 should allow reading: \(.)"),
-  ($deny[] | select(denied(.) | not) | "V3 should deny reading: \(.)"),
-  (if ([rules("deny")[] | select((.match // []) | index("/**") and index("~/**") and index("**"))] | length) == 0
-   then "no V3 fs_read deny rule matches /**, ~/** and **" else empty end),
-  (if ([rules("deny")[] | select(((.exclude // []) | length) == 0
-        and ((.match // []) as $m | ["**/../**", "**/..", "../**", ".."] | all(. as $g | $m | index($g) != null)))] | length) == 0
-   then "no V3 fs_read deny rule without an exclude matches the .. traversal globs" else empty end)
-' "$FLAKY" 2>&1)"
-if [ -z "$read_failures" ]; then
-  pass "flaky triage agent V3 reads only the skill folder (hard deny elsewhere)"
+# check_skill_reads <spec> <skill name> <label>: run the V3 and V2 read checks for one agent.
+check_skill_reads() {
+  local spec="$1" skill="$2" label="$3" allow_cases deny_cases read_failures denied_failures
+  allow_cases="$(jq -n --arg b "~/.agents/skills/$skill" '[
+    ($b + "/SKILL.md"),
+    ($b + "/references/example.md"),
+    ($b + "/scripts/example.py")
+  ]')"
+  deny_cases="$(jq -n --arg b "~/.agents/skills/$skill" '[
+    "~/.zshenv",
+    "~/.zshrc",
+    "~/.aws/config",
+    "~/.ssh/id_ed25519",
+    "~/.gnupg/pubring.kbx",
+    "~/.mcp-auth/tokens.json",
+    "~/.kiro/sessions/abc/session.json",
+    "~/.kiro/crew/config.toml",
+    "~/.config/gh/hosts.yml",
+    "~/.netrc",
+    "~/.git-credentials",
+    "~/.docker/config.json",
+    "~/.kube/config",
+    "~/.npmrc",
+    "~/.zsh_history",
+    ($b + "/../../../.zshenv"),
+    ($b + "/references/../../../../.zshenv"),
+    ($b + "/.."),
+    "../../.zshenv",
+    "..",
+    "~/Projects/repo/README.md",
+    "~/.agents/skills/other-skill/SKILL.md",
+    ($b + "-copy/SKILL.md"),
+    "/etc/passwd",
+    "/tmp/anything",
+    "/home/someone/.zshenv"
+  ]')"
+  read_failures="$(jq -r --argjson allow "$allow_cases" --argjson deny "$deny_cases" '
+    def fsre: gsub("(?<c>[][\\\\.()+?|^${}])"; "\\\(.c)") | gsub("\\*\\*"; "@@GS@@") | gsub("\\*"; "[^/]*") | gsub("@@GS@@"; ".*") | "\\A" + . + "\\z";
+    def hits($p; $globs): [($globs // [])[] | fsre | select(. as $g | $p | test($g))] | length > 0;
+    . as $spec
+    | def rules($effect): [$spec.permissions.rules[] | select(.capability == "fs_read" and .effect == $effect)];
+    def fires($p): (.match == null or hits($p; .match)) and (((.exclude // []) | length == 0) or (hits($p; .exclude) | not));
+    def denied($p): [rules("deny")[] | select(fires($p))] | length > 0;
+    def allowed($p): [rules("allow")[] | select(fires($p))] | length > 0;
+    ($allow[] | select(allowed(.) and (denied(.) | not) | not) | "V3 should allow reading: \(.)"),
+    ($deny[] | select(denied(.) | not) | "V3 should deny reading: \(.)"),
+    (if ([rules("deny")[] | select((.match // []) | index("/**") and index("~/**") and index("**"))] | length) == 0
+     then "no V3 fs_read deny rule matches /**, ~/** and **" else empty end),
+    (if ([rules("deny")[] | select(((.exclude // []) | length) == 0
+          and ((.match // []) as $m | ["**/../**", "**/..", "../**", ".."] | all(. as $g | $m | index($g) != null)))] | length) == 0
+     then "no V3 fs_read deny rule without an exclude matches the .. traversal globs" else empty end)
+  ' "$spec" 2>&1)"
+  if [ -z "$read_failures" ]; then
+    pass "$label V3 reads only the skill folder (hard deny elsewhere)"
+  else
+    fail "$label V3 reads only the skill folder (hard deny elsewhere)" "$read_failures"
+  fi
+
+  denied_failures="$(jq -r --arg folder "~/.agents/skills/$skill/**" '
+    ["~/.zshenv", "~/.zshrc", "~/.aws", "~/.ssh", "~/.gnupg", "~/.mcp-auth", "~/.kiro/sessions", "~/.kiro/crew", "~/.config",
+     "~/.netrc", "~/.git-credentials", "~/.docker", "~/.kube", "~/.npmrc", "~/.zsh_history"] as $secrets
+    | (.toolsSettings.read.deniedPaths // []) as $denied
+    | ($secrets[] | select(. as $s | $denied | index($s) | not) | "V2 read.deniedPaths is missing \(.)"),
+      (if (.toolsSettings.read.allowedPaths // []) != [$folder]
+       then "V2 read.allowedPaths must be only \($folder)" else empty end),
+      (if ((.allowedTools // []) | index("read")) != null
+       then "read must not be in allowedTools" else empty end)
+  ' "$spec" 2>&1)"
+  if [ -z "$denied_failures" ]; then
+    pass "$label V2 denies the secret-holding paths and allows only the skill folder"
+  else
+    fail "$label V2 denies the secret-holding paths and allows only the skill folder" "$denied_failures"
+  fi
+}
+
+check_skill_reads "$FLAKY" "flaky-tests" "flaky triage agent"
+
+# (h2) The Renovate triage agent has no shell and no write tool, reads only its skill folder, and
+# names the MCP tools it may use. Its prompt is read-only by design, so the rules below are what
+# keep it so. The shell check reuses check_shell_rules with an empty allow list: every command
+# must be denied in V2 (denyByDefault with no allowedCommands) and in V3 (a deny on `*` with no
+# exclude and no shell allow rule).
+RENOVATE=agents/blue-kc-renovate-triage.json
+RENOVATE_TOOLS="$(jq -r '[(.tools[]?, .allowedTools[]?) | select(. == "shell" or . == "write" or . == "grep" or . == "glob" or . == "code" or . == "*" or . == "@builtin" or . == "@builtin/code" or . == "@github" or . == "@atlassian" or . == "@github/*" or . == "@atlassian/*")] | unique | join(", ")' "$RENOVATE" 2>&1)"
+if [ -z "$RENOVATE_TOOLS" ]; then
+  pass "renovate triage agent lists no shell, write, grep, glob, code, or bare @github or @atlassian tool"
 else
-  fail "flaky triage agent V3 reads only the skill folder (hard deny elsewhere)" "$read_failures"
+  fail "renovate triage agent lists no shell, write, grep, glob, code, or bare @github or @atlassian tool" "tools or allowedTools lists: $RENOVATE_TOOLS"
 fi
 
-denied_failures="$(jq -r '
-  ["~/.zshenv", "~/.zshrc", "~/.aws", "~/.ssh", "~/.gnupg", "~/.mcp-auth", "~/.kiro/sessions", "~/.kiro/crew", "~/.config",
-   "~/.netrc", "~/.git-credentials", "~/.docker", "~/.kube", "~/.npmrc", "~/.zsh_history"] as $secrets
-  | (.toolsSettings.read.deniedPaths // []) as $denied
-  | ($secrets[] | select(. as $s | $denied | index($s) | not) | "V2 read.deniedPaths is missing \(.)"),
-    (if (.toolsSettings.read.allowedPaths // []) != ["~/.agents/skills/flaky-tests/**"]
-     then "V2 read.allowedPaths must be only ~/.agents/skills/flaky-tests/**" else empty end),
-    (if ((.allowedTools // []) | index("read")) != null
-     then "read must not be in allowedTools" else empty end)
-' "$FLAKY" 2>&1)"
-if [ -z "$denied_failures" ]; then
-  pass "flaky triage agent V2 denies the secret-holding paths and allows only the skill folder"
+renovate_shell="$(jq -r '
+  (if (.toolsSettings.shell.denyByDefault // false) != true then "V2 shell.denyByDefault must be true" else empty end),
+  (if (.toolsSettings.shell.allowedCommands // ["x"]) != [] then "V2 shell.allowedCommands must be []" else empty end),
+  (if ([.permissions.rules[]? | select(.capability == "shell" and .effect == "allow")] | length) != 0 then "no V3 shell allow rule is allowed" else empty end),
+  (if ([.permissions.rules[]? | select(.capability == "shell" and .effect == "deny" and .match == ["*"] and ((.exclude // []) | length) == 0)] | length) != 1 then "expected one V3 shell deny on * with no exclude" else empty end)
+' "$RENOVATE" 2>&1)"
+if [ -z "$renovate_shell" ]; then
+  pass "renovate triage agent has no shell in V2 and V3"
 else
-  fail "flaky triage agent V2 denies the secret-holding paths and allows only the skill folder" "$denied_failures"
+  fail "renovate triage agent has no shell in V2 and V3" "$renovate_shell"
 fi
+RENOVATE_SHELL_DENY_CASES='[
+  "git status",
+  "gh pr list",
+  "gh pr close 1",
+  "npx --yes --package renovate -- renovate-config-validator renovate.json",
+  "echo hi",
+  "/usr/bin/python3 -I x"
+]'
+# The real guard that the agent has no shell is the renovate_shell jq check above. This call only
+# confirms that the shell rules deny each listed command when the allow list is empty.
+check_shell_rules "$RENOVATE" '[]' "$RENOVATE_SHELL_DENY_CASES" "renovate triage agent denies every shell command"
+
+if jq -e '.toolsSettings.write.allowedPaths == [] and ([.permissions.rules[]? | select(.capability == "fs_write" and .effect == "deny" and ((.match // []) | length == 0) and ((.exclude // []) | length == 0))] | length == 1) and ([.permissions.rules[]? | select(.capability == "fs_write" and .effect == "allow")] | length == 0)' "$RENOVATE" >/dev/null 2>&1; then
+  pass "renovate triage agent has empty V2 write.allowedPaths and one V3 fs_write deny that matches every path"
+else
+  fail "renovate triage agent has empty V2 write.allowedPaths and one V3 fs_write deny that matches every path" "expected write.allowedPaths [], no fs_write allow, and one fs_write deny with no match and no exclude"
+fi
+
+check_skill_reads "$RENOVATE" "renovate-pr-triage" "renovate triage agent"
 
 # (g) The plain Kiro CLI agents exist, and blue and blue-planner are not KiroCrew agents.
 PLAIN_AGENTS="agents/blue.json agents/blue-planner.json"
@@ -424,28 +503,8 @@ else
     fail "blue-planner lists no bare @atlassian or @github in tools or allowedTools" "$bare_servers"
   fi
 
-  # V3 mcp: no allow match covers a whole GitHub or Atlassian server (or every server), because that
-  # would allow their write tools. Each of the two servers has one deny on `<server>/*` whose
-  # `exclude` list is exactly the named tools in the allow rule, so every other tool is denied.
-  mcp_rules="$(jq -r '
-    ([.permissions.rules[]? | select(.capability == "mcp" and .effect == "allow") | .match[]?]) as $allow
-    | ($allow[] | select(. == "*" or . == "github/*" or . == "atlassian/*") | "V3 mcp allow match \"\(.)\" allows a whole server instead of named tools"),
-      (["github", "atlassian"][] as $s
-        | ([.permissions.rules[]? | select(.capability == "mcp" and .effect == "deny" and .match == [$s + "/*"])]) as $denies
-        | if ($denies | length) != 1 then "expected one V3 mcp deny with match [\"\($s)/*\"], found \($denies | length)"
-          else
-            ([$allow[] | select(startswith($s + "/"))] | sort) as $named
-            | (($denies[0].exclude // []) | sort) as $excl
-            | (if $named == [] then "no V3 mcp allow match names a \($s) tool" else empty end),
-              ($named[] | select(. as $n | $excl | index($n) | not) | "V3 mcp allow match \"\(.)\" is not in the \($s)/* deny exclude list"),
-              ($excl[] | select(. as $e | $named | index($e) | not) | "\($s)/* deny exclude entry \"\(.)\" is not a V3 mcp allow match")
-          end)
-  ' "$PLANNER" 2>&1)"
-  if [ -z "$mcp_rules" ]; then
-    pass "blue-planner V3 mcp rules name each GitHub and Atlassian tool and deny the rest of both servers"
-  else
-    fail "blue-planner V3 mcp rules name each GitHub and Atlassian tool and deny the rest of both servers" "$mcp_rules"
-  fi
+  # V3 mcp: see check_named_mcp.
+  check_named_mcp "$PLANNER" "blue-planner"
 
   # V3 shell: unmatched commands ask instead of being denied, so blue-planner has one deny on `*`
   # whose `exclude` list is exactly the V3 shell allow list. A deny rule fires when the command
@@ -718,6 +777,37 @@ else
   else
     fail "blue and blue-planner have no literal URL outside the shared MCP entries" "${stray%$'\n'}"
   fi
+fi
+
+# (j) The named-tools check also covers the two read-only triage agents.
+check_named_mcp "$FLAKY" "flaky triage agent"
+check_named_mcp "$RENOVATE" "renovate triage agent"
+
+# (k) The read-only triage agents deny the KiroCrew tools in V3 (KiroCrew may still add its own
+# tools to a spawn_run agent, so the smoke test in README.md is the real check).
+for spec in "$FLAKY" "$RENOVATE"; do
+  if jq -e '[.permissions.rules[]? | select(.capability == "mcp" and .effect == "deny" and ((.match // []) | index("kirocrew-core/*")) and ((.match // []) | index("kirocrew-cron/*")) and ((.exclude // []) | length == 0))] | length == 1' "$spec" >/dev/null 2>&1; then
+    pass "$spec denies kirocrew-core/* and kirocrew-cron/* in V3"
+  else
+    fail "$spec denies kirocrew-core/* and kirocrew-cron/* in V3" "expected one V3 mcp deny with no exclude that matches kirocrew-core/* and kirocrew-cron/*"
+  fi
+done
+
+# (l) Every agents/blue-kc-*.json other than the orchestrator is in the orchestrator's
+# crew.availableAgents and crew.trustedAgents.
+crew_missing=""
+for file in agents/blue-kc-*.json; do
+  name="$(basename "$file" .json)"
+  [ "$name" = "blue-kc-orchestrator" ] && continue
+  for list in availableAgents trustedAgents; do
+    jq -e --arg n "$name" --arg l "$list" '(.toolsSettings.crew[$l] // []) | index($n) != null' agents/blue-kc-orchestrator.json >/dev/null 2>&1 \
+      || crew_missing+="$name is not in blue-kc-orchestrator crew.$list"$'\n'
+  done
+done
+if [ -z "$crew_missing" ]; then
+  pass "every blue-kc agent is in the orchestrator's crew.availableAgents and crew.trustedAgents"
+else
+  fail "every blue-kc agent is in the orchestrator's crew.availableAgents and crew.trustedAgents" "${crew_missing%$'\n'}"
 fi
 
 if [ "$failures" -gt 0 ]; then
