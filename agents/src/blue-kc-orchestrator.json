@@ -109,7 +109,8 @@
         "blue-kc-security",
         "blue-kc-test",
         "blue-kc-publisher",
-        "blue-kc-ci-reviewer"
+        "blue-kc-ci-reviewer",
+        "blue-kc-flaky-triage"
       ],
       "trustedAgents": [
         "blue-kc-planner",
@@ -118,7 +119,8 @@
         "blue-kc-security",
         "blue-kc-test",
         "blue-kc-publisher",
-        "blue-kc-ci-reviewer"
+        "blue-kc-ci-reviewer",
+        "blue-kc-flaky-triage"
       ]
     }
   },

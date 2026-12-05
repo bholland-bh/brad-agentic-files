@@ -101,7 +101,8 @@ fi
 # V2: the command must fully match one allowedCommands regex. V3: it must match an allow glob and no
 # deny rule, where a deny rule fires when the command matches one of its globs and none of its
 # `exclude` globs. That includes the catch-all deny, so an allow form missing from its `exclude`
-# list fails here. V3 `*` matches any characters, spaces included.
+# list fails here. V3 `*` matches any characters, spaces and newlines included, and a V2 regex must
+# match the whole command (\A and \z, so `^` and `$` can't match at a newline inside it).
 PUBLISHER=agents/blue-kc-publisher.json
 ALLOW_CASES='[
   "gh pr create --base main --head BLUE-12-add-thing --fill-first --body-file /tmp/pr-repo-BLUE-12-add-thing.md",
@@ -161,25 +162,171 @@ DENY_CASES='[
   "gh pr ready 31",
   "gh api repos/o/r"
 ]'
-allow_count="$(jq -n --argjson c "$ALLOW_CASES" '$c | length')"
-deny_count="$(jq -n --argjson c "$DENY_CASES" '$c | length')"
-rule_failures="$(jq -r --argjson allow "$ALLOW_CASES" --argjson deny "$DENY_CASES" '
-  def glob2re: gsub("(?<c>[][\\\\.()+?|^${}])"; "\\\(.c)") | gsub("\\*"; ".*") | "^" + . + "$";
-  . as $spec
-  | def rules($effect): [$spec.permissions.rules[] | select(.capability == "shell" and .effect == $effect)];
-  def hits($c; $globs): [($globs // [])[] | glob2re | select(. as $g | $c | test($g))] | length > 0;
-  def v2($c): [$spec.toolsSettings.shell.allowedCommands[] | select(. as $r | $c | test("^(" + $r + ")$"))] | length > 0;
-  def v3($c): ([rules("allow")[] | select(hits($c; .match) and (hits($c; .exclude) | not))] | length > 0)
-    and ([rules("deny")[] | select(hits($c; .match) and (hits($c; .exclude) | not))] | length == 0);
-  ($allow[] | select(v2(.) | not) | "V2 should allow: \(.)"),
-  ($allow[] | select(v3(.) | not) | "V3 should allow: \(.)"),
-  ($deny[] | select(v2(.)) | "V2 should deny: \(.)"),
-  ($deny[] | select(v3(.)) | "V3 should deny: \(.)")
-' "$PUBLISHER" 2>&1)"
-if [ -z "$rule_failures" ]; then
-  pass "publisher allows only the exact gh pr create and gh pr edit forms (V2 and V3): $allow_count allowed and $deny_count denied commands checked"
+# check_shell_rules <spec> <allow cases JSON> <deny cases JSON> <label>: apply the V2 and V3 rules
+# described above to each case, and print one PASS or FAIL line.
+check_shell_rules() {
+  local spec="$1" allow="$2" deny="$3" label="$4" allow_count deny_count rule_failures
+  allow_count="$(jq -n --argjson c "$allow" '$c | length')"
+  deny_count="$(jq -n --argjson c "$deny" '$c | length')"
+  rule_failures="$(jq -r --argjson allow "$allow" --argjson deny "$deny" '
+    def glob2re: gsub("(?<c>[][\\\\.()+?|^${}])"; "\\\(.c)") | gsub("\\*"; "[\\s\\S]*") | "\\A" + . + "\\z";
+    . as $spec
+    | def rules($effect): [$spec.permissions.rules[] | select(.capability == "shell" and .effect == $effect)];
+    def hits($c; $globs): [($globs // [])[] | glob2re | select(. as $g | $c | test($g))] | length > 0;
+    def v2($c): [$spec.toolsSettings.shell.allowedCommands[] | select(. as $r | $c | test("\\A(" + $r + ")\\z"))] | length > 0;
+    def v3($c): ([rules("allow")[] | select(hits($c; .match) and (hits($c; .exclude) | not))] | length > 0)
+      and ([rules("deny")[] | select(hits($c; .match) and (hits($c; .exclude) | not))] | length == 0);
+    ($allow[] | select(v2(.) | not) | "V2 should allow: \(.)"),
+    ($allow[] | select(v3(.) | not) | "V3 should allow: \(.)"),
+    ($deny[] | select(v2(.)) | "V2 should deny: \(.)"),
+    ($deny[] | select(v3(.)) | "V3 should deny: \(.)")
+  ' "$spec" 2>&1)"
+  if [ -z "$rule_failures" ]; then
+    pass "$label (V2 and V3): $allow_count allowed and $deny_count denied commands checked"
+  else
+    fail "$label (V2 and V3)" "$rule_failures"
+  fi
+}
+
+check_shell_rules "$PUBLISHER" "$ALLOW_CASES" "$DENY_CASES" "publisher allows only the exact gh pr create and gh pr edit forms"
+
+# (g) The flaky triage agent runs only the flaky-tests script, with a restricted argument charset.
+# The same V2 and V3 evaluation as (f) applies.
+FLAKY=agents/blue-kc-flaky-triage.json
+FLAKY_SCRIPT="/usr/bin/python3 -I ~/.agents/skills/flaky-tests/scripts/flaky_tests.py"
+FLAKY_ALLOW_CASES="$(jq -n --arg s "$FLAKY_SCRIPT" '[
+  $s,
+  ($s + " --owner o --days 14 --top 10 --format json"),
+  ($s + " --check-auth --owner o"),
+  ($s + " --owner o --repos a,b-c.d --max-commits 50 --min-always-fail 3 --format markdown")
+]')"
+FLAKY_DENY_CASES="$(jq -n --arg s "$FLAKY_SCRIPT" '[
+  "python3 -I ~/.agents/skills/flaky-tests/scripts/flaky_tests.py --owner o",
+  "/usr/bin/python3 ~/.agents/skills/flaky-tests/scripts/flaky_tests.py --owner o",
+  "/usr/bin/python3 -E ~/.agents/skills/flaky-tests/scripts/flaky_tests.py --owner o",
+  "/usr/bin/python3 -I -c x",
+  "/usr/bin/python3 -I -m http.server",
+  "/usr/bin/python3 -c x",
+  "/usr/bin/python3 /tmp/x.py",
+  "/usr/bin/python3 -m http.server",
+  "/usr/bin/python3 -I ~/.agents/skills/flaky-tests/scripts/other.py --owner o",
+  "/usr/bin/python3 -I ~/.agents/skills/flaky-tests/scripts/flaky_tests.py.bak --owner o",
+  ($s + " --owner o; ls"),
+  ($s + " --owner o | cat"),
+  ($s + " --owner $(id)"),
+  ($s + " --owner `id`"),
+  ($s + " --owner o > /tmp/x"),
+  ($s + " --owner o < /tmp/x"),
+  ($s + " --owner o & ls"),
+  ($s + " --owner =(id)"),
+  ($s + " --owner =id"),
+  ($s + " --owner=o"),
+  ($s + " --owner o=x"),
+  ($s + " --owner *(e:id:)"),
+  ($s + " --owner o)"),
+  ($s + " --owner {a,b}"),
+  ($s + " --owner o\nid"),
+  ($s + " --owner o\rid"),
+  ($s + " --owner \"o\""),
+  ($s + " --owner \u0027o\u0027"),
+  ($s + " --repos ../x/y"),
+  ($s + " --repos /etc/passwd"),
+  "git status",
+  "gh pr list"
+]')"
+check_shell_rules "$FLAKY" "$FLAKY_ALLOW_CASES" "$FLAKY_DENY_CASES" "flaky triage agent runs only the flaky-tests script"
+
+# V3 globs can't whitelist flags, so unknown flags and extra words are denied by the V2 regex only.
+v2_leaks="$(jq -r --arg s "$FLAKY_SCRIPT" '
+  [($s + " --unknown x"), ($s + " extra"), ($s + " --owner o extra")] as $cases
+  | (.toolsSettings.shell.allowedCommands) as $rules
+  | $cases[] | . as $c | select([$rules[] | select(. as $r | $c | test("\\A(" + $r + ")\\z"))] | length > 0)
+  | "V2 should deny: \(.)"
+' "$FLAKY" 2>&1)"
+if [ -z "$v2_leaks" ]; then
+  pass "flaky triage agent V2 regex denies unknown flags and extra words"
 else
-  fail "publisher allows only the exact gh pr create and gh pr edit forms (V2 and V3)" "$rule_failures"
+  fail "flaky triage agent V2 regex denies unknown flags and extra words" "$v2_leaks"
+fi
+
+# (h) The flaky triage agent can read only its skill folder. An fs_read allow rule and
+# `read.allowedPaths` only skip the approval prompt, and a path that no rule matches is read once
+# approval is automatic. So a V3 hard deny covers every other path (deny beats allow, and an
+# `exclude` glob lifts it for the skill folder), and V2 `read.deniedPaths` names the secret-holding
+# locations. This check models the rules only: whether KiroCrew enforces them is unverified. fs
+# globs: `*` stays inside one path component, `**` crosses them. Paths are tested as written
+# (`~/...`, absolute, or relative), the same spellings the rules use. The skill folder's exclude
+# would lift the hard deny for `~/.agents/skills/flaky-tests/../../../.zshenv`, so a second deny
+# rule with no exclude matches any path with a `..` component.
+READ_ALLOW_CASES='[
+  "~/.agents/skills/flaky-tests/SKILL.md",
+  "~/.agents/skills/flaky-tests/references/causes.md",
+  "~/.agents/skills/flaky-tests/scripts/flaky_tests.py"
+]'
+READ_DENY_CASES='[
+  "~/.zshenv",
+  "~/.zshrc",
+  "~/.aws/config",
+  "~/.ssh/id_ed25519",
+  "~/.gnupg/pubring.kbx",
+  "~/.mcp-auth/tokens.json",
+  "~/.kiro/sessions/abc/session.json",
+  "~/.kiro/crew/config.toml",
+  "~/.config/gh/hosts.yml",
+  "~/.netrc",
+  "~/.git-credentials",
+  "~/.docker/config.json",
+  "~/.kube/config",
+  "~/.npmrc",
+  "~/.zsh_history",
+  "~/.agents/skills/flaky-tests/../../../.zshenv",
+  "~/.agents/skills/flaky-tests/references/../../../../.zshenv",
+  "~/.agents/skills/flaky-tests/..",
+  "../../.zshenv",
+  "..",
+  "~/Projects/repo/README.md",
+  "~/.agents/skills/other-skill/SKILL.md",
+  "~/.agents/skills/flaky-tests-copy/SKILL.md",
+  "/etc/passwd",
+  "/tmp/anything",
+  "/home/someone/.zshenv"
+]'
+read_failures="$(jq -r --argjson allow "$READ_ALLOW_CASES" --argjson deny "$READ_DENY_CASES" '
+  def fsre: gsub("(?<c>[][\\\\.()+?|^${}])"; "\\\(.c)") | gsub("\\*\\*"; "@@GS@@") | gsub("\\*"; "[^/]*") | gsub("@@GS@@"; ".*") | "\\A" + . + "\\z";
+  def hits($p; $globs): [($globs // [])[] | fsre | select(. as $g | $p | test($g))] | length > 0;
+  . as $spec
+  | def rules($effect): [$spec.permissions.rules[] | select(.capability == "fs_read" and .effect == $effect)];
+  def fires($p): (.match == null or hits($p; .match)) and (((.exclude // []) | length == 0) or (hits($p; .exclude) | not));
+  def denied($p): [rules("deny")[] | select(fires($p))] | length > 0;
+  def allowed($p): [rules("allow")[] | select(fires($p))] | length > 0;
+  ($allow[] | select(allowed(.) and (denied(.) | not) | not) | "V3 should allow reading: \(.)"),
+  ($deny[] | select(denied(.) | not) | "V3 should deny reading: \(.)"),
+  (if ([rules("deny")[] | select((.match // []) | index("/**") and index("~/**") and index("**"))] | length) == 0
+   then "no V3 fs_read deny rule matches /**, ~/** and **" else empty end),
+  (if ([rules("deny")[] | select(((.exclude // []) | length) == 0
+        and ((.match // []) as $m | ["**/../**", "**/..", "../**", ".."] | all(. as $g | $m | index($g) != null)))] | length) == 0
+   then "no V3 fs_read deny rule without an exclude matches the .. traversal globs" else empty end)
+' "$FLAKY" 2>&1)"
+if [ -z "$read_failures" ]; then
+  pass "flaky triage agent V3 reads only the skill folder (hard deny elsewhere)"
+else
+  fail "flaky triage agent V3 reads only the skill folder (hard deny elsewhere)" "$read_failures"
+fi
+
+denied_failures="$(jq -r '
+  ["~/.zshenv", "~/.zshrc", "~/.aws", "~/.ssh", "~/.gnupg", "~/.mcp-auth", "~/.kiro/sessions", "~/.kiro/crew", "~/.config",
+   "~/.netrc", "~/.git-credentials", "~/.docker", "~/.kube", "~/.npmrc", "~/.zsh_history"] as $secrets
+  | (.toolsSettings.read.deniedPaths // []) as $denied
+  | ($secrets[] | select(. as $s | $denied | index($s) | not) | "V2 read.deniedPaths is missing \(.)"),
+    (if (.toolsSettings.read.allowedPaths // []) != ["~/.agents/skills/flaky-tests/**"]
+     then "V2 read.allowedPaths must be only ~/.agents/skills/flaky-tests/**" else empty end),
+    (if ((.allowedTools // []) | index("read")) != null
+     then "read must not be in allowedTools" else empty end)
+' "$FLAKY" 2>&1)"
+if [ -z "$denied_failures" ]; then
+  pass "flaky triage agent V2 denies the secret-holding paths and allows only the skill folder"
+else
+  fail "flaky triage agent V2 denies the secret-holding paths and allows only the skill folder" "$denied_failures"
 fi
 
 if [ "$failures" -gt 0 ]; then

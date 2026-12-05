@@ -16,6 +16,7 @@ flowchart LR
     KC --> Test[blue-kc-test]
     KC --> Publisher[blue-kc-publisher]
     KC --> CI[blue-kc-ci-reviewer]
+    KC --> Flaky[blue-kc-flaky-triage]
 ```
 
 | Agent | Job | Writes? |
@@ -27,6 +28,7 @@ flowchart LR
 | `blue-kc-test` | Run tests and coverage | No |
 | `blue-kc-publisher` | Push, open the PR, Jira post-PR steps, reply on CodeRabbit threads | Pushes only |
 | `blue-kc-ci-reviewer` | Read GitHub, Jenkins, and Codecov results, list open CodeRabbit threads | No |
+| `blue-kc-flaky-triage` | Weekly flaky test report and ticket drafts, one ticket per application. Started by `blue-kc-orchestrator` on the weekly cron or on request | No |
 
 ## 2. The whole pipeline at a glance
 
@@ -160,3 +162,27 @@ The gate rules are in [Security Gate](../agents/prompts/blue-kc-pipeline.md#secu
 ## 10. Effort per stage
 
 The `reasoning_effort` per stage is in [Effort](../agents/prompts/blue-kc-pipeline.md#effort) in the pipeline file.
+
+## 11. Weekly flaky test report
+
+A weekly cron (or the user) starts `blue-kc-orchestrator`, which runs `blue-kc-flaky-triage`. The agent is read-only: it runs the `flaky-tests` skill script, reads test files, GitHub history, Jenkins builds and Jira, and drafts tickets. It never creates a ticket, branch, or PR.
+
+```mermaid
+flowchart TD
+    Cron([Weekly cron or user]) --> KC[blue-kc-orchestrator]
+    KC -- spawn_run --> Triage[blue-kc-flaky-triage]
+    Triage -- FLAKY_REPORT_READY --> Show[blue-kc-orchestrator shows the report<br/>and the numbered tickets, one per application]
+    Triage -- NO_FLAKES_FOUND or FLAKY_REPORT_FAILED --> Stop([Report and stop])
+    Show --> Approve{User approves<br/>tickets by number?}
+    Approve -- no --> Stop
+    Approve -- yes --> Dup{Open ticket for the<br/>application with flaky-test work?}
+    Dup -- yes --> Add[Propose adding the items to it]
+    Dup -- no --> Create[blue-kc-orchestrator creates the ticket<br/>following steering blue-jira.md]
+    Add --> Decide{User decides}
+    Decide -- add to the existing ticket --> Update[blue-kc-orchestrator adds the items to it]
+    Decide -- create a new ticket --> Create
+```
+
+Each ticket is a checklist with one item per flaky or always-failing test (evidence, signature, likely cause, resolution steps, done condition). Tickets are numbered per repository.
+
+Fix convention: when the user later asks to fix a ticket's tests, `blue-kc-orchestrator` runs the normal pipeline with ONE branch per ticket (`<TICKET>-short-description`, created from `origin/main` as `steering/git.md` says) and MULTIPLE flaky-test fixes on it, with ONE SEPARATE COMMIT PER TEST FIX. Each commit message names the test fix, and the commits are not squashed together. The bot never starts that work by itself.

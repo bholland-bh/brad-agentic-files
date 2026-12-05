@@ -32,3 +32,9 @@ repos:
         language: system
         pass_filenames: false
         files: ^(agents|tests)/
+      - id: flaky-tests-unit
+        name: flaky-tests unit tests
+        entry: /usr/bin/python3 -m unittest discover -s tests -p 'test_*.py'
+        language: system
+        pass_filenames: false
+        files: ^(skills/flaky-tests|tests)/

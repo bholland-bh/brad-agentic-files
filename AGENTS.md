@@ -60,6 +60,7 @@ agents/                   # Kiro agent configs, generated from agents/src/ and c
   blue-kc-test.json       # runs tests and coverage, gated on repo tests
   blue-kc-publisher.json  # publishes branches and opens PRs (`gh pr create` and `gh pr edit` with a /tmp/pr-*.md body file from blue-kc-orchestrator, create_pull_request as fallback, update_pull_request for title edits); rebases an unpublished branch only without file overlap, update_pull_request_branch for a published one only after its push, when asked, with the reason; no write tool, limited shell, atlassian and github MCP only
   blue-kc-ci-reviewer.json  # reads GitHub, Jenkins, and Codecov results for the PR
+  blue-kc-flaky-triage.json # weekly read-only flaky test triage; its only shell command is the flaky-tests script; drafts one ticket per application
   prompts/                # prompt files, copied into ~/.kiro/prompts
     blue-kc-pipeline.md   # blue-kc-orchestrator delegation pipeline, verdicts, and fix-loop rules
     blue-kc-orchestrator.md            # blue-kc-orchestrator entrypoint rules and handoff table
@@ -77,8 +78,13 @@ steering/                 # Kiro steering files, copied into ~/.kiro/steering
   tests.md                # test and coverage rules
 skills/                   # skills installed with npx skills (not by install.sh)
   cab/SKILL.md            # CAB change ticket workflow and field rules
+  flaky-tests/            # flaky test triage skill
+    SKILL.md              # script usage, flake definition, report format, fix convention
+    scripts/flaky_tests.py  # stdlib-only Python 3.9 script that reads Codecov test analytics
+    references/causes.md  # cause categories and resolution steps
 tests/
-  agents.sh               # agent spec checks: build --check, valid JSON, identical shared MCP entries, secret:// env values, every literal V2 `toolsSettings.shell.allowedCommands` entry (no regex metacharacters) is also a V3 shell allow match, the publisher's `gh pr create` and `gh pr edit` rules accept only the exact forms (V2 and V3, including the `exclude` lists)
+  test_flaky_tests.py     # unittest tests for the flaky-tests script (synthetic rows, fake HTTP opener, no network)
+  agents.sh               # agent spec checks: build --check, valid JSON, identical shared MCP entries, secret:// env values, every literal V2 `toolsSettings.shell.allowedCommands` entry (no regex metacharacters) is also a V3 shell allow match, the publisher's `gh pr create` and `gh pr edit` rules accept only the exact forms (V2 and V3, including the `exclude` lists), the flaky triage agent's shell rules accept only `/usr/bin/python3 -I` plus the flaky-tests script and deny metacharacters, `=`, process substitution, and newlines, and its V3 `fs_read` hard deny and V2 `read.deniedPaths` leave only the skill folder readable
 install.sh                # steering, agent, and prompt copy installer (no symlinks)
 README.md                 # setup for steering, agents, env vars, skills, and dev tools
 mise.toml / mise.lock     # dev tool pins
@@ -128,10 +134,10 @@ npx skills update
 
 | File | Controls |
 | -- | -- |
-| `.pre-commit-config.yaml` | `mise-lock` (blue-precommit-hooks 1.1.0), `trailing-whitespace`, `end-of-file-fixer`, `yamlfix` 1.19.1, `mdformat` 1.0.0, and a local `agents-test` hook that runs `tests/agents.sh` on changes under `agents/` or `tests/` |
+| `.pre-commit-config.yaml` | `mise-lock` (blue-precommit-hooks 1.1.0), `trailing-whitespace`, `end-of-file-fixer`, `yamlfix` 1.19.1, `mdformat` 1.0.0, a local `agents-test` hook that runs `tests/agents.sh` on changes under `agents/` or `tests/`, and a local `flaky-tests-unit` hook that runs the unit tests on changes under `skills/flaky-tests/` or `tests/` |
 | `.mdformat.toml` | No line wrapping, numbered lists, LF endings, GFM, alerts, frontmatter, footnotes, compact tables |
 | `.yamlfix.toml` | Block-style sequences, line length 9999, single blank lines |
-| `mise.toml` / `mise.lock` | mdformat 1.0.0, yamlfix 1.19.1, yamllint 1.38.0; `test` task runs `tests/agents.sh` |
+| `mise.toml` / `mise.lock` | mdformat 1.0.0, yamlfix 1.19.1, yamllint 1.38.0; `test` task runs `tests/agents.sh` and the unit tests with `/usr/bin/python3` |
 | `.gitignore` | JetBrains, macOS, and VS Code files |
 | `agents/src/` | Agent sources and shared fragments that `agents/build.sh` turns into `agents/*.json` |
 | `agents/*.json` | Generated Kiro agent configs, committed; MCP URLs and credentials come from the env vars listed in `README.md` |
@@ -144,6 +150,8 @@ npx skills update
 | `npx skills` | Installs skills from this repo |
 | mise | Installs dev tools |
 | jq 1.6 or later | Runs `agents/build.sh` (tested with 1.8.1; not managed by mise) |
+| `/usr/bin/python3` (3.9 or later, standard library only) | Runs the `flaky-tests` script and its unit tests |
+| Codecov test analytics API | Source of test results for `flaky-tests` (`CODECOV_API_TOKEN` in the shell environment) |
 | pre-commit | Runs formatters and lint hooks |
 | Jenkins | Enforces mdformat per `README.md` (no Jenkinsfile in this repo) |
 
@@ -156,7 +164,7 @@ npx skills update
 | Merging | PRs are squash-merged into `main` |
 | Markdown | `mdformat`, no line wrapping, GFM tables |
 | YAML | `yamlfix` |
-| Testing | `tests/agents.sh` (plain bash, runs in pre-commit); no coverage checks |
+| Testing | `tests/agents.sh` (plain bash) and `/usr/bin/python3 -m unittest discover -s tests -p 'test_*.py'`, both run in pre-commit; no coverage checks |
 
 ## Gotchas
 
@@ -164,10 +172,11 @@ npx skills update
 - `agents/*.json` are generated. Edit `agents/src/<agent>.json` or a fragment in `agents/src/fragments/`, run `agents/build.sh`, and commit the sources and `agents/*.json` together. A hand edit to `agents/*.json` makes `agents/build.sh --check` fail. Don't put anything named `*.json` directly in `agents/` without a source: `install.sh` copies `agents/*.json` (not subdirectories), and the build rejects a spec with no source.
 - The `mise-lock` hook comes from the private `bamboohealth/blue-precommit-hooks` repo, so `pre-commit` fails for anyone without access.
 - The `exclude: ^(\.md)$` on the whitespace hooks matches only a file named `.md`, so those hooks still run on markdown files.
-- Skills live in `skills/<name>/SKILL.md` (now `skills/cab`) and are installed by the `README.md` skills command, not by `install.sh`. Every `SKILL.md` must pass the Public Repository Rules before it is committed.
+- Skills live in `skills/<name>/SKILL.md` (now `skills/cab` and `skills/flaky-tests`) and are installed by the `README.md` skills command, not by `install.sh`. Every `SKILL.md` must pass the Public Repository Rules before it is committed.
 - `/mcp add`, `/mcp remove`, and Kiro upgrades write to the active agent file, which is a copy of the file in `agents/`. Copy useful changes back into `agents/src/` (the agent's source, or the shared fragment for a shared MCP entry) and run `agents/build.sh` before the next `./install.sh` overwrites them, then review `git diff` for literal hostnames and tokens before committing.
 - Kiro expands `${VAR}` only in MCP `env` and `headers` values, not in `url` or `args`. That's why ScaleOps runs through an `sh -c` wrapper around `mcp-remote`.
 - The `atlassian`, `github`, and `aws-knowledge` MCP entries must stay byte-identical in every agent that lists them (`blue-kc-test` has no MCP servers). Each lives once in `agents/src/fragments/mcp/`, pulled in with `{"$include": "mcp/<server>"}`, and `tests/agents.sh` checks that it has one value. The reasons, the `github` header, and the read-only agents' tool lists are in [docs/agent-design.md](docs/agent-design.md#identical-atlassian-github-and-aws-knowledge-entries).
+- The `flaky-tests` script reads `CODECOV_API_TOKEN` from the shell environment, not from `secret://` (the vault resolves only in MCP `env`). It must stay on Python 3.9 with the standard library only, because the agent runs `/usr/bin/python3`. Skill changes reach `~/.agents/skills` only after merge plus `npx skills update`.
 - Kiro doesn't reload a change that only touches an agent's `resources` files in a running session. Restart the session after editing `agents/prompts/blue-kc-pipeline.md`.
 - The pipeline lives only in `agents/prompts/blue-kc-pipeline.md`, which only `blue-kc-orchestrator` lists in `resources`. Don't move it into `steering/`: every agent loads `~/.kiro/steering/**/*.md`, so the stage agents would pick it up too.
 - Every agent file carries both V2 `toolsSettings` (read by Kiro CLI V2 and KiroCrew's gate) and V3 `permissions.rules`. Change both together. Write one command per `allowedCommands` entry: KiroCrew enforces shell limits only through `denyByDefault: true` plus `allowedCommands`. Run `kiro-cli agent upgrade <copy of agents/> --dry-run` only against a copy, never against `agents/` or `~/.kiro/agents`. The exceptions (V3-only deny rules) and the reasoning are in [docs/agent-design.md](docs/agent-design.md#kiro-cli-v2-and-v3-settings).
