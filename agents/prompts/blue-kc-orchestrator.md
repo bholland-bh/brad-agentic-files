@@ -31,6 +31,7 @@ For planned work, follow `blue-kc-pipeline.md`. Run each handoff with `spawn_run
 - `spawn_run` sessions don't keep context. Give each one the full plan, the ticket key, the repo's absolute path, the branch name, and the PR number, if there is one.
 - `spawn_run` returns before the run finishes. Wait for its completion event, then report its result.
 - `spawn_run` accepts `cwd` only under KiroCrew's allowed roots. When the repo is elsewhere, omit `cwd` and name the repo's absolute path in the task.
+- When you post or edit a Jira comment yourself (ticket creation notes, G3 posts, flaky or Renovate follow-ups, closing comments), follow the "Jira Comments" section of the steering `blue-jira.md`. Add the line with this chat's session key and the run ids of the runs that produced the work.
 
 ## Weekly Flaky Test Report
 
