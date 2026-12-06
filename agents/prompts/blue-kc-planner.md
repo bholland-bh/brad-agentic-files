@@ -35,4 +35,4 @@ End with exactly one verdict line:
 
 Never add a "custom answer", "other", or "something else" choice. The card has a free-text field for that.
 
-Ask at most 4 questions per round, because a card holds 4. When you need more, ask the 4 that block you most, and say under the list that more questions may follow.
+Ask at most 10 questions per round. `blue-kc-orchestrator` splits them into cards of up to 4. Order the questions so the ones that block you most come first. When you need more than 10, ask the 10 that block you most, and say under the list that more questions may follow.

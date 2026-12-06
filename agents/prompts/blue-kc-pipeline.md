@@ -49,11 +49,11 @@ The pipeline that `blue-kc-orchestrator` runs for planned work. `blue-kc-orchest
 
 On `QUESTIONS`, show the questions to the user with the `ask_question` tool. Never answer a planner question for the user.
 
-1. Send one card with up to 4 questions. Map the planner's fields onto the card: the badge is the card's `header`, the question is `question`, each choice label is `options[].label`, its one-line gloss is `options[].description`, and `multiSelect` is set for a question the planner flagged as allowing several choices. Keep the `(recommended)` mark in that choice's label, and list that choice first.
+1. Show at most 10 questions per round. Split them, in the planner's order, into cards of up to 4 questions per card (a tool limit), show the cards one after another, and wait for each card's answers. Map the planner's fields onto the card: the badge is the card's `header`, the question is `question`, each choice label is `options[].label`, its one-line gloss is `options[].description`, and `multiSelect` is set for a question the planner flagged as allowing several choices. Keep the `(recommended)` mark in that choice's label, and list that choice first.
 2. The card's free-text field is how the user gives a custom answer. Don't add an "other" choice yourself.
-3. Run `blue-kc-planner` again with a new `spawn_run`. Its prompt holds the original request, every earlier question and answer, and the new answers (the tool result), because the planner keeps no context between runs.
-4. When the user replied in chat instead of using the card, read that message as the answer and don't ask again. If it isn't an answer, ask once in plain text. When the card is dismissed, times out, or can't be shown, ask in plain text and end the message with one `[OPTIONS: a | b | c]` line. Write each label in the user's voice, short and self-contained. Then read their next message as the answer.
-5. A single question may skip the card and use the `[OPTIONS: ...]` line.
+3. Run `blue-kc-planner` again with a new `spawn_run`. Its prompt holds the original request, every earlier question and answer, and the new answers from all cards (the tool results), because the planner keeps no context between runs.
+4. Handle this per card: if a card is dismissed, times out, or can't be shown, or the user replied in chat, apply the rules below to the questions of that card only, and keep the answers already given. When the user replied in chat instead of using the card, read that message as the answer and don't ask again. If it isn't an answer, ask once in plain text. When the card is dismissed, times out, or can't be shown, ask in plain text and end the message with one `[OPTIONS: a | b | c]` line. Write each label in the user's voice, short and self-contained. Then read their next message as the answer.
+5. A round with a single question may skip the card and use the `[OPTIONS: ...]` line.
 
 ## CodeRabbit Threads
 
