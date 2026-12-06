@@ -241,7 +241,7 @@
       {
         "capability": "shell",
         "match": [
-          "kubectl --context * get *"
+          "kubectl --context * -n * get *"
         ],
         "effect": "allow"
       },
@@ -264,7 +264,12 @@
           "*'*",
           "*\"*",
           "*\\*",
-          "*..*"
+          "*..*",
+          "*#*",
+          "*\t*",
+          "*\u000b*",
+          "*\f*",
+          "*  *"
         ],
         "effect": "deny"
       },
@@ -310,7 +315,8 @@
           "* get * get*",
           "*template*",
           "*jsonpath*",
-          "*custom-columns*"
+          "*custom-columns*",
+          "* -o* get *"
         ],
         "effect": "deny"
       },
@@ -330,7 +336,47 @@
           "*/PROD*",
           "*@PROD*",
           "*:PROD*",
-          "* PROD*"
+          "* PROD*",
+          "*-Prod*",
+          "*_Prod*",
+          "*.Prod*",
+          "*/Prod*",
+          "*@Prod*",
+          "*:Prod*",
+          "* Prod*"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "kubectl --context * * * * get *"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "* delete*",
+          "* create*",
+          "* config*",
+          "* apply*",
+          "* patch*",
+          "* edit*",
+          "* replace*",
+          "* scale*",
+          "* drain*",
+          "* cordon*",
+          "* label*",
+          "* annotate*",
+          "* auth*",
+          "* run*",
+          "* cp*",
+          "* rollout*",
+          "* set*",
+          "* taint*",
+          "* expose*",
+          "* certificate*"
         ],
         "effect": "deny"
       },
@@ -370,7 +416,7 @@
           "*"
         ],
         "exclude": [
-          "kubectl --context * get *"
+          "kubectl --context * -n * get *"
         ],
         "effect": "deny"
       },

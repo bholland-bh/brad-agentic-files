@@ -57,7 +57,7 @@ kubectl --context <ctx> -n <ns> get <kind> [-o wide | -o name]
 - `<kind>` is one of `pods`, `deployments`, `replicasets`, `statefulsets`, `events`, `helmreleases`, or `kustomizations`.
 - Use only the context named in the request as `context`, and only when it equals the config's `regression_env.context`. The shell rules can't pin the context, so this rule is yours to keep. Without a matching `context`, run no `kubectl` command and mark the cluster check `NOT VERIFIED`.
 - Use only the namespaces in `regression_env.namespaces`.
-- Write no other option: no `=`, no second `-o`, and none of `-s`, `-v`, `-A`, `-l`, `--user`, or `--cluster`. The shell rules refuse them, and they also refuse a context or namespace with `prod` right after a separator (`nonprod` is fine).
+- Write exactly that form, with single spaces and nothing else: no other verb, no `#`, no tab, no `=`, no `-o` before `get`, no second `-o`, and none of `-s`, `-v`, `-A`, `-l`, `--user`, or `--cluster`. The shell rules refuse them, and they also refuse a context or namespace with `prod`, `Prod`, or `PROD` right after a separator (`nonprod` is fine).
 - Never ask for secrets, ConfigMaps, pod logs, `exec`, `describe`, `-o yaml`, or `-o json`. The shell rules refuse them.
 - Report pod and workload names, ready counts, status, restarts, age, and image tags. Never copy a node name or an IP address into a draft.
 - On "no credentials", an expired token, or a refused context, say so once, mark the check `NOT VERIFIED`, and never retry with another context.

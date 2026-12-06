@@ -2066,15 +2066,23 @@ done
 
 # The investigator's shell: the V2 regex is the real gate. It fixes every word, so it refuses every case in
 # INVESTIGATOR_DENY_CASES (the prod cases further down are V3 only).
-# V3 can't fix words, because `*` after `--context` absorbs any option, so it refuses by pattern instead: the
-# metacharacters and `..`; every kind but the seven, each alone or with `-o wide` or `-o name`; the words
-# secret and configmap (lower, upper, and capitalized case only); logs, exec, describe, port-forward, proxy,
-# attach, and debug; `-o yaml`, `-o json`, `-oyaml`, `-ojson`, `--output`, any `=`, a second long option, a
-# second `-o` or `get`, template, jsonpath, and custom-columns output; the short options -s, -v, -f, -k, -l,
-# -L, -A, -R, and -w, and the long connection options it names; and a context or namespace word with `prod`
-# right after a separator (`nonprod` still passes, so the config's regression context does). Most "<X> -n ns-a
-# get pods" cases below match the V3 allow and the kind exclude, so a V3 deny refuses them; some match more
-# than one deny. The config's regression context and first namespace are an allow case, read at run time.
+# V3 is a defence in depth backstop, not a complete gate: its `*` can absorb words, so it refuses by pattern
+# and may still have gaps. Its allow is `kubectl --context * -n * get *`, and it refuses:
+# - shape: more than three words before ` get ` (`kubectl --context * * * * get *`), every kind but the seven,
+#   each alone or with exactly `-o wide` or `-o name`, and a second `get`;
+# - other verbs: logs, exec, describe, port-forward, proxy, attach, debug, delete, create, config, apply, patch,
+#   edit, replace, scale, drain, cordon, label, annotate, auth, run, cp, rollout, set, taint, expose, certificate;
+# - comments and whitespace tricks: `#`, a tab, a vertical tab, a form feed, two spaces in a row, and the
+#   metacharacters, newlines, and `..`;
+# - output formats before or after `get`: any `-o` before ` get `, `-o yaml`, `-o json`, `-oyaml`, `-ojson`,
+#   `--output`, any `=`, a second `-o`, template, jsonpath, and custom-columns;
+# - connection options: -s, -v, -f, -k, -l, -L, -A, -R, -w, a second long option, and the long options it names;
+# - secret and configmap words (lower, upper, and capitalized case only), and prod words: a context or namespace
+#   with `prod`, `Prod`, or `PROD` right after a separator (`nonprod` still passes, so the config's regression
+#   context does).
+# Many cases match more than one V3 deny. Each group has at least one case that only its own deny refuses
+# (the comments next to them say which). Whether KiroCrew anchors the V2 regexes is unconfirmed. The config's
+# regression context and first namespace are an allow case, read at run time.
 INVESTIGATOR_REGRESSION_CASE="$(jq -r '"kubectl --context \(.regression_env.context) -n \(.regression_env.namespaces[0]) get pods -o wide"' \
   "${TRIAGE_CONFIG:-skills/blue-support-triage/config/blue-triage.json}")"
 INVESTIGATOR_ALLOW_CASES="$(jq -n --arg r "$INVESTIGATOR_REGRESSION_CASE" '[
@@ -2115,6 +2123,23 @@ INVESTIGATOR_DENY_CASES="$(jq -n --arg u "https" '[
   "kubectl --context ctx-a -n ns-a get pods `id`",
   "kubectl --context ctx-a -n ns-a get pods <(id)",
   "kubectl --context ctx-a -n ns-a get pods\nid",
+  "kubectl --context ctx-a -n ns-a delete deployments app-a get deployments",
+  "kubectl --context ctx-a delete namespace ns-a get pods",
+  "kubectl --context ctx-a -n ns-a create token default # get pods",
+  "kubectl --context ctx-a config set clusters.c.server \($u)://x # get pods",
+  "kubectl --context ctx-a -n ns-a\tget\tsEcrets\t-o\tyaml # get pods",
+  "kubectl --context ctx-a -n ns-a get pods  -o yaml",
+  "kubectl --context ctx-a -o kyaml -n ns-a get helmreleases",
+  "kubectl --context ctx-a -o YAML -n ns-a get pods",
+  "kubectl --context ctx-a -o JSON -n ns-a get pods",
+  "kubectl --context ctx-a -n\tprod-x get pods",
+  "kubectl --context ctx-a -n ns-a top pod get pods",
+  "kubectl --context ctx-a -n #a get pods",
+  "kubectl --context ctx-a -n ns-a\tx get pods",
+  "kubectl --context ctx-a -n ns-a\u000bx get pods",
+  "kubectl --context ctx-a -n ns-a\u000cx get pods",
+  "kubectl --context ctx-a -n -okyaml get pods",
+  "kubectl --context ctx-a -n -oYAML get pods",
   "aws s3 cp a b",
   "gh api -X POST x",
   "echo hi"
@@ -2133,8 +2158,15 @@ INVESTIGATOR_DENY_CASES="$(jq -n --arg u "https" '[
 INVESTIGATOR_V3_DENY_CASES='[
   "kubectl --context ctx-prod-a -n ns-a get pods",
   "kubectl --context ctx-a -n ns-prod-a get pods",
-  "kubectl --context ctx-a -n ns-PROD-a get pods -o wide"
+  "kubectl --context ctx-a -n ns-PROD-a get pods -o wide",
+  "kubectl --context ctx-Prod-a -n ns-a get pods",
+  "kubectl --context ctx-a -n ns-Prod-a get pods",
+  "kubectl --context ctx-PROD-a -n ns-a get pods"
 ]'
+# Cases that only one V3 deny refuses, so dropping that deny fails the check: `top pod` (more than three
+# words before get), `-n #a` (`#`), `ns-a<TAB>x` (tab), the vertical tab and form feed forms, `-n -okyaml` and
+# `-n -oYAML` (`-o` before get), and `ctx-Prod-a` and `ns-Prod-a` (the `Prod` forms). The verb denies are a
+# second layer: every verb case is also refused by the word count or the missing ` -n `.
 check_shell_rules "$INVESTIGATOR" "$INVESTIGATOR_ALLOW_CASES" "$INVESTIGATOR_DENY_CASES" \
   "support investigator runs only kubectl get of seven kinds" "$INVESTIGATOR_V3_DENY_CASES"
 

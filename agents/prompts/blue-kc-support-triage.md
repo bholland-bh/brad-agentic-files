@@ -30,7 +30,7 @@ When the request has no `releases:` block, find the newest release's PREP date y
    - The Support JQL and the same JQL with the `groups.blue` reporter clause, reading every page of both. A key in the second result is team-reported.
    - The QA regression query and the developer customer Bug query, with `<lead and product account_ids>` filled from every `people[]` entry whose role is `lead` or `product`.
    - Leave out the summaries that start with a `priority.exclude_summary_prefixes` entry.
-   - Keep only untriaged tickets: read the comments with `listJiraIssueComments` and the change history with `getJiraIssue`. A ticket is untriaged when it has no marker comment, or when its newest marker is `requirements-missing` and, after that marker, someone other than the author of the marker comment added a comment or changed a field.
+   - Keep only untriaged tickets: read the comments with `listJiraIssueComments` and the change history with `getJiraIssue` and `expand: "changelog"`. That returns only the newest page of the history, newest first, which is enough: you only need a change made after the newest marker. A ticket is untriaged when it has no marker comment, or when its newest marker is `requirements-missing` and, after that marker, someone other than the author of the marker comment added a comment or changed a field.
    - Merge the lists, sort by `created`, oldest first, and take the first `max_tickets`. Count the rest as not reached.
    - If nothing is left to triage, end with `NO_UNTRIAGED_TICKETS`.
 3. For each ticket, read it with `getJiraIssue`, including `customfield_10311`, the reporter, the assignee, components, labels, fix versions, issue links, attachments, and the field named in `multi_customer_signals.state_field`.
