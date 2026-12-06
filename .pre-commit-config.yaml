@@ -31,7 +31,7 @@ repos:
         entry: tests/agents.sh
         language: system
         pass_filenames: false
-        files: ^(agents|tests|crons|docs)/|^install\.sh$|^(mise\.toml|\.pre-commit-config\.yaml|\.python-version)$
+        files: ^(agents|tests|crons|docs|steering)/|^skills/blue-(support-triage|priority)/|^install\.sh$|^(mise\.toml|\.pre-commit-config\.yaml|\.python-version)$
       - id: flaky-tests-unit
         name: python unit tests
         entry: mise run unit

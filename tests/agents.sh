@@ -216,13 +216,22 @@ check_shell_rules "$PUBLISHER" "$ALLOW_CASES" "$DENY_CASES" "publisher allows on
 # allow their write tools. Each of the two servers has one deny on `<server>/*` whose `exclude`
 # list is exactly the named tools in the allow rule, so every other tool is denied. Every named
 # GitHub tool is a read tool (a get_, list_, or search_ tool, `pull_request_read`, or `issue_read`).
+# The GitHub and Atlassian rules apply to each of the two servers that the agent lists in mcpServers
+# (the support triage agent has no GitHub server). The same rules cover the Grafana and Sumo servers when the agent names one of their tools: each
+# named Grafana tool is a get_, list_, search_, or query_ tool, each named Sumo tool is a sumo_ tool,
+# and each of those servers has one `<server>/*` deny whose `exclude` is exactly its named tools.
 check_named_mcp() {
   local spec="$1" label="$2" mcp_rules
   mcp_rules="$(jq -r '
     ([.permissions.rules[]? | select(.capability == "mcp" and .effect == "allow") | .match[]?]) as $allow
+    | ((.mcpServers // {}) | keys) as $mcp_servers
+    | (["grafana", "sumo-mcp-readonly"] | map(. as $s | select($allow | any(startswith($s + "/") and . != $s + "/*")))) as $named_servers
     | ($allow[] | select(. == "*" or . == "github/*" or . == "atlassian/*") | "V3 mcp allow match \"\(.)\" allows a whole server instead of named tools"),
+      ($named_servers[] as $s | $allow[] | select(. == $s + "/*") | "V3 mcp allow match \"\(.)\" allows a whole server next to named \($s) tools"),
       ($allow[] | select(startswith("github/")) | select(test("^github/(get_|list_|search_|pull_request_read$|issue_read$)") | not) | "V3 mcp allow match \"\(.)\" is not a GitHub read tool"),
-      (["github", "atlassian"][] as $s
+      ($allow[] | select(startswith("grafana/") and . != "grafana/*") | select(test("^grafana/(get_|list_|search_|query_)") | not) | "V3 mcp allow match \"\(.)\" is not a Grafana read tool"),
+      ($allow[] | select(startswith("sumo-mcp-readonly/") and . != "sumo-mcp-readonly/*") | select(test("^sumo-mcp-readonly/sumo_") | not) | "V3 mcp allow match \"\(.)\" is not a Sumo tool"),
+      (((["github", "atlassian"] | map(. as $s | select($mcp_servers | index($s)))) + $named_servers)[] as $s
         | ([.permissions.rules[]? | select(.capability == "mcp" and .effect == "deny" and .match == [$s + "/*"])]) as $denies
         | if ($denies | length) != 1 then "expected one V3 mcp deny with match [\"\($s)/*\"], found \($denies | length)"
           else
@@ -234,9 +243,9 @@ check_named_mcp() {
           end)
   ' "$spec" 2>&1)"
   if [ -z "$mcp_rules" ]; then
-    pass "$label V3 mcp rules name each GitHub and Atlassian tool and deny the rest of both servers"
+    pass "$label V3 mcp rules name each GitHub, Atlassian, and named Grafana and Sumo tool and deny the rest of each server"
   else
-    fail "$label V3 mcp rules name each GitHub and Atlassian tool and deny the rest of both servers" "$mcp_rules"
+    fail "$label V3 mcp rules name each GitHub, Atlassian, and named Grafana and Sumo tool and deny the rest of each server" "$mcp_rules"
   fi
 }
 
@@ -876,28 +885,36 @@ SECRET_SAMPLE_PATHS='[
   "~/ws/repos/r1/config/credentials/production.key"
 ]'
 
-# check_skill_reads <spec> <skill name> <label>: run the V3 and V2 read checks for one agent.
+# check_skill_reads <spec> <skill names> <label> [<extra files>]: run the V3 and V2 read checks for one agent.
+# <skill names> is a space-separated list of folders under ~/.agents/skills/ that the agent reads whole, and
+# <extra files> a space-separated list of single files it may read in another skill folder. The V3 fs_read
+# allow matches, the `exclude` of the V3 catch-all deny, and V2 read.allowedPaths must each be exactly that
+# list. Every other known skill folder, and every other file next to an extra file, must stay unreadable.
 check_skill_reads() {
-  local spec="$1" skill="$2" label="$3" allow_cases deny_cases read_failures denied_failures
-  allow_cases="$(jq -n --arg b "~/.agents/skills/$skill" '[
-    ($b + "/SKILL.md"),
-    ($b + "/references/example.md"),
-    ($b + "/scripts/example.py")
-  ]')"
-  deny_cases="$(jq -n --arg b "~/.agents/skills/$skill" --argjson secrets "$SECRET_SAMPLE_PATHS" '$secrets + [
-    ($b + "/../../../.zshenv"),
-    ($b + "/references/../../../../.zshenv"),
-    ($b + "/.."),
-    "../../.zshenv",
-    "..",
-    "~/Projects/repo/README.md",
-    "~/.agents/skills/other-skill/SKILL.md",
-    ($b + "-copy/SKILL.md"),
-    "/etc/passwd",
-    "/tmp/anything",
-    "/home/someone/.zshenv"
-  ]')"
-  read_failures="$(jq -r --argjson allow "$allow_cases" --argjson deny "$deny_cases" '
+  local spec="$1" skills="$2" label="$3" extras="${4:-}" skills_json extras_json allowed what
+  local allow_cases deny_cases read_failures denied_failures
+  skills_json="$(jq -nc --arg s "$skills" '$s | split(" ") | map(select(length > 0))')"
+  extras_json="$(jq -nc --arg e "$extras" '$e | split(" ") | map(select(length > 0))')"
+  allowed="$(jq -nc --argjson s "$skills_json" --argjson e "$extras_json" '[$s[] | "~/.agents/skills/\(.)/**"] + $e')"
+  if [ "$(jq -n --argjson a "$allowed" '$a | length')" -eq 1 ]; then
+    what="the skill folder"
+  else
+    what="its skill folders and files"
+  fi
+  allow_cases="$(jq -n --argjson s "$skills_json" --argjson e "$extras_json" '
+    [$s[] | "~/.agents/skills/\(.)" as $b | ($b + "/SKILL.md"), ($b + "/references/example.md"), ($b + "/scripts/example.py")]
+    + $e')"
+  deny_cases="$(jq -n --argjson s "$skills_json" --argjson e "$extras_json" --argjson secrets "$SECRET_SAMPLE_PATHS" '
+    ["flaky-tests", "renovate-pr-triage", "blue-support-triage", "blue-priority", "sumo", "other-skill"] as $known
+    | $secrets
+    + [$s[] | "~/.agents/skills/\(.)" as $b
+        | ($b + "/../../../.zshenv"), ($b + "/references/../../../../.zshenv"), ($b + "/.."), ($b + "-copy/SKILL.md")]
+    + [$e[] | (. + "/../../../../../.zshenv"), (. + ".bak"), (. + "/x"), sub("/[^/]*$"; "/other.md"),
+        (capture("^(?<d>~/\\.agents/skills/[^/]+)/") | .d + "/SKILL.md")]
+    + [$known[] | select(. as $k | $s | index($k) | not) | "~/.agents/skills/\(.)/SKILL.md"]
+    + ["../../.zshenv", "..", "~/Projects/repo/README.md", "~/ws/repos/r1/README.md", "/etc/passwd",
+       "/tmp/anything", "/home/someone/.zshenv"]')"
+  read_failures="$(jq -r --argjson allow "$allow_cases" --argjson deny "$deny_cases" --argjson list "$allowed" '
     def fsre: gsub("(?<c>[][\\\\.()+?|^${}])"; "\\\(.c)") | gsub("\\*\\*"; "@@GS@@") | gsub("\\*"; "[^/]*") | gsub("@@GS@@"; ".*") | "\\A" + . + "\\z";
     def hits($p; $globs): [($globs // [])[] | fsre | select(. as $g | $p | test($g))] | length > 0;
     . as $spec
@@ -907,30 +924,35 @@ check_skill_reads() {
     def allowed($p): [rules("allow")[] | select(fires($p))] | length > 0;
     ($allow[] | select(allowed(.) and (denied(.) | not) | not) | "V3 should allow reading: \(.)"),
     ($deny[] | select(denied(.) | not) | "V3 should deny reading: \(.)"),
-    (if ([rules("deny")[] | select((.match // []) | index("/**") and index("~/**") and index("**"))] | length) == 0
-     then "no V3 fs_read deny rule matches /**, ~/** and **" else empty end),
+    (([rules("allow")[] | .match[]?] | sort) as $v3allow
+     | if $v3allow != ($list | sort) then "V3 fs_read allow matches \($v3allow) must be exactly \($list | sort)" else empty end),
+    ([rules("deny")[] | select((.match // []) | index("/**") and index("~/**") and index("**"))] as $catch
+     | if ($catch | length) == 0 then "no V3 fs_read deny rule matches /**, ~/** and **"
+       elif ([$catch[] | select(((.exclude // []) | sort) == ($list | sort))] | length) == 0
+       then "the V3 fs_read catch-all deny exclude must be exactly \($list | sort)"
+       else empty end),
     (if ([rules("deny")[] | select(((.exclude // []) | length) == 0
           and ((.match // []) as $m | ["**/../**", "**/..", "../**", ".."] | all(. as $g | $m | index($g) != null)))] | length) == 0
      then "no V3 fs_read deny rule without an exclude matches the .. traversal globs" else empty end)
   ' "$spec" 2>&1)"
   if [ -z "$read_failures" ]; then
-    pass "$label V3 reads only the skill folder (hard deny elsewhere)"
+    pass "$label V3 reads only $what (hard deny elsewhere)"
   else
-    fail "$label V3 reads only the skill folder (hard deny elsewhere)" "$read_failures"
+    fail "$label V3 reads only $what (hard deny elsewhere)" "$read_failures"
   fi
 
-  denied_failures="$(jq -r --arg folder "~/.agents/skills/$skill/**" --argjson secrets "$SECRET_PATHS" '
+  denied_failures="$(jq -r --argjson list "$allowed" --argjson secrets "$SECRET_PATHS" '
     (.toolsSettings.read.deniedPaths // []) as $denied
     | ($secrets[] | select(. as $s | $denied | index($s) | not) | "V2 read.deniedPaths is missing \(.)"),
-      (if (.toolsSettings.read.allowedPaths // []) != [$folder]
-       then "V2 read.allowedPaths must be only \($folder)" else empty end),
+      (if ((.toolsSettings.read.allowedPaths // []) | sort) != ($list | sort)
+       then "V2 read.allowedPaths must be only \($list | sort)" else empty end),
       (if ((.allowedTools // []) | index("read")) != null
        then "read must not be in allowedTools" else empty end)
   ' "$spec" 2>&1)"
   if [ -z "$denied_failures" ]; then
-    pass "$label V2 denies the secret-holding paths and allows only the skill folder"
+    pass "$label V2 denies the secret-holding paths and allows only $what"
   else
-    fail "$label V2 denies the secret-holding paths and allows only the skill folder" "$denied_failures"
+    fail "$label V2 denies the secret-holding paths and allows only $what" "$denied_failures"
   fi
 }
 
@@ -942,24 +964,53 @@ check_skill_reads "$FLAKY" "flaky-tests" "flaky triage agent"
 # must be denied in V2 (denyByDefault with no allowedCommands) and in V3 (a deny on `*` with no
 # exclude and no shell allow rule).
 RENOVATE=agents/blue-kc-renovate-triage.json
-RENOVATE_TOOLS="$(jq -r '[(.tools[]?, .allowedTools[]?) | select(. == "shell" or . == "write" or . == "grep" or . == "glob" or . == "code" or . == "*" or . == "@builtin" or . == "@builtin/code" or . == "@github" or . == "@atlassian" or . == "@github/*" or . == "@atlassian/*")] | unique | join(", ")' "$RENOVATE" 2>&1)"
-if [ -z "$RENOVATE_TOOLS" ]; then
-  pass "renovate triage agent lists no shell, write, grep, glob, code, or bare @github or @atlassian tool"
-else
-  fail "renovate triage agent lists no shell, write, grep, glob, code, or bare @github or @atlassian tool" "tools or allowedTools lists: $RENOVATE_TOOLS"
-fi
 
-renovate_shell="$(jq -r '
-  (if (.toolsSettings.shell.denyByDefault // false) != true then "V2 shell.denyByDefault must be true" else empty end),
-  (if (.toolsSettings.shell.allowedCommands // ["x"]) != [] then "V2 shell.allowedCommands must be []" else empty end),
-  (if ([.permissions.rules[]? | select(.capability == "shell" and .effect == "allow")] | length) != 0 then "no V3 shell allow rule is allowed" else empty end),
-  (if ([.permissions.rules[]? | select(.capability == "shell" and .effect == "deny" and .match == ["*"] and ((.exclude // []) | length) == 0)] | length) != 1 then "expected one V3 shell deny on * with no exclude" else empty end)
-' "$RENOVATE" 2>&1)"
-if [ -z "$renovate_shell" ]; then
-  pass "renovate triage agent has no shell in V2 and V3"
-else
-  fail "renovate triage agent has no shell in V2 and V3" "$renovate_shell"
-fi
+# check_forbidden_tools <spec> <label> [<tool the agent may list>]: the agent lists no shell, write, grep,
+# glob, code, `*`, or bare @github or @atlassian tool in `tools` or `allowedTools`. The optional third
+# argument names the one of them that the agent may list (the investigator lists `shell`).
+check_forbidden_tools() {
+  local spec="$1" label="$2" keep="${3:-}" listed name
+  name="lists no shell, write, grep, glob, code, or bare @github or @atlassian tool"
+  [ -z "$keep" ] || name="lists no write, grep, glob, code, or bare @github or @atlassian tool (only $keep is allowed)"
+  listed="$(jq -r --arg keep "$keep" '[(.tools[]?, .allowedTools[]?) | select(. != $keep) | select(. == "shell" or . == "write" or . == "grep" or . == "glob" or . == "code" or . == "*" or . == "@builtin" or . == "@builtin/code" or . == "@github" or . == "@atlassian" or . == "@github/*" or . == "@atlassian/*")] | unique | join(", ")' "$spec" 2>&1)"
+  if [ -z "$listed" ]; then
+    pass "$label $name"
+  else
+    fail "$label $name" "tools or allowedTools lists: $listed"
+  fi
+}
+
+# check_no_write <spec> <label>: empty V2 write.allowedPaths, no V3 fs_write allow, and one V3 fs_write deny
+# with no match and no exclude, so it matches every path.
+check_no_write() {
+  if jq -e '.toolsSettings.write.allowedPaths == [] and ([.permissions.rules[]? | select(.capability == "fs_write" and .effect == "deny" and ((.match // []) | length == 0) and ((.exclude // []) | length == 0))] | length == 1) and ([.permissions.rules[]? | select(.capability == "fs_write" and .effect == "allow")] | length == 0)' "$1" >/dev/null 2>&1; then
+    pass "$2 has empty V2 write.allowedPaths and one V3 fs_write deny that matches every path"
+  else
+    fail "$2 has empty V2 write.allowedPaths and one V3 fs_write deny that matches every path" "expected write.allowedPaths [], no fs_write allow, and one fs_write deny with no match and no exclude"
+  fi
+}
+
+# check_no_shell <spec> <label> <deny cases JSON>: V2 denyByDefault with no allowedCommands, no V3 shell
+# allow rule, and one V3 shell deny on `*` with no exclude. The jq check is the real guard. The
+# check_shell_rules call only confirms that the shell rules deny each listed command when the allow
+# list is empty.
+check_no_shell() {
+  local spec="$1" label="$2" deny="$3" problems
+  problems="$(jq -r '
+    (if (.toolsSettings.shell.denyByDefault // false) != true then "V2 shell.denyByDefault must be true" else empty end),
+    (if (.toolsSettings.shell.allowedCommands // ["x"]) != [] then "V2 shell.allowedCommands must be []" else empty end),
+    (if ([.permissions.rules[]? | select(.capability == "shell" and .effect == "allow")] | length) != 0 then "no V3 shell allow rule is allowed" else empty end),
+    (if ([.permissions.rules[]? | select(.capability == "shell" and .effect == "deny" and .match == ["*"] and ((.exclude // []) | length) == 0)] | length) != 1 then "expected one V3 shell deny on * with no exclude" else empty end)
+  ' "$spec" 2>&1)"
+  if [ -z "$problems" ]; then
+    pass "$label has no shell in V2 and V3"
+  else
+    fail "$label has no shell in V2 and V3" "$problems"
+  fi
+  check_shell_rules "$spec" '[]' "$deny" "$label denies every shell command"
+}
+
+check_forbidden_tools "$RENOVATE" "renovate triage agent"
 RENOVATE_SHELL_DENY_CASES='[
   "git status",
   "gh pr list",
@@ -968,15 +1019,8 @@ RENOVATE_SHELL_DENY_CASES='[
   "echo hi",
   "/usr/bin/python3 -I x"
 ]'
-# The real guard that the agent has no shell is the renovate_shell jq check above. This call only
-# confirms that the shell rules deny each listed command when the allow list is empty.
-check_shell_rules "$RENOVATE" '[]' "$RENOVATE_SHELL_DENY_CASES" "renovate triage agent denies every shell command"
-
-if jq -e '.toolsSettings.write.allowedPaths == [] and ([.permissions.rules[]? | select(.capability == "fs_write" and .effect == "deny" and ((.match // []) | length == 0) and ((.exclude // []) | length == 0))] | length == 1) and ([.permissions.rules[]? | select(.capability == "fs_write" and .effect == "allow")] | length == 0)' "$RENOVATE" >/dev/null 2>&1; then
-  pass "renovate triage agent has empty V2 write.allowedPaths and one V3 fs_write deny that matches every path"
-else
-  fail "renovate triage agent has empty V2 write.allowedPaths and one V3 fs_write deny that matches every path" "expected write.allowedPaths [], no fs_write allow, and one fs_write deny with no match and no exclude"
-fi
+check_no_shell "$RENOVATE" "renovate triage agent" "$RENOVATE_SHELL_DENY_CASES"
+check_no_write "$RENOVATE" "renovate triage agent"
 
 check_skill_reads "$RENOVATE" "renovate-pr-triage" "renovate triage agent"
 
@@ -1499,23 +1543,35 @@ fi
 # and the verdict line rule (the README and AGENTS.md form for a prompt file), so the limits and
 # the verdict names hold even if the prompt file isn't loaded. The verdict names in the field
 # must be the same set as in agents/prompts/blue-kc-release-review.md, so the two can't drift.
-release_prompt_file="${PROMPT_DIR:-agents/prompts}/blue-kc-release-review.md"
-release_prompt="$(jq -r --rawfile md "$release_prompt_file" '
-  (.prompt // "") as $p
-  | ([$p | scan("RELEASE_REVIEW_[A-Z_]+")] | unique) as $in_field
-  | ([$md | scan("RELEASE_REVIEW_[A-Z_]+")] | unique) as $in_file
-  | (if ($p | contains("\n\nFollow blue-kc-release-review.md for the steps.\n\n")) then empty
-     else "prompt field lacks the line: Follow blue-kc-release-review.md for the steps." end),
-    (if ($p | test("Finish your response with exactly one verdict line")) then empty
-     else "prompt field lacks the verdict line rule" end),
-    (if $in_field == $in_file then empty
-     else "prompt field verdicts \($in_field) differ from \($in_file) in the prompt file" end)
-' "${AGENT_SRC_DIR:-agents/src}/blue-kc-release-review.json" 2>&1)"
-if [ -z "$release_prompt" ]; then
-  pass "release review agent prompt field has the Follow line and the same verdict names as its prompt file"
-else
-  fail "release review agent prompt field has the Follow line and the same verdict names as its prompt file" "$release_prompt"
-fi
+# check_prompt_verdicts <agent> <verdict regex> <expected verdicts JSON> <label>: the rule above for one agent.
+# The regex finds the agent's verdict names in the field and in the prompt file, and both sets must equal
+# the expected list. A regex starts with \b where another agent's verdict could hold it (SUPPORT_TRIAGE_
+# holds TRIAGE_), because `_` is a word character.
+check_prompt_verdicts() {
+  local agent="$1" regex="$2" expected="$3" label="$4" problems
+  problems="$(jq -r --rawfile md "${PROMPT_DIR:-agents/prompts}/$agent.md" --arg agent "$agent" --arg re "$regex" --argjson want "$expected" '
+    (.prompt // "") as $p
+    | ([$p | scan($re)] | map(if type == "array" then .[0] else . end) | unique) as $in_field
+    | ([$md | scan($re)] | map(if type == "array" then .[0] else . end) | unique) as $in_file
+    | (if ($p | contains("\n\nFollow \($agent).md for the steps.\n\n")) then empty
+       else "prompt field lacks the line: Follow \($agent).md for the steps." end),
+      (if ($p | test("Finish your response with exactly one verdict line")) then empty
+       else "prompt field lacks the verdict line rule" end),
+      (if $in_field == $in_file then empty
+       else "prompt field verdicts \($in_field) differ from \($in_file) in the prompt file" end),
+      (if $in_file == ($want | unique) then empty
+       else "prompt file verdicts \($in_file) differ from the expected \($want | unique)" end)
+  ' "${AGENT_SRC_DIR:-agents/src}/$agent.json" 2>&1)"
+  if [ -z "$problems" ]; then
+    pass "$label prompt field has the Follow line and the same verdict names as its prompt file"
+  else
+    fail "$label prompt field has the Follow line and the same verdict names as its prompt file" "$problems"
+  fi
+}
+
+check_prompt_verdicts blue-kc-release-review 'RELEASE_REVIEW_[A-Z_]+' \
+  '["RELEASE_REVIEW_READY", "RELEASE_REVIEW_NEEDS_INPUT", "RELEASE_REVIEW_NO_TICKET", "RELEASE_REVIEW_FAILED"]' \
+  "release review agent"
 
 # (g) The plain Kiro CLI agents exist, and blue and blue-planner are not KiroCrew agents.
 PLAIN_AGENTS="agents/blue.json agents/blue-planner.json"
@@ -1902,10 +1958,16 @@ fi
 check_named_mcp "$FLAKY" "flaky triage agent"
 check_named_mcp "$RENOVATE" "renovate triage agent"
 check_named_mcp "$RELEASE" "release review agent"
+SUPPORT_TRIAGE=agents/blue-kc-support-triage.json
+INVESTIGATOR=agents/blue-kc-support-investigator.json
+VERIFIER=agents/blue-kc-triage-verifier.json
+check_named_mcp "$SUPPORT_TRIAGE" "support triage agent"
+check_named_mcp "$INVESTIGATOR" "support investigator"
+check_named_mcp "$VERIFIER" "triage verifier"
 
 # (k) The read-only triage and release review agents deny the KiroCrew tools in V3 (KiroCrew may
 # still add its own tools to a spawn_run agent, so the smoke test in README.md is the real check).
-for spec in "$FLAKY" "$RENOVATE" "$RELEASE"; do
+for spec in "$FLAKY" "$RENOVATE" "$RELEASE" "$SUPPORT_TRIAGE" "$INVESTIGATOR" "$VERIFIER"; do
   if jq -e '[.permissions.rules[]? | select(.capability == "mcp" and .effect == "deny" and ((.match // []) | index("kirocrew-core/*")) and ((.match // []) | index("kirocrew-cron/*")) and ((.exclude // []) | length == 0))] | length == 1' "$spec" >/dev/null 2>&1; then
     pass "$spec denies kirocrew-core/* and kirocrew-cron/* in V3"
   else
@@ -1929,6 +1991,204 @@ if [ -z "$crew_missing" ]; then
 else
   fail "every blue-kc agent is in the orchestrator's crew.availableAgents and crew.trustedAgents" "${crew_missing%$'\n'}"
 fi
+
+# (support triage agents) The support triage agent, the support investigator, and the triage verifier are
+# read-only: the orchestrator does every Jira write. The triage agent and the verifier have no shell, the
+# investigator runs only `kubectl --context <ctx> -n <ns> get <kind>`, and none of them can write a file.
+# Each reads only its skill folders (the investigator also one file of the priority skill), names each MCP
+# tool it uses, lists no Atlassian write tool, and has a fixed list of GitHub tools. Values are synthetic.
+SUPPORT_NO_SHELL_CASES='[
+  "echo hi",
+  "cat x",
+  "kubectl --context ctx-a -n ns-a get pods",
+  "gh api repos/o/r",
+  "git status"
+]'
+check_forbidden_tools "$SUPPORT_TRIAGE" "support triage agent"
+check_no_shell "$SUPPORT_TRIAGE" "support triage agent" "$SUPPORT_NO_SHELL_CASES"
+check_no_write "$SUPPORT_TRIAGE" "support triage agent"
+check_forbidden_tools "$VERIFIER" "triage verifier"
+check_no_shell "$VERIFIER" "triage verifier" "$SUPPORT_NO_SHELL_CASES"
+check_no_write "$VERIFIER" "triage verifier"
+check_forbidden_tools "$INVESTIGATOR" "support investigator" shell
+check_no_write "$INVESTIGATOR" "support investigator"
+
+check_skill_reads "$SUPPORT_TRIAGE" "blue-support-triage" "support triage agent"
+check_skill_reads "$INVESTIGATOR" "blue-support-triage sumo" "support investigator" \
+  "~/.agents/skills/blue-priority/references/release-table.md"
+check_skill_reads "$VERIFIER" "blue-support-triage blue-priority" "triage verifier"
+
+# No Atlassian write tool in V2 tools, V2 allowedTools, or the V3 mcp allow list.
+ATLASSIAN_WRITE_TOOLS='["createJiraIssue", "editJiraIssue", "addOrEditJiraIssueComment", "addCommentToJiraIssue",
+  "transitionJiraIssue", "createJiraIssueLink", "executeWrite", "executeDestructive", "createConfluenceContent",
+  "updateConfluenceContent"]'
+for spec in "$SUPPORT_TRIAGE" "$INVESTIGATOR" "$VERIFIER"; do
+  writes="$(jq -r --argjson w "$ATLASSIAN_WRITE_TOOLS" '
+    [(.tools[]?, .allowedTools[]?, (.permissions.rules[]? | select(.capability == "mcp" and .effect == "allow") | .match[]?))
+     | strings | select(startswith("@atlassian/") or startswith("atlassian/")) | sub("^@?atlassian/"; "")
+     | select(. as $t | $w | index($t))] | unique | join(", ")' "$spec" 2>&1)"
+  if [ -z "$writes" ]; then
+    pass "$spec lists no Atlassian write tool in V2 or the V3 mcp allow list"
+  else
+    fail "$spec lists no Atlassian write tool in V2 or the V3 mcp allow list" "lists: $writes"
+  fi
+done
+
+# check_server_tools <spec> <label> <server> <server name> <tools JSON>: V2 tools, V2 allowedTools, the V3 mcp
+# allow list, and the exclude of the V3 <server>/* deny each name exactly these tools of that server.
+check_server_tools() {
+  local spec="$1" label="$2" server="$3" server_name="$4" want="$5" problems count
+  count="$(jq -n --argjson w "$want" '$w | length')"
+  problems="$(jq -r --argjson want "$want" --arg s "$server" '
+    ($want | sort) as $w
+    | {"V2 tools": [.tools[]? | strings | select(startswith("@\($s)/")) | ltrimstr("@\($s)/")],
+       "V2 allowedTools": [.allowedTools[]? | strings | select(startswith("@\($s)/")) | ltrimstr("@\($s)/")],
+       "the V3 mcp allow list": [.permissions.rules[]? | select(.capability == "mcp" and .effect == "allow") | .match[]? | select(startswith("\($s)/")) | ltrimstr("\($s)/")],
+       "the V3 \($s)/* deny exclude": [.permissions.rules[]? | select(.capability == "mcp" and .effect == "deny" and .match == ["\($s)/*"]) | .exclude[]? | ltrimstr("\($s)/")]}
+    | to_entries[] | select((.value | sort) != $w) | "\(.key) names \(.value | sort), expected \($w)"' "$spec" 2>&1)"
+  if [ -z "$problems" ]; then
+    pass "$label names exactly its $count $server_name tools in V2 and V3"
+  else
+    fail "$label names exactly its $count $server_name tools in V2 and V3" "$problems"
+  fi
+}
+check_server_tools "$SUPPORT_TRIAGE" "support triage agent" github GitHub '[]'
+check_server_tools "$INVESTIGATOR" "support investigator" github GitHub '["get_commit", "get_file_contents", "list_branches",
+  "list_commits", "pull_request_read", "search_code", "search_pull_requests"]'
+check_server_tools "$VERIFIER" "triage verifier" github GitHub '["get_commit", "get_file_contents", "list_branches", "list_commits"]'
+# The three support triage agents name seven Atlassian read tools: not `executeRead` or `discover`, which no step
+# uses and which reach every product the shared OAuth scopes cover. The other read-only agents keep nine.
+SUPPORT_ATLASSIAN_TOOLS='["atlassianUserInfo", "getAccessibleAtlassianResources", "getConfluenceContent", "getJiraIssue",
+  "listJiraIssueComments", "searchConfluence", "searchJiraIssuesUsingJql"]'
+for spec_label in "$SUPPORT_TRIAGE:support triage agent" "$INVESTIGATOR:support investigator" "$VERIFIER:triage verifier"; do
+  check_server_tools "${spec_label%%:*}" "${spec_label#*:}" atlassian Atlassian "$SUPPORT_ATLASSIAN_TOOLS"
+done
+
+# The investigator's shell: the V2 regex is the real gate. It fixes every word, so it refuses every case in
+# INVESTIGATOR_DENY_CASES (the prod cases further down are V3 only).
+# V3 is a defence in depth backstop, not a complete gate: its `*` can absorb words, so it refuses by pattern
+# and may still have gaps. Its allow is `kubectl --context * -n * get *`, and it refuses:
+# - shape: more than three words before ` get ` (`kubectl --context * * * * get *`), every kind but the seven,
+#   each alone or with exactly `-o wide` or `-o name`, and a second `get`;
+# - other verbs: logs, exec, describe, port-forward, proxy, attach, debug, delete, create, config, apply, patch,
+#   edit, replace, scale, drain, cordon, label, annotate, auth, run, cp, rollout, set, taint, expose, certificate;
+# - comments and whitespace tricks: `#`, a tab, a vertical tab, a form feed, two spaces in a row, and the
+#   metacharacters, newlines, and `..`;
+# - output formats before or after `get`: any `-o` before ` get `, `-o yaml`, `-o json`, `-oyaml`, `-ojson`,
+#   `--output`, any `=`, a second `-o`, template, jsonpath, and custom-columns;
+# - connection options: -s, -v, -f, -k, -l, -L, -A, -R, -w, a second long option, and the long options it names;
+# - secret and configmap words (lower, upper, and capitalized case only), and prod words: a context or namespace
+#   with `prod`, `Prod`, or `PROD` right after a separator (`nonprod` still passes, so the config's regression
+#   context does).
+# Many cases match more than one V3 deny. Each group has at least one case that only its own deny refuses
+# (the comments next to them say which). Whether KiroCrew anchors the V2 regexes is unconfirmed. The config's
+# regression context and first namespace are an allow case, read at run time.
+INVESTIGATOR_REGRESSION_CASE="$(jq -r '"kubectl --context \(.regression_env.context) -n \(.regression_env.namespaces[0]) get pods -o wide"' \
+  "${TRIAGE_CONFIG:-skills/blue-support-triage/config/blue-triage.json}")"
+INVESTIGATOR_ALLOW_CASES="$(jq -n --arg r "$INVESTIGATOR_REGRESSION_CASE" '[
+  "kubectl --context ctx-a -n ns-a get pods -o wide",
+  "kubectl --context ctx-a -n ns-a get pods",
+  "kubectl --context ctx-a -n ns-a get deployments",
+  "kubectl --context ctx-a -n ns-a get replicasets",
+  "kubectl --context ctx-a -n ns-a get statefulsets",
+  "kubectl --context ctx-a -n ns-a get events",
+  "kubectl --context ctx-a -n ns-a get helmreleases -o name",
+  "kubectl --context ctx-a -n ns-a get kustomizations",
+  "kubectl --context prof-a@ctx-b/src-a/ns-a -n ns.a get pods",
+  "kubectl --context ctx-nonprod-a -n ns-a get pods",
+  $r
+]')"
+INVESTIGATOR_DENY_CASES="$(jq -n --arg u "https" '[
+  "kubectl --context ctx-a -n ns-a get secrets",
+  "kubectl --context ctx-a -n ns-a get configmaps",
+  "kubectl --context ctx-a -n ns-a get SECRETS",
+  "kubectl --context ctx-a -n ns-a logs p",
+  "kubectl --context ctx-a -n ns-a exec p -- sh",
+  "kubectl --context ctx-a -n ns-a describe pod p",
+  "kubectl --context ctx-a -n ns-a get pods -o yaml",
+  "kubectl --context ctx-a -n ns-a get pods -o json",
+  "kubectl --context ctx-a -n ns-a get pods -o kyaml",
+  "kubectl --context ctx-a -n ns-a get pods --output json",
+  "kubectl --context ctx-a -n ns-a get pods -o custom-columns=A:.a",
+  "kubectl --context ctx-a -n ns-a get pods -o go-template-file=x",
+  "kubectl --context ctx-a -n ns-a get pods -A",
+  "kubectl --context ctx-a -s \($u)://x --insecure-skip-tls-verify -n ns-a get pods",
+  "kubectl --context ctx-a -n ns-a get nodes",
+  "kubectl --context ctx-a -n ns-a get pods,secrets",
+  "kubectl --context ctx-a -n ns-a get pods p1",
+  "kubectl get pods",
+  "kubectl --context ctx-a/../b -n ns-a get pods",
+  "kubectl --context ctx-a -n ns-a get pods; rm x",
+  "kubectl --context ctx-a -n ns-a get pods $(id)",
+  "kubectl --context ctx-a -n ns-a get pods `id`",
+  "kubectl --context ctx-a -n ns-a get pods <(id)",
+  "kubectl --context ctx-a -n ns-a get pods\nid",
+  "kubectl --context ctx-a -n ns-a delete deployments app-a get deployments",
+  "kubectl --context ctx-a delete namespace ns-a get pods",
+  "kubectl --context ctx-a -n ns-a create token default # get pods",
+  "kubectl --context ctx-a config set clusters.c.server \($u)://x # get pods",
+  "kubectl --context ctx-a -n ns-a\tget\tsEcrets\t-o\tyaml # get pods",
+  "kubectl --context ctx-a -n ns-a get pods  -o yaml",
+  "kubectl --context ctx-a -o kyaml -n ns-a get helmreleases",
+  "kubectl --context ctx-a -o YAML -n ns-a get pods",
+  "kubectl --context ctx-a -o JSON -n ns-a get pods",
+  "kubectl --context ctx-a -n\tprod-x get pods",
+  "kubectl --context ctx-a -n ns-a top pod get pods",
+  "kubectl --context ctx-a -n #a get pods",
+  "kubectl --context ctx-a -n ns-a\tx get pods",
+  "kubectl --context ctx-a -n ns-a\u000bx get pods",
+  "kubectl --context ctx-a -n ns-a\u000cx get pods",
+  "kubectl --context ctx-a -n -okyaml get pods",
+  "kubectl --context ctx-a -n -oYAML get pods",
+  "aws s3 cp a b",
+  "gh api -X POST x",
+  "echo hi"
+] + ([
+  "logs p", "exec p --", "describe pod p", "get secrets", "get configmaps", "get SECRETS get", "get Secrets get",
+  "get CONFIGMAPS get", "get ConfigMaps get", "get Configmaps get", "-o yaml", "-o json", "-oyaml", "-ojson",
+  "-o=yaml", "-o=json", "-ocustom-columns=A:.a", "-o custom-columns", "-o jsonpath", "-o go-template", "-v=9",
+  "--user=u", "--cluster=c", "--user u", "-o wide -o name", "get get", "-s x", "-v 9", "-f x", "-k x", "-l a",
+  "-L a", "-A", "-R", "-w", "--output=json", "port-forward p 1", "proxy", "attach p", "debug p", "--kubeconfig x",
+  "--token x", "--as x", "--server x", "--raw x", ";id", "|id", "&id", ">x", "<x", "$X", "`id", "\nid", "\rid",
+  "(x", ")x", "{x", "}x", "\u0027x", "\"x", "\\x", "/../x", "-n ns_prod", "-n ns.prod", "-n ns/prod", "-n ns@prod",
+  "-n ns:prod", "-n prod", "-n ns-PROD"
+] | map("kubectl --context ctx-a \(.) -n ns-a get pods"))')"
+# V2 can't refuse a well-formed prod context or namespace (it can't pin the context without publishing it), so
+# these are V3-only deny cases.
+INVESTIGATOR_V3_DENY_CASES='[
+  "kubectl --context ctx-prod-a -n ns-a get pods",
+  "kubectl --context ctx-a -n ns-prod-a get pods",
+  "kubectl --context ctx-a -n ns-PROD-a get pods -o wide",
+  "kubectl --context ctx-Prod-a -n ns-a get pods",
+  "kubectl --context ctx-a -n ns-Prod-a get pods",
+  "kubectl --context ctx-PROD-a -n ns-a get pods"
+]'
+# Cases that only one V3 deny refuses, so dropping that deny fails the check: `top pod` (more than three
+# words before get), `-n #a` (`#`), `ns-a<TAB>x` (tab), the vertical tab and form feed forms, `-n -okyaml` and
+# `-n -oYAML` (`-o` before get), and `ctx-Prod-a` and `ns-Prod-a` (the `Prod` forms). The verb denies are a
+# second layer: every verb case is also refused by the word count or the missing ` -n `.
+check_shell_rules "$INVESTIGATOR" "$INVESTIGATOR_ALLOW_CASES" "$INVESTIGATOR_DENY_CASES" \
+  "support investigator runs only kubectl get of seven kinds" "$INVESTIGATOR_V3_DENY_CASES"
+
+# V3 `*` absorbs words, so a missing -n, a word that ends in `.`, and an extra word are denied by V2 only.
+investigator_v2_leaks="$(jq -r '
+  ["kubectl --context ctx-a get pods", "kubectl --context ctx. -n ns-a get pods", "kubectl --context ctx-a -n ns. get pods",
+   "kubectl --context ctx-a -n ns-a get pods -o wide x", "kubectl --context ctx-a -n ns-a -n ns-b get pods"] as $cases
+  | (.toolsSettings.shell.allowedCommands) as $rules
+  | $cases[] | . as $c | select([$rules[] | select(. as $r | $c | test("\\A(" + $r + ")\\z"))] | length > 0)
+' "$INVESTIGATOR" 2>&1)"
+if [ -z "$investigator_v2_leaks" ]; then
+  pass "support investigator V2 regex rejects a missing -n, a word that ends in a dot, and extra words"
+else
+  fail "support investigator V2 regex rejects a missing -n, a word that ends in a dot, and extra words" "V2 allows: $investigator_v2_leaks"
+fi
+
+check_prompt_verdicts blue-kc-support-triage '\b(?:SUPPORT_TRIAGE_[A-Z_]+|NO_UNTRIAGED_TICKETS)' \
+  '["SUPPORT_TRIAGE_READY", "NO_UNTRIAGED_TICKETS", "SUPPORT_TRIAGE_FAILED"]' "support triage agent"
+check_prompt_verdicts blue-kc-support-investigator '\bINVESTIGATION_[A-Z_]+' \
+  '["INVESTIGATION_READY", "INVESTIGATION_FAILED"]' "support investigator"
+check_prompt_verdicts blue-kc-triage-verifier '\b(?:TRIAGE|VERIFY)_[A-Z_]+' \
+  '["TRIAGE_VERIFIED", "TRIAGE_REJECTED", "VERIFY_FAILED"]' "triage verifier"
 
 # (m) No agent source has a prompt over PROMPT_MAX_CHARS characters, and every
 # file://~/.kiro/prompts/<name>.md resource has a matching agents/prompts/<name>.md file.
@@ -2058,6 +2318,326 @@ if [ -z "$planner_question_problems" ]; then
   pass "planner questions are wired as question cards: planner format, pipeline ask_question and [OPTIONS: fallback, orchestrator pointer"
 else
   fail "planner questions are wired as question cards: planner format, pipeline ask_question and [OPTIONS: fallback, orchestrator pointer" "${planner_question_problems%$'\n'}"
+fi
+
+# The support triage checks below cover the public triage skills and their anonymized config: the
+# public-data shape check, the config schema check, the release pattern check, the private config path
+# check, and the patient data and marker anchor check. TRIAGE_CONFIG (default
+# skills/blue-support-triage/config/blue-triage.json) points the shape, schema, and pattern checks at a copy,
+# and TRIAGE_SKILL_DIRS (default the two skill folders) and STEERING_DIR point the shape, private path, and
+# anchor checks at copies. Each check also runs on built-in fixtures in a temp folder, so a check that stops
+# catching its mutant fails. Everything here runs on bash 3.2 (no mapfile, no associative arrays).
+TRIAGE_CONFIG="${TRIAGE_CONFIG:-skills/blue-support-triage/config/blue-triage.json}"
+read -r -a TRIAGE_SKILL_DIRS <<<"${TRIAGE_SKILL_DIRS:-skills/blue-support-triage skills/blue-priority}"
+TRIAGE_TMP="$(mktemp -d)"
+trap 'rm -rf "$TRIAGE_TMP"' EXIT
+
+# The only hostname the triage files may name. example.invalid is allowed only as an email domain.
+TRIAGE_HOSTS='hbuco.atlassian.net'
+# Top-level domains the hostname scan looks for. File names such as SKILL.md or 2611-b.txt and config
+# paths such as groups.dev don't end in one of these, so they aren't read as hostnames.
+TRIAGE_TLDS='com|net|org|io|gov|us|edu|co|internal|local|cloud|app'
+# The 50 US states, then the federal district and the territories (a public list).
+US_STATES='Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|Florida|Georgia|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|West Virginia|Wisconsin|Wyoming|District of Columbia|Puerto Rico|Guam|American Samoa|Northern Mariana Islands|U\.S\. Virgin Islands|Virgin Islands'
+# The public product names, and the generic release review name in priority.exclude_summary_prefixes, that
+# may stand as two capitalized words in the config. The schema check limits the prefixes to that name.
+TRIAGE_PRODUCTS=('PMP InterConnect' 'NarxCare/SafeScripts+' 'Justice Involved' 'Customer Connect' 'Gateway' 'Release Review')
+
+# triage_shape_problems <config> <file>...: print one line per public-data problem in the config and the files.
+# The ID values (.pages, .release_notes.folder_ids, .people[].account_id) are deleted before the config is
+# scanned, because the config schema check validates their shapes. UUID-shaped text is removed from every file before the
+# 12-digit number scan. In the config, the exact regression_env.context value may hold a profile shape, and
+# the alias and Jira group name values may hold two capitalized words.
+triage_shape_problems() {
+  local config="$1" file text context words product
+  shift
+  context="$(jq -r '.regression_env.context // ""' "$config" 2>/dev/null)"
+  for file in "$config" "$@"; do
+    if [ "$file" = "$config" ]; then
+      text="$(jq 'del(.pages[]?, .release_notes.folder_ids[]?, .people[]?.account_id)' "$file" 2>&1)" \
+        || { echo "$file: not valid JSON"; continue; }
+      [ -z "$context" ] || text="${text//"$context"/}"
+    else
+      text="$(cat "$file")"
+    fi
+    text="$(printf '%s\n' "$text" | sed -E 's/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}//g')"
+    printf '%s\n' "$text" | grep -oE '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}' | grep -vE '@example\.invalid$' | sed "s|^|$file: email |"
+    printf '%s\n' "$text" | grep -oE '[a-z0-9-]+@h[dp]-[a-z0-9-]+' | sed "s|^|$file: AWS profile shape |"
+    printf '%s\n' "$text" | grep -nE '(^|[^0-9])[0-9]{12}([^0-9]|$)' | sed "s|^|$file: 12-digit number on line |"
+    printf '%s\n' "$text" | grep -oiE '([a-z0-9-]+\.)+[a-z][a-z0-9-]*' | grep -iE "\.($TRIAGE_TLDS)\$" \
+      | grep -vixE "$(printf '%s' "$TRIAGE_HOSTS" | sed 's/\./\\./g')" | sed "s|^|$file: hostname |"
+    printf '%s\n' "$text" | grep -oE "(^|[^A-Za-z])($US_STATES)([^A-Za-z]|\$)" | sed "s|^|$file: US state name |"
+    if [ "$file" = "$config" ]; then
+      words="$(jq -r 'del(.people[]?.alias, .groups) | .. | strings' "$file")"
+      for product in "${TRIAGE_PRODUCTS[@]}"; do words="${words//"$product"/}"; done
+      printf '%s\n' "$words" | grep -oE '(^|[^A-Za-z])[A-Z][a-z]+ [A-Z][a-z]+([^A-Za-z]|$)' | sed "s|^|$file: two capitalized words |"
+    fi
+  done
+}
+
+# triage_files <dir>...: the files of the skill folders, one per line.
+triage_files() { find "$@" -type f ! -name '.DS_Store' | LC_ALL=C sort; }
+
+# (triage shape) The triage skills and their config hold no public-data shape: no email but @example.invalid,
+# no AWS profile, no 12-digit number, no hostname but the one above, no US state or territory name, and in the
+# config no two adjacent capitalized words outside the aliases, the group names, and the allowed names above.
+# The config is scanned once, as TRIAGE_CONFIG, so the skill folder's own copy is left out of the file list.
+# triage_skill_list prints the files to scan. A read loop fills the array, because mapfile needs bash 4.
+triage_skill_list() { triage_files "${TRIAGE_SKILL_DIRS[@]}" | grep -vE '/config/blue-triage\.json$' | grep -vxF "$TRIAGE_CONFIG"; }
+triage_skill_files=()
+while IFS= read -r line; do triage_skill_files+=("$line"); done < <(triage_skill_list)
+if [ "${#triage_skill_files[@]}" -eq 0 ]; then
+  fail "triage shape check finds the skill files" "no files found under ${TRIAGE_SKILL_DIRS[*]}"
+fi
+shape="$(triage_shape_problems "$TRIAGE_CONFIG" ${triage_skill_files[@]+"${triage_skill_files[@]}"})"
+if [ -z "$shape" ]; then
+  pass "triage skills and config hold no email, profile, 12-digit number, hostname, state name, or person name shape"
+else
+  fail "triage skills and config hold no email, profile, 12-digit number, hostname, state name, or person name shape" "$shape"
+fi
+
+# Fixtures for the triage shape check: a copy of the real config with one change each. The email and profile values are
+# synthetic and built at run time.
+shape_fixture_problems=""
+mkdir -p "$TRIAGE_TMP/shape"
+printf 'a skill file\n' >"$TRIAGE_TMP/shape/skill.md"
+shape_case() { # shape_case <pass|fail> <label> <jq filter> [<text appended to the skill file>]
+  jq "$3" "$TRIAGE_CONFIG" >"$TRIAGE_TMP/shape/config.json"
+  printf 'a skill file\n%s\n' "${4:-}" >"$TRIAGE_TMP/shape/skill.md"
+  local out
+  out="$(triage_shape_problems "$TRIAGE_TMP/shape/config.json" "$TRIAGE_TMP/shape/skill.md")"
+  if [ "$1" = pass ] && [ -n "$out" ]; then shape_fixture_problems+="must pass: $2: $out"$'\n'; fi
+  if [ "$1" = fail ] && [ -z "$out" ]; then shape_fixture_problems+="must fail: $2"$'\n'; fi
+}
+shape_case pass "12-digit page ID under pages" '.pages.requirements = "123456789012"'
+shape_case pass "account ID with an all-digit UUID tail" '.people[0].account_id = "712020:00000000-0000-0000-0000-123456789012"'
+shape_case pass "24-hex account ID" '.people[0].account_id = "0123456789abcdef01234567"'
+shape_case fail "12-digit number in a note" '.note = "123456789012"'
+shape_case fail "12-digit number in a skill file" '.' 'page 123456789012'
+shape_case fail "person name in a note" '.note = "Jane Doe"'
+shape_case fail "email outside example.invalid" ".note = \"x@\" + \"example.com\""
+shape_case fail "prod profile string in a skill file" '.' "use ah-prod-x@""hp-x-developer"
+shape_case fail "prod profile string in the config" ".note = \"ah-prod-x@\" + \"hp-x-developer\""
+shape_case fail "hostname in a skill file" '.' 'see wiki.corp.internal'
+shape_case fail "US state name in a skill file" '.' "the ${US_STATES%%|*} board"
+shape_case fail "US territory name in a skill file" '.' 'the Puerto Rico board'
+if [ -z "$shape_fixture_problems" ]; then
+  pass "triage shape check passes its fixtures and fails its mutants"
+else
+  fail "triage shape check passes its fixtures and fails its mutants" "${shape_fixture_problems%$'\n'}"
+fi
+
+# The five Product and Feature option IDs, read from the table in steering/blue-jira.md.
+PRODUCT_IDS_JSON="$(grep -oE '^\| [^|]+ \| `[0-9]+` \|$' "$STEERING_DIR/blue-jira.md" 2>/dev/null | grep -oE '[0-9]+' | jq -R . | jq -sc 'sort')"
+
+# triage_schema_problems <config>: print one line per schema problem.
+triage_schema_problems() {
+  jq -r --argjson products "$PRODUCT_IDS_JSON" '
+    def typed($p; $t): if (try (getpath($p) | type) catch "missing") != $t then "\($p | map(tostring) | join(".")) is not a \($t)" else empty end;
+    def str($v): ($v | type) == "string";
+    def matches($v; $re): str($v) and ($v | test($re));
+    [
+      typed(["schema_version"]; "number"), typed(["lookback_days"]; "number"), typed(["window"]; "number"),
+      typed(["pages"]; "object"), typed(["pages", "requirements"]; "string"), typed(["pages", "extracts"]; "string"),
+      typed(["release_notes", "folder_ids"]; "array"),
+      typed(["release_management", "repo"]; "string"), typed(["release_management", "ref"]; "string"),
+      typed(["release_management", "deploy_list_dir"]; "string"), typed(["release_management", "deploy_list_file_pattern"]; "string"),
+      typed(["branch_pattern"]; "string"),
+      typed(["groups", "blue"]; "string"), typed(["groups", "qa"]; "string"), typed(["groups", "dev"]; "string"),
+      typed(["people"]; "array"), typed(["customer_classes"]; "array"),
+      typed(["multi_customer_signals", "state_field"]; "string"), typed(["multi_customer_signals", "labels"]; "array"),
+      typed(["product_repos"]; "object"),
+      typed(["regression_env", "context"]; "string"), typed(["regression_env", "namespaces"]; "array"),
+      typed(["regression_env", "flux_repo"]; "string"), typed(["regression_env", "tf_repo"]; "string"), typed(["regression_env", "config_repo"]; "string"),
+      typed(["limits", "max_tickets"]; "number"), typed(["limits", "max_investigations"]; "number"),
+      typed(["priority", "exclude_summary_prefixes"]; "array"),
+      (if (.priority.exclude_summary_prefixes | type) == "array" and (.priority.exclude_summary_prefixes | length) == 0 then "priority.exclude_summary_prefixes is empty" else empty end),
+      (.priority.exclude_summary_prefixes // [] | if type == "array" then .[] else empty end
+        | if (type != "string") or (gsub("\\s"; "") == "") then "exclude_summary_prefixes entry \(tojson) is not a non-empty string"
+          elif test("@") then "exclude_summary_prefixes entry \(tojson) holds an email shape"
+          elif test("[0-9]{12}") then "exclude_summary_prefixes entry \(tojson) holds a 12-digit number"
+          elif (gsub("Release Review"; "") | test("[A-Z][a-z]+ [A-Z][a-z]+")) then "exclude_summary_prefixes entry \(tojson) holds a name-shaped pair"
+          else empty end),
+      (.people // [] | .[] | select(str(.alias) and str(.role))
+        | ({"Lead": "lead", "Product Member": "product", "QA Member": "qa", "Developer": "dev"}[.alias | sub(" [A-Z]$"; "")]) as $want
+        | select($want != null and $want != .role) | "alias \(.alias | tojson) has role \(.role | tojson), expected \($want | tojson)"),
+      (if .schema_version != 2 then "schema_version is not 2" else empty end),
+      (if .window != 2 then "window is not 2" else empty end),
+      (.lookback_days as $d | if ($d | type) != "number" then empty elif $d != ($d | floor) or $d < 1 or $d > 366 then "lookback_days is not an integer from 1 to 366" else empty end),
+      (.people // [] | .[] | select(matches(.alias; "^(Lead|Product Member|QA Member|Developer) [A-Z]$") | not) | "alias \(.alias | tojson) is not <Role> <Letter>"),
+      (.people // [] | [.[].alias] | if length != (unique | length) then "people[].alias is not unique" else empty end),
+      (.people // [] | .[] | select(.role as $r | ["lead", "product", "qa", "dev"] | index([$r]) | not) | "role \(.role | tojson) is not lead, product, qa, or dev"),
+      (.people // [] | .[] | select((matches(.account_id; "^[0-9a-f]{24}$") or matches(.account_id; "^[0-9]+:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")) | not) | "account_id \(.account_id | tojson) has the wrong shape"),
+      (.pages // {} | to_entries[] | select(matches(.value; "^[0-9]+$") | not) | "pages.\(.key) is not a numeric string"),
+      (.release_notes.folder_ids // [] | .[] | select(matches(.; "^[0-9]+$") | not) | "folder ID \(tojson) is not a numeric string"),
+      (if matches(.release_management.repo; "^[a-z0-9-]+/[a-z0-9._-]+$") then empty else "release_management.repo is not <owner>/<repo>" end),
+      (if .release_management.ref != "main" then "release_management.ref is not main" else empty end),
+      (.release_management.deploy_list_dir as $d | if str($d) and (($d | startswith("/")) or ($d | contains(".."))) then "deploy_list_dir starts with / or holds .." else empty end),
+      (.customer_classes // [] | .[] | select(.id as $i | ["national_pharmacy_chain", "federal_health_system", "state_agency", "other"] | index([$i]) | not) | "customer class id \(.id | tojson) is unknown"),
+      (.customer_classes // [] | .[] | select(.rank as $r | ["priority", "standard"] | index([$r]) | not) | "customer class rank \(.rank | tojson) is not priority or standard"),
+      ([paths | .[] | strings] | unique[] | select(. as $k | ["name", "display_name", "email", "title", "customer", "state"] | index([$k])) | "key \(tojson) is not allowed"),
+      (if (.product_repos // {} | keys) != $products then "product_repos keys are not the option IDs \($products | join(", "))" else empty end),
+      (.product_repos // {} | to_entries[] | select((.value | type) != "array") | "product_repos.\(.key) is not an array"),
+      (if (.regression_env.context // "" | tostring | contains("nonprod")) then empty else "regression_env.context does not contain nonprod" end)
+    ] | .[]' "$1" 2>&1
+}
+
+# (triage schema) The triage config follows schema version 2.
+if [ "$(printf '%s' "$PRODUCT_IDS_JSON" | jq 'length' 2>/dev/null)" != 5 ]; then
+  fail "triage config follows schema version 2" "found ${PRODUCT_IDS_JSON:-no} product option IDs in $STEERING_DIR/blue-jira.md, expected 5"
+elif schema="$(triage_schema_problems "$TRIAGE_CONFIG")" && [ -z "$schema" ]; then
+  pass "triage config follows schema version 2"
+else
+  fail "triage config follows schema version 2" "$schema"
+fi
+
+schema_fixture_problems=""
+schema_case() { # schema_case <label> <jq filter>: the filtered copy must have a schema problem.
+  jq "$2" "$TRIAGE_CONFIG" >"$TRIAGE_TMP/schema.json"
+  [ -n "$(triage_schema_problems "$TRIAGE_TMP/schema.json")" ] || schema_fixture_problems+="must fail: $1"$'\n'
+}
+schema_case "an email key" '.people[0].email = "a@example.invalid"'
+schema_case "a duplicate alias" '.people[1].alias = .people[0].alias'
+schema_case "11 hex characters in the last UUID group" '.people[0].account_id = "712020:00000000-0000-0000-0000-00000000000"'
+schema_case "lookback_days 0" '.lookback_days = 0'
+schema_case "deploy_list_dir with .." '.release_management.deploy_list_dir = "instructions/../x"'
+schema_case "an unknown class id" '.customer_classes[0].id = "big_chain"'
+schema_case "the old federal_agency class id" '.customer_classes[1].id = "federal_agency"'
+schema_case "a sixth product ID" '.product_repos["99999"] = []'
+schema_case "a Lead alias with role product" '.people[0].role = "product"'
+schema_case "an empty exclude_summary_prefixes" '.priority.exclude_summary_prefixes = []'
+schema_case "a name-shaped exclude_summary_prefixes entry" '.priority.exclude_summary_prefixes[0] = "Review By Jane Doe"'
+if [ -z "$schema_fixture_problems" ]; then
+  pass "triage schema check fails its mutants"
+else
+  fail "triage schema check fails its mutants" "${schema_fixture_problems%$'\n'}"
+fi
+
+# triage_pattern_problems <config>: the deploy list file and release branch patterns accept and reject
+# the sample names below.
+triage_pattern_problems() {
+  jq -r '
+    def check($re; $good; $bad; $label):
+      ($good[] | select(test($re) | not) | "\($label) rejects \(.)"),
+      ($bad[] | select(test($re)) | "\($label) accepts \(.)");
+    (try check(.release_management.deploy_list_file_pattern; ["2611-b.txt", "2607-c.txt"]; ["2604-a99.txt", "2604-b", "2611-b.md", "notes.txt", "../2611-b.txt"]; "deploy_list_file_pattern") catch "deploy_list_file_pattern is not a valid regex"),
+    (try check(.branch_pattern; ["release/2612-a", "release/2611-b-10"]; ["release/foo", "merge-release-2607-c-to-main", "release/2612-a/x", "staging/2612-a"]; "branch_pattern") catch "branch_pattern is not a valid regex")
+  ' "$1" 2>&1
+}
+
+# (triage patterns) The release name patterns in the triage config accept the release names and nothing near them.
+patterns="$(triage_pattern_problems "$TRIAGE_CONFIG")"
+jq '.release_management.deploy_list_file_pattern = "\\.txt$"' "$TRIAGE_CONFIG" >"$TRIAGE_TMP/pattern.json"
+[ -n "$(triage_pattern_problems "$TRIAGE_TMP/pattern.json")" ] || patterns+="must fail: a deploy_list_file_pattern loosened to \\.txt\$"$'\n'
+if [ -z "$patterns" ]; then
+  pass "triage config release patterns match release names only"
+else
+  fail "triage config release patterns match release names only" "${patterns%$'\n'}"
+fi
+
+# (triage private config) The triage config is the public file in the skill: no skill or steering file points at a private config path.
+triage_private_config() { grep -rnF -e '<workspace repo>/.kiro/blue-triage' -e 'config=' "$@" 2>/dev/null || true; }
+private_config="$(triage_private_config "${TRIAGE_SKILL_DIRS[@]}" "$STEERING_DIR")"
+printf 'cron message: config=x\n' >"$TRIAGE_TMP/cron.md"
+[ -n "$(triage_private_config "$TRIAGE_TMP/cron.md")" ] || private_config+="must fail: a config= cron message"$'\n'
+if [ -z "$private_config" ]; then
+  pass "no skill or steering file names a private triage config path"
+else
+  fail "no skill or steering file names a private triage config path" "${private_config%$'\n'}"
+fi
+
+# (triage anchors) The patient data and marker anchors stay in the skills and the steering.
+triage_anchor_problems() { # triage_anchor_problems <triage skill dir> <priority skill dir> <steering dir>
+  local anchor
+  for anchor in 'Patient A' 'at most 3 log lines'; do
+    grep -qF -- "$anchor" "$1/SKILL.md" 2>/dev/null || echo "$1/SKILL.md has no '$anchor' anchor"
+  done
+  grep -qF -- 'Patient A' "$2/SKILL.md" 2>/dev/null || echo "$2/SKILL.md has no 'Patient A' anchor"
+  for anchor in 'blue-triage:' 'new=' 'customers=' 'Patient A'; do
+    grep -qF -- "$anchor" "$3/blue-jira.md" 2>/dev/null || echo "$3/blue-jira.md has no '$anchor' anchor"
+  done
+}
+# triage_anchor_dirs_problem <dir>...: TRIAGE_SKILL_DIRS must hold exactly two folders, the triage skill then
+# the priority skill. Checked first, so a one-folder override fails with a message instead of stopping set -u.
+triage_anchor_dirs_problem() {
+  [ "$#" -eq 2 ] || echo "TRIAGE_SKILL_DIRS must name 2 folders (triage skill, then priority skill), got $#: $*"
+}
+anchors="$(triage_anchor_dirs_problem "${TRIAGE_SKILL_DIRS[@]}")"
+[ -n "$(triage_anchor_dirs_problem "${TRIAGE_SKILL_DIRS[0]}")" ] || anchors+=$'\n'"must fail: a one-folder TRIAGE_SKILL_DIRS"
+if [ "${#TRIAGE_SKILL_DIRS[@]}" -eq 2 ]; then
+  anchors+="$(triage_anchor_problems "${TRIAGE_SKILL_DIRS[0]}" "${TRIAGE_SKILL_DIRS[1]}" "$STEERING_DIR")"
+  mkdir -p "$TRIAGE_TMP/anchor"
+  sed 's/Patient A/Patient X/g' "${TRIAGE_SKILL_DIRS[1]}/SKILL.md" >"$TRIAGE_TMP/anchor/SKILL.md"
+  [ -n "$(triage_anchor_problems "${TRIAGE_SKILL_DIRS[0]}" "$TRIAGE_TMP/anchor" "$STEERING_DIR")" ] \
+    || anchors+=$'\n'"must fail: a priority skill without 'Patient A'"
+fi
+if [ -z "$anchors" ]; then
+  pass "patient data and marker anchors stay in the triage skills and steering"
+else
+  fail "patient data and marker anchors stay in the triage skills and steering" "${anchors#$'\n'}"
+fi
+
+# (support triage agent files) The sources and prompt files of the three support triage agents hold no
+# public-data shape (the same scan as the triage skills, with the config's exact regression_env.context as the
+# only allowed profile shape) and no literal URL: a kubectl context in them is a placeholder such as <ctx>.
+# AGENT_SRC_DIR and PROMPT_DIR let the check run on a copy, and a fixture with a profile-shaped string must fail.
+SUPPORT_AGENTS='blue-kc-support-triage blue-kc-support-investigator blue-kc-triage-verifier'
+support_agent_files() { # support_agent_files <src dir> <prompt dir>: the six files, one per line.
+  local agent
+  for agent in $SUPPORT_AGENTS; do printf '%s\n%s\n' "$1/$agent.json" "$2/$agent.md"; done
+}
+support_file_problems() { # support_file_problems <file>...: shape problems and literal URLs.
+  local file
+  for file in "$@"; do
+    [ -f "$file" ] || { echo "$file is missing"; continue; }
+    grep -noE 'https?://[^ ")`]+' "$file" | sed "s|^|$file: literal URL on line |"
+  done
+  triage_shape_problems "$TRIAGE_CONFIG" "$@" | grep -v "^$TRIAGE_CONFIG: "
+}
+support_files=()
+while IFS= read -r line; do support_files+=("$line"); done < <(support_agent_files "$AGENT_SRC_DIR" "$PROMPT_DIR")
+support_shape="$(support_file_problems "${support_files[@]}")"
+mkdir -p "$TRIAGE_TMP/support"
+cp "$PROMPT_DIR/blue-kc-support-investigator.md" "$TRIAGE_TMP/support/prompt.md"
+printf 'use --context ah-prod-x@%s\n' "hp-x-developer/src-a/ns-a" >>"$TRIAGE_TMP/support/prompt.md"
+[ -n "$(support_file_problems "$TRIAGE_TMP/support/prompt.md")" ] \
+  || support_shape+=$'\n'"must fail: a prompt with a profile-shaped context"
+cp "$PROMPT_DIR/blue-kc-support-investigator.md" "$TRIAGE_TMP/support/prompt.md"
+printf 'see %s://wiki.example.invalid/x\n' https >>"$TRIAGE_TMP/support/prompt.md"
+[ -n "$(support_file_problems "$TRIAGE_TMP/support/prompt.md")" ] \
+  || support_shape+=$'\n'"must fail: a prompt with a literal URL"
+if [ -z "$support_shape" ]; then
+  pass "support triage agent sources and prompts hold no email, profile, 12-digit number, hostname, state name, or URL"
+else
+  fail "support triage agent sources and prompts hold no email, profile, 12-digit number, hostname, state name, or URL" "${support_shape#$'\n'}"
+fi
+
+# (support triage anchors) Each support triage prompt file and prompt field names `Patient A` and the 3 log
+# line limit, and the orchestrator prompt names the three agents, the numbered actions, the assignee re-read
+# rule, and the marker. A fixture prompt without `Patient A` must fail.
+support_anchor_problems() { # support_anchor_problems <src dir> <prompt dir> <orchestrator prompt>
+  local agent anchor
+  for agent in $SUPPORT_AGENTS; do
+    for anchor in 'Patient A' 'at most 3 log lines'; do
+      grep -qF -- "$anchor" "$2/$agent.md" 2>/dev/null || echo "$2/$agent.md has no '$anchor' anchor"
+      jq -e --arg a "$anchor" '(.prompt // "") | contains($a)' "$1/$agent.json" >/dev/null 2>&1 \
+        || echo "$1/$agent.json prompt field has no '$anchor' anchor"
+    done
+  done
+  for anchor in $SUPPORT_AGENTS '<n>a' '<n>b' '<n>c' 'Re-read the assignee' 'assignee re-read rule' 'blue-triage:'; do
+    grep -qF -- "$anchor" "$3" 2>/dev/null || echo "$3 has no '$anchor' anchor"
+  done
+}
+support_anchors="$(support_anchor_problems "$AGENT_SRC_DIR" "$PROMPT_DIR" "$PROMPT_DIR/blue-kc-orchestrator.md")"
+mkdir -p "$TRIAGE_TMP/anchor-prompts"
+for agent in $SUPPORT_AGENTS; do cp "$PROMPT_DIR/$agent.md" "$TRIAGE_TMP/anchor-prompts/"; done
+sed 's/Patient A/Patient X/g' "$PROMPT_DIR/blue-kc-triage-verifier.md" >"$TRIAGE_TMP/anchor-prompts/blue-kc-triage-verifier.md"
+[ -n "$(support_anchor_problems "$AGENT_SRC_DIR" "$TRIAGE_TMP/anchor-prompts" "$PROMPT_DIR/blue-kc-orchestrator.md")" ] \
+  || support_anchors+=$'\n'"must fail: a verifier prompt without 'Patient A'"
+if [ -z "$support_anchors" ]; then
+  pass "support triage prompts keep the Patient A and log line anchors, and the orchestrator keeps the triage wiring anchors"
+else
+  fail "support triage prompts keep the Patient A and log line anchors, and the orchestrator keeps the triage wiring anchors" "${support_anchors#$'\n'}"
 fi
 
 if [ "$failures" -gt 0 ]; then

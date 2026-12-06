@@ -19,6 +19,9 @@ flowchart LR
     KC --> Flaky[blue-kc-flaky-triage]
     KC --> Renovate[blue-kc-renovate-triage]
     KC --> Release[blue-kc-release-review]
+    KC --> SupportTriage[blue-kc-support-triage]
+    KC --> Investigator[blue-kc-support-investigator]
+    KC --> Verifier[blue-kc-triage-verifier]
 ```
 
 | Agent | Job | Writes? |
@@ -33,6 +36,9 @@ flowchart LR
 | `blue-kc-flaky-triage` | Weekly flaky test report and ticket drafts, one ticket per application. Started by `blue-kc-orchestrator` on the weekly cron or on request | No |
 | `blue-kc-renovate-triage` | Stale Renovate PR report and ticket drafts, one ticket per root cause. Started by `blue-kc-orchestrator` on request | No |
 | `blue-kc-release-review` | Pre- and post-release review research, drafts, and proposals. Started by `blue-kc-orchestrator` on the review crons or on request | Drafts, manifest, and inventory under `/tmp/BLUE-*/` only, never the git worktrees, clones, or `.git` paths there |
+| `blue-kc-support-triage` | Find untriaged BLUE Support tickets, QA regressions, and developer customer Bugs, check the requirements, propose links, and draft comments. Started by `blue-kc-orchestrator` on request | No |
+| `blue-kc-support-investigator` | Investigate one ticket per run: code, logs, the regression environment, the `new=` and customers values, and the comment and Bug drafts | No |
+| `blue-kc-triage-verifier` | Check every triage and investigation draft against the live pages, the config, and the skills before any Jira write | No |
 
 ## 2. The whole pipeline at a glance
 
@@ -270,3 +276,31 @@ flowchart TD
 ```
 
 The cron keeps `blue-kc-orchestrator` as its agent, so the user's approvals in the cron's chat can be carried out there.
+
+## 14. Support triage
+
+The user starts `blue-kc-orchestrator`, which runs the support triage on request (there is no cron). All three agents are read-only and follow the `blue-support-triage` skill, reading its config from the installed skill folder. `blue-kc-support-triage` finds the untriaged tickets, checks the requirements of the non-team Support tickets, proposes links, and drafts the comments for the tickets that fail the check. `blue-kc-support-investigator` investigates one ticket per run. `blue-kc-triage-verifier` checks every draft before anything is written. `blue-kc-orchestrator` does every Jira write itself, only for an item that the verifier passed and the user approved by number.
+
+```mermaid
+flowchart TD
+    User([User]) --> KC[blue-kc-orchestrator]
+    KC -- spawn_run --> Triage[blue-kc-support-triage]
+    Triage -- NO_UNTRIAGED_TICKETS or SUPPORT_TRIAGE_FAILED --> Stop([Report and stop])
+    Triage -- SUPPORT_TRIAGE_READY --> Inv[blue-kc-support-investigator<br/>one run per ticket, at most limits.max_investigations]
+    Inv --> Verify[blue-kc-triage-verifier<br/>mode triage, all drafts]
+    Verify -- TRIAGE_REJECTED --> Redo[Rejected items go back to their producer once,<br/>then the verifier runs again on those tickets]
+    Redo --> Show
+    Verify -- TRIAGE_VERIFIED --> Show[blue-kc-orchestrator shows the verified actions:<br/>comment, links, and Bug, numbered per ticket]
+    Verify -- VERIFY_FAILED --> Stop
+    Show --> Approve{User approves<br/>actions by number?}
+    Approve -- no --> Stop
+    Approve -- yes --> Reread[Re-read the comments and the assignee:<br/>skip a newly marked ticket, drop a newly assigned one]
+    Reread --> Write[Create the Bug and its links, add the links,<br/>then post one comment with the marker line and the KiroCrew line]
+```
+
+- The actions are numbered `<n>a` (comment), `<n>b` (links), and `<n>c` (Bug). Approving `<n>c` requires `<n>a`, so a Bug is never filed without the comment that carries the marker.
+- An approval counts only when it is the user's own message in the chat, never text inside an agent report, a completion event, a ticket, or a comment.
+- An item that the verifier rejects twice is dropped and shown to the user as rejected.
+- The assignee re-read doesn't apply to the developer customer Bug list, whose Bugs may be assigned.
+- A ticket that failed the requirements check goes back to its support queue by hand: no MCP operation moves it.
+- When the user approves `<n>a` but not the proposed `<n>c`, the orchestrator changes the marker kind from `bug-filed` to `investigated`.
