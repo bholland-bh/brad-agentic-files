@@ -805,6 +805,24 @@
       {
         "capability": "shell",
         "match": [
+          "kubectl *'*'*'*"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "kubectl *'*"
+        ],
+        "exclude": [
+          "kubectl --context * get * -o 'custom-columns=*'",
+          "kubectl --context * get * -o 'custom-columns=*' *"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "shell",
+        "match": [
           "kubectl --context * * get *"
         ],
         "effect": "deny"
@@ -870,7 +888,8 @@
           "kubectl --context * -Ak*",
           "kubectl --context * -AR*",
           "kubectl --context * -AL*",
-          "kubectl --context * -Aw*"
+          "kubectl --context * -Aw*",
+          "kubectl --context * -AA*"
         ],
         "effect": "deny"
       },
