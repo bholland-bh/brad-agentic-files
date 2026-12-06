@@ -17,23 +17,25 @@ Run this JQL. It is the same JQL as the team's Support dashboard, plus the unass
 project = BLUE AND issuetype = Support AND status in ("In Progress", "In Test", Open, "Ready for Release", "Ready for Test", "To Do", UAT, "On Hold") AND assignee is EMPTY ORDER BY created DESC
 ```
 
-The result holds tickets from any reporter, Blue team members included. For each ticket in it:
+Read every page of the result: the JQL returns newest first, and the oldest-first order below needs the whole list. The result holds tickets from any reporter, Blue team members included. To tell them apart, run the same JQL again with `AND reporter in membersOf("<groups.blue>")` added before `ORDER BY` (also reading every page). The keys it returns are team-reported, and every other key is non-team.
+
+For each ticket in the result:
 
 1. Skip it when its summary starts with one of `priority.exclude_summary_prefixes`. Those are the release review tickets the team makes itself, the same list the priority skill leaves out.
 2. Keep it only when it is untriaged:
    - it has no marker comment (see [Marker line](#marker-line)), or
    - its newest marker is `requirements-missing`, and after that marker someone other than the author of the marker comment added a comment or changed a field.
-3. Run the requirements checks below only when its reporter is not in `groups.blue`. For a team-reported ticket, skip both requirements checks and never use the `requirements-missing` marker. Still run the link search and the investigation.
+3. Run the required-items checklist and the extracts check below only for a non-team ticket. For a team-reported ticket, skip those two and never use the `requirements-missing` marker. Still run the PHI check, the link search, and the investigation.
 
-A ticket that is assigned is out of the candidate set, even when its newest marker is `requirements-missing`. That is accepted: the assignee owns it from then on. A ticket that gets assigned while a triage runs is not touched again.
+A ticket that is assigned is out of the candidate set, even when its newest marker is `requirements-missing`. That is accepted: the assignee owns it from then on. Before the orchestrator carries out any approved action on a ticket (comment, links, or Bug), it re-reads the ticket's assignee. If the ticket is now assigned, it drops every action for that ticket and says so in its report.
 
 QA regression candidates are BLUE Bugs reported by a member of `groups.qa` that have no marker and were created on or after the PREP date of the newest company release (the release table in the `blue-priority` skill, [release-table.md](../blue-priority/references/release-table.md), gives that date). The marker, link, and patient data rules below apply to them the same way as to Support tickets, and a triage comment or link on one of them doesn't count as modifying it (see "Support Ticket Triage" in `steering/blue-jira.md`).
 
-The JQL returns the newest tickets first. Process the kept tickets oldest `created` first, so old tickets are not starved. Stop after `limits.max_tickets` tickets, and investigate at most `limits.max_investigations` of them. Report how many were left over as not reached.
+Merge the kept Support tickets and the QA regression candidates into one list and sort it by `created`, oldest first, so old tickets are not starved. Take the first `limits.max_tickets` of the merged list, and investigate at most `limits.max_investigations` of them. Report how many of the merged list were left over as not reached.
 
 ## Check the requirements
 
-This section and the extracts check apply only to tickets whose reporter is not in `groups.blue`.
+The required-items checklist and the extracts check apply only to non-team tickets. The page's PHI rule, and the PHI check under [Patient data](#patient-data), apply to every ticket, team-reported ones included.
 
 Read the requirements page LIVE by its page ID (`pages.requirements`) with `getConfluenceContent`. Never copy its content into this repo, a report, or a comment. Only follow it. The page holds a checklist of required items, a rule about protected health information (PHI), and a comment template for a ticket that fails the check.
 
@@ -78,7 +80,7 @@ project = BLUE AND issuetype = Support AND statusCategory != "To Do" AND created
 
 ## Investigate
 
-For a ticket that passed the requirements check, or a QA regression, find the cause. Never write an implementation plan. The outcome is one of:
+For a ticket that passed the requirements check, skipped it (team reporter), or is a QA regression, find the cause. Never write an implementation plan. The outcome is one of:
 
 | Outcome | Needs |
 | -- | -- |

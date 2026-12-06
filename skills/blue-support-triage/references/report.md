@@ -1,6 +1,6 @@
 # Triage report
 
-The triage, investigation, and verification runs each return a report and end with one verdict line. They propose actions only. The orchestrator shows the actions to the user and carries out the approved ones by number.
+The triage, investigation, and verification runs each return a report and end with one verdict line. They propose actions only. The orchestrator shows the actions to the user and carries out the approved ones by number. Before it acts on a ticket, it re-reads the assignee, and when the ticket is now assigned it drops that ticket's actions and says so in its report.
 
 ## Report
 
@@ -21,7 +21,8 @@ One section per ticket, numbered from 1 in the order the tickets were checked (o
 
 - `<n>a` is always proposed. `<n>b` appears only when there are links to propose, and `<n>c` only for `CONFIRMED_BUG`.
 - Patient data is anonymized everywhere in the report (`Patient A`), and customer names may appear.
-- After the tickets, give how many tickets were left over because of `limits` and list them, then any warning, such as a missing release notes folder.
+- A team-reported ticket keeps its `PHI:` line, because the PHI check applies to every ticket.
+- After the tickets, give how many tickets of the merged Support and QA regression list were left over because of `limits` and list them, then any warning, such as a missing release notes folder.
 
 ## Verdicts
 
