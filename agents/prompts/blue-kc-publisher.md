@@ -67,7 +67,7 @@ Use this only when the prompt gives no body file path.
    - Title: `<TICKET>: short description`.
    - Base: `main`. Head: `<branch>`.
    - Body: use `pull_request_template.md` or `.github/PULL_REQUEST_TEMPLATE` if the repo has one, otherwise a short description of the change.
-   - Cite the line and branch coverage for the changed code from the test stage, per the steering `tests.md`, and list each uncovered line with the reason. Add the mutation check result per the steering `tests.md`. For a repo without coverage checks, or when the Test Gate skipped the test stage, say so in the description.
+   - Cite the line and branch coverage for the changed code from the test stage, per the steering `tests.md`, and list each line from `blue-kc-dev`'s "Uncoverable lines" list with its reason. Add the mutation check result per the steering `tests.md`. For a repo without coverage checks, or when the Test Gate skipped the test stage, say so in the description.
    - Draft: only when the prompt says draft.
 2. The GitHub MCP entry sends the header `X-MCP-Features: mcp_apps_disable_form_deferral`, so `create_pull_request` should create the PR directly. If it returns an interactive form, or a stub such as "Ready to create... click Submit", instead of a PR number, stop with `BLOCKED` and say the form deferral header `X-MCP-Features: mcp_apps_disable_form_deferral` is not taking effect. Never ask the user to submit the form.
 

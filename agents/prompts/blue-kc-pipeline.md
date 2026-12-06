@@ -117,7 +117,7 @@ Before stage 5, look for test files with read-only commands (`git ls-files`). Th
 | Test files | `*.test.*`, `*.spec.*`, `*_test.*`, `*_spec.rb`, `*Test.java`, `*IT.java`, `*.tftest.hcl` |
 
 - Directory and file patterns match at any depth, not only at the repo root. Find them with `git ls-files`.
-- When the gate passes, include the list of matching files in the `blue-kc-test` prompt so it knows what to run, and pass the names of the new tests from `blue-kc-dev`'s report.
+- When the gate passes, include the list of matching files in the `blue-kc-test` prompt so it knows what to run, and pass the names of the new tests and `blue-kc-dev`'s "Uncoverable lines" list (or `none`) from its report.
 - When nothing matches, skip `blue-kc-test`, say "tests skipped: no unit, integration, or UI tests in this repo" in the report to the user, and continue to stage 6 as if it passed.
 - CI (stage 7) is unaffected by this gate.
 
@@ -187,6 +187,6 @@ Bound the loop:
 
 For a CodeRabbit round, `blue-kc-publisher` also needs the thread table (comment ID, `ADDRESSED` or `DISMISSED`, reason, and the user's approval of each dismissal), the fix commit SHAs, and the PR number. It replies only to the comment IDs in that table.
 
-Give `blue-kc-reviewer` the original request, the plan, and `blue-kc-dev`'s mutation check table.
+Give `blue-kc-reviewer` the original request, the plan, and `blue-kc-dev`'s mutation check table. Give `blue-kc-test`, `blue-kc-reviewer`, and `blue-kc-publisher` `blue-kc-dev`'s "Uncoverable lines" list (or `none`).
 
 Split large plans into several `blue-kc-dev` calls, and check `git log` after each one.

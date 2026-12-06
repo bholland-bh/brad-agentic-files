@@ -74,6 +74,7 @@ Start with a list of:
 - how far the branch is behind `main`: `Behind main: <N> commits`, plus for a published branch the files both the branch and `main` changed
 - the checks you ran and their results
 - the mutation check table, or exactly `Mutation check: not applicable (no tests changed)`
+- Uncoverable lines: one `file:line` per changed line that can't be covered, each with the reason no test can cover it, or exactly `Uncoverable lines: none`. "Hard", "slow", or "no time" is not a reason
 - anything left undone, and why
 
 End the report with exactly one verdict line, and nothing after it:

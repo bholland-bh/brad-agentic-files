@@ -21,7 +21,7 @@ These rules apply in every repo, with or without coverage checks. Coverage shows
 - Assert on a result or a side effect. A test with no assertion, or one that only checks that no error was raised, doesn't count, unless not raising is the behavior.
 - Use literal expected values. Don't compute them with the code under test or a copy of its logic.
 - Mock only boundaries such as the network, the clock, and other services.
-- Don't write a test only to reach a line or branch. If a line can't be tested in a way that checks its behavior, leave it uncovered and list it under Uncoverable Code.
+- Don't write a test only to reach a line or branch. If a line can't be tested in a way that checks its behavior, leave it uncovered and list it under "Uncoverable lines" (see Uncoverable Code).
 - Don't delete, skip, or weaken an existing test or assertion unless the plan changes that behavior. Report each one and why.
 - Check that the test runner and CI pick up each new test (file name, location, and any CI test list).
 - Plans name the behavior each new test checks and its expected result.
@@ -48,7 +48,7 @@ When the change adds or edits no tests, report `Mutation check: not applicable (
 
 ## Uncoverable Code
 
-If a line or branch can't reasonably be covered, don't block on it. List each uncovered line in the PR description with the reason it isn't covered.
+If a line or branch can't reasonably be covered, don't block on it. `blue-kc-dev` lists each such line in its "Uncoverable lines" report, with the reason no test can cover it. The test stage leaves those lines out of the 100% changed-line requirement, and every other uncovered changed line still fails it. The reviewer judges each reason, and the PR description lists each line with its reason.
 
 ## Repos Without Coverage Checks
 
