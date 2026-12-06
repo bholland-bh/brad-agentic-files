@@ -79,6 +79,8 @@
         "mise install( .*)?",
         "mise run( .*)?",
         "mise exec -- \\./mvnw( [^<>$`;|&\\n(]*)?",
+        "mise exec -- mvn( [^<>$`;|&\\n(]*)?",
+        "mise exec java@(corretto-)?[0-9]+ maven@[0-9]+(\\.[0-9]+){0,2} -- mvn( [^<>$`;|&\\n(]*)?",
         "mise exec -- \\./gradlew( [^<>$`;|&\\n(]*)?",
         "mise ls( [^<>$`;|&\\n(]*)?",
         "mise which( [^<>$`;|&\\n(]*)?",
@@ -195,6 +197,10 @@
           "mise run",
           "mise exec -- ./mvnw",
           "mise exec -- ./mvnw *",
+          "mise exec -- mvn",
+          "mise exec -- mvn *",
+          "mise exec java@* maven@* -- mvn",
+          "mise exec java@* maven@* -- mvn *",
           "mise exec -- ./gradlew",
           "mise exec -- ./gradlew *",
           "mise ls",
@@ -289,6 +295,15 @@
           "mise run *`*",
           "mise run *\n*",
           "mise run *(*"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "mise exec java@* * maven@*",
+          "mise exec java@* maven@* * -- mvn*",
+          "mise exec *\t*"
         ],
         "effect": "deny"
       },
@@ -412,6 +427,10 @@
           "mise exec -- ./mvnw",
           "mise exec -- ./mvnw *",
           "mise exec -- bats tests/*",
+          "mise exec -- mvn",
+          "mise exec -- mvn *",
+          "mise exec java@* maven@* -- mvn",
+          "mise exec java@* maven@* -- mvn *",
           "mise install",
           "mise install *",
           "mise ls",
