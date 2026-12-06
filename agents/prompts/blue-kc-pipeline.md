@@ -179,7 +179,7 @@ Bound the loop:
 - the ticket key
 - the repo's absolute path
 - the branch name
-- the latest findings (for `blue-kc-dev`, the CodeRabbit thread list from `blue-kc-ci-reviewer`)
+- the latest findings (for `blue-kc-dev`, the CodeRabbit thread list from `blue-kc-ci-reviewer`, and in a fix round its own previous "Uncoverable lines" list, or `none`)
 - for `blue-kc-publisher`, the PR body file path. Name the file after the repo and the branch, with each `/` in the branch replaced by `-` (`/tmp/pr-<repo>-<branch>.md`), so two branches of one repo, such as two `BLUE-0` branches, never share a file. Delete any existing file or symlink at that path first (`rm`, never write through it), then write the file from the repo's PR template (`pull_request_template.md` or `.github/PULL_REQUEST_TEMPLATE`, if any), the stage verdicts, the coverage numbers, the "Uncoverable lines" list with its reasons, and the mutation check result per the steering `tests.md`, and the ticket key, with PR facts only (see the steering `public-repo.md`). The publisher has no write tool and uses `gh pr create` or `gh pr edit` with that path. Without a path it falls back to `create_pull_request`
 - for `blue-kc-publisher`, the session line `KiroCrew: chat <session_key>; runs <agent>=<run id>, ...`. Build it from this chat's session key (the chat's entry in `list_sessions`) and the run ids of the stage runs so far (planner, dev, reviewer, security, test). Leave out a run whose id is unknown. The publisher's own run id isn't known before it starts, so it isn't in the line
 - for `blue-kc-ci-reviewer`, the PR head SHA (the PR's `head.sha` read from GitHub)

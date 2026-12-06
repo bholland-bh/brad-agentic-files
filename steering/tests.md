@@ -4,8 +4,8 @@ These rules override the "Ask before writing tests" rule in the agent steering. 
 
 ## Coverage Requirement
 
-- New and changed lines in the diff must have 100% line and branch coverage, except lines listed under "Uncoverable Code".
-- Overall project coverage must not drop.
+- New and changed lines in the diff must have 100% line and branch coverage, except lines listed per "Uncoverable Code".
+- Overall project coverage must not drop. A drop caused only by lines listed per "Uncoverable Code" doesn't count.
 - Exclusions are documented in each repo's `README.md` or `AGENTS.md`. Follow them, and don't add new exclusions or inline coverage-ignore comments without asking. "Uncoverable Code" below is the one exemption, and it needs no ask.
 
 ## Writing Tests
@@ -48,7 +48,7 @@ When the change adds or edits no tests, report `Mutation check: not applicable (
 
 ## Uncoverable Code
 
-If a line or branch can't reasonably be covered, don't block on it. The agent that writes the tests lists each such line in its "Uncoverable lines" report, with the reason no test can cover it, for the whole branch diff in every round. The test stage and the CI review leave those lines out of the 100% changed-line requirement, and every other uncovered changed line still fails it. The reviewer judges each reason, and the PR description lists each line with its reason.
+If a line or branch can't reasonably be covered, don't block on it. The agent that writes the tests lists each such line in its "Uncoverable lines" report, with the reason no test can cover it, for the whole branch diff in every round. The test stage and the CI review leave those lines out of the 100% changed-line requirement, the project coverage rule, and any coverage threshold, and every other uncovered changed line still fails them. A coverage check that fails only because of those lines is reported but doesn't fail their verdict, and it stays red on the PR. The reviewer judges each reason, and the PR description lists each line with its reason, which explains the red check.
 
 ## Repos Without Coverage Checks
 

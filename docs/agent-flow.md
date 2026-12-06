@@ -82,7 +82,7 @@ flowchart TD
 
 A `NEEDS_CHANGES` or `SECURITY_FINDINGS` verdict sends the work back to `blue-kc-dev` (see [Fix loops](#7-fix-loops)).
 
-`blue-kc-dev` runs the mutation check on the tests it added or changed and reports a mutation check table (see the steering `tests.md`). `blue-kc-orchestrator` passes the table to `blue-kc-reviewer`, which checks it against the steering instead of rerunning it. `blue-kc-orchestrator` also passes the latest full "Uncoverable lines" list from `blue-kc-dev` to `blue-kc-reviewer`, `blue-kc-test`, `blue-kc-ci-reviewer`, and `blue-kc-publisher`, and `blue-kc-test` and `blue-kc-ci-reviewer` leave those lines out of their coverage comparison. The rules are unverified until the first pipeline run.
+`blue-kc-dev` runs the mutation check on the tests it added or changed and reports a mutation check table (see the steering `tests.md`). `blue-kc-orchestrator` passes the table to `blue-kc-reviewer`, which checks it against the steering instead of rerunning it. `blue-kc-orchestrator` also passes the latest full "Uncoverable lines" list from `blue-kc-dev` to `blue-kc-reviewer`, `blue-kc-test`, `blue-kc-ci-reviewer`, and `blue-kc-publisher`, and back to `blue-kc-dev` in a fix round, which updates it. `blue-kc-test` and `blue-kc-ci-reviewer` leave those lines out of their coverage comparison, and a coverage check that fails only because of them doesn't fail either verdict. The rules are unverified until the first pipeline run.
 
 ## 5. Test and publish (stages 5-6)
 
