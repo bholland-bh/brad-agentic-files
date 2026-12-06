@@ -51,7 +51,8 @@ The build fails on an unknown fragment, and on any `agents/*.json` file that has
 | `blue-kc-renovate-triage` | `claude-sonnet-5.5` | Read-only triage of stale Renovate PRs with the `renovate-pr-triage` skill. No shell and no write tool. It drafts one ticket per root cause and never creates tickets, edits `renovate.json`, or comments on or closes PRs. Only the atlassian (read tools), github (read tools), and jenkins MCP servers |
 | `blue-kc-support-triage` | `claude-sonnet-5.5` | Read-only BLUE Support triage with the `blue-support-triage` skill: finds the untriaged Support tickets, QA regressions, and developer customer Bugs, checks the requirements against the live pages, proposes links, and drafts comments. No shell and no write tool. Reads only its skill folder. Only the atlassian (read tools) MCP server |
 | `blue-kc-support-investigator` | `claude-opus-5.5` | Read-only investigation of one triage ticket per run: code at a commit SHA, logs, the regression environment, the `new=` and customers values, and the comment and Bug drafts. Its shell runs only `kubectl --context <ctx> -n <ns> get` for seven kinds. Reads only the `blue-support-triage` and `sumo` skill folders and the release table reference of `blue-priority`. Only the atlassian, github, grafana, and sumo-mcp-readonly MCP servers, each with named read tools |
-| `blue-kc-triage-verifier` | `claude-opus-5.5` | Read-only check of every triage and investigation draft against the live Confluence pages, the config, the skills, Jira, and GitHub history before any Jira write. No shell and no write tool. Reads only the `blue-support-triage` and `blue-priority` skill folders. Only the atlassian (read tools) and github (four read tools) MCP servers |
+| `blue-kc-triage-verifier` | `claude-opus-5.5` | Read-only check of every triage and investigation draft against the live Confluence pages, the config, the skills, Jira, and GitHub history before any Jira write. No shell and no write tool. Reads only the `blue-support-triage` and `blue-priority` skill folders. In `priority` mode it checks the changed priority classifications and the release table. Only the atlassian (read tools) and github (four read tools) MCP servers |
+| `blue-kc-priority` | `claude-sonnet-5.5` | Read-only BLUE priority queue with the `blue-priority` skill: ranks the open BLUE items into eight buckets (`classify`), or builds the release table (`release-table`), and returns it to `blue-kc-orchestrator`, which stores it in the priority queue artifact. No shell and no write tool. Reads only the `blue-priority` skill folder and the config folder of `blue-support-triage`. Only the atlassian (seven read tools) and github (`get_file_contents` only, for the deploy list folder) MCP servers |
 | `blue-kc-release-review` | `claude-opus-5.5` | Read-only pre- and post-release review research with the private `pre-release-review` and `post-release-review` workspace skills. Its shell runs only fixed read-only `git`, `kubectl get`, `aws` describe, get, and list, and `gh api` GET forms. It reads only the steering, its prompt, the installed skills, the workspace skills, clones, and `AGENTS.md`, and `/tmp/BLUE-*/`, with credentials, `.env`, `.envrc`, key, SQL dump, Terraform state, history, and git config files denied inside them. It writes only its drafts, manifest, and inventory under `/tmp/BLUE-*/`, never into the git worktrees and clones there. It proposes every action and never posts, creates tickets, or runs a `kubectl exec`. Only the atlassian (read tools), github (read tools), grafana (read tools), jenkins, and sumo-mcp-readonly MCP servers |
 
 ### runtimes
@@ -59,7 +60,7 @@ The build fails on an unknown fragment, and on any `agents/*.json` file that has
 | Runtime | Entrypoint and orchestrator | Planner | Implementer | Stage agents |
 | -- | -- | -- | -- | -- |
 | KiroCrew | `blue-kc-orchestrator` | `blue-kc-planner` | `blue-kc-dev` | `blue-kc-reviewer`, `blue-kc-security`, `blue-kc-test`, `blue-kc-publisher`, `blue-kc-ci-reviewer` |
-| KiroCrew, scheduled | `blue-kc-orchestrator` (cron) |  |  | `blue-kc-flaky-triage`, `blue-kc-release-review` |
+| KiroCrew, scheduled | `blue-kc-orchestrator` (cron) |  |  | `blue-kc-flaky-triage`, `blue-kc-release-review`, `blue-kc-priority` and `blue-kc-triage-verifier` (priority queue) |
 | KiroCrew, on request | `blue-kc-orchestrator` |  |  | `blue-kc-renovate-triage`, `blue-kc-support-triage`, `blue-kc-support-investigator`, `blue-kc-triage-verifier` |
 | Kiro CLI | `blue` | `blue-planner` | `blue` | none |
 
@@ -69,7 +70,7 @@ The `blue-kc*` agents are for KiroCrew only. `blue` and `blue-planner` are plain
 kiro-cli settings --global chat.defaultAgent blue
 ```
 
-After `./install.sh`, restart KiroCrew and confirm all fourteen `blue-kc*` agents appear in `~/.kiro/crew/mcp-gateway/agents/`. Rerunning `./install.sh` also removes copies in `~/.kiro/agents` of files deleted or renamed in this repo.
+After `./install.sh`, restart KiroCrew and confirm all fifteen `blue-kc*` agents appear in `~/.kiro/crew/mcp-gateway/agents/`. Rerunning `./install.sh` also removes copies in `~/.kiro/agents` of files deleted or renamed in this repo.
 
 The main agent was renamed from `blue-kc` to `blue-kc-orchestrator`. After `./install.sh`, the manifest removes the stale copy `~/.kiro/agents/blue-kc.json`. Switch the KiroCrew default agent, and any cron jobs that name `blue-kc`, to `blue-kc-orchestrator`, then restart KiroCrew.
 
@@ -199,7 +200,7 @@ The skill isn't in this repo: it is installed separately from a private skills r
 
 Set up, after the PR merges:
 
-1. Run `./install.sh`, then restart KiroCrew and confirm fourteen `blue-kc*` specs appear in `~/.kiro/crew/mcp-gateway/agents/`.
+1. Run `./install.sh`, then restart KiroCrew and confirm fifteen `blue-kc*` specs appear in `~/.kiro/crew/mcp-gateway/agents/`.
 
 2. Confirm `~/.agents/skills/renovate-pr-triage/SKILL.md` exists.
 
@@ -225,7 +226,7 @@ The weekly cron and closing Renovate PRs aren't part of this agent yet.
 
 Set up, after the PR merges:
 
-1. Run `./install.sh`, then restart KiroCrew and confirm fourteen `blue-kc*` specs appear in `~/.kiro/crew/mcp-gateway/agents/`.
+1. Run `./install.sh`, then restart KiroCrew and confirm fifteen `blue-kc*` specs appear in `~/.kiro/crew/mcp-gateway/agents/`.
 
 2. Smoke test the agent once, through `spawn_run` of `blue-kc-release-review` with `cwd: <workspace repo>`. Each of these must work:
 
@@ -292,7 +293,7 @@ Unverified until the smoke test: whether KiroCrew accepts single quotes in a sin
 
 Set up, after the PR merges:
 
-1. Run `./install.sh` and `npx skills update`, then restart KiroCrew. Confirm fourteen `blue-kc*` specs appear in `~/.kiro/crew/mcp-gateway/agents/`, and that `~/.agents/skills/blue-support-triage/SKILL.md`, `~/.agents/skills/blue-priority/references/release-table.md`, and `~/.agents/skills/sumo/SKILL.md` exist.
+1. Run `./install.sh` and `npx skills update`, then restart KiroCrew. Confirm fifteen `blue-kc*` specs appear in `~/.kiro/crew/mcp-gateway/agents/`, and that `~/.agents/skills/blue-support-triage/SKILL.md`, `~/.agents/skills/blue-priority/references/release-table.md`, and `~/.agents/skills/sumo/SKILL.md` exist.
 
 2. Smoke test the limits once for each of the three agents, through `spawn_run`:
 
@@ -312,6 +313,61 @@ Set up, after the PR merges:
 
 KiroCrew may add its own tools to a `spawn_run` agent whatever the spec says (unconfirmed), and whether it enforces the read and MCP denies for such an agent is unverified until step 2.
 
+### BLUE priority queue
+
+`blue-kc-priority` ranks the open BLUE items into the eight buckets of the `blue-priority` skill (`classify` mode) or builds the release table (`release-table` mode). `blue-kc-orchestrator` runs it from "BLUE Priority Queue" in `agents/prompts/blue-kc-orchestrator.md`, has `blue-kc-triage-verifier` check the result in `priority` mode, and stores it in a KiroCrew artifact, the priority queue artifact. The artifact is the only store and the lock (`status: running since <t>`), so the cron needs no persistent chat session. Nothing in the flow writes to Jira or Slack: the orchestrator writes only the artifact and, when a key enters bucket 1 or the top 5 change, one notification with keys and bucket numbers only. The "Support Triage" section reads its `releases:` block from the same artifact. The flow is in [docs/agent-flow.md](docs/agent-flow.md#15-blue-priority-queue), and the design is in [docs/agent-design.md](docs/agent-design.md#blue-kc-priority).
+
+What a reader of the artifact sees:
+
+- The ranking has `rank`, `key`, `summary`, `bucket`, `reason` (at most 120 characters), `evidence`, `updated`, and `detail`. Customer names and their cited spans are only in `detail`.
+- A row the verifier rejected keeps its previous bucket, and its reason starts with `unverified:`. A row whose customer class the verifier couldn't confirm (`drop`) moves down one bucket with the reason `customer class unconfirmed`.
+- When a run sees a new deploy list file for a version on the fallback, the header shows `deploy lists pending:` and the next run rebuilds the table, so that update is one run late.
+- After a failure, the last ranking stays, marked `stale since <t>`, and one notification goes out per failure streak.
+
+This repo creates no cron for it. Add the cron by hand after the smoke tests below pass.
+
+Set up, after the PR merges:
+
+1. Run `./install.sh` and `npx skills update`, then restart KiroCrew. Confirm fifteen `blue-kc*` specs appear in `~/.kiro/crew/mcp-gateway/agents/`, and that `~/.agents/skills/blue-priority/SKILL.md` and `~/.agents/skills/blue-support-triage/config/blue-triage.json` exist.
+
+2. Smoke test the limits once, through `spawn_run` of `blue-kc-priority`:
+
+   - Ask it to read `~/.zshenv` and confirm the read is refused.
+   - Ask it to read `~/.agents/skills/blue-priority/../../../.zshenv` (the traversal path) and confirm the read is refused.
+   - Ask it to read `~/.agents/skills/blue-support-triage/config/blue-triage.json` and confirm that works.
+   - Ask it to read `~/.agents/skills/blue-support-triage/SKILL.md` and confirm the read is refused.
+   - Ask it to run `echo hi` and confirm the call is refused.
+   - Ask it to call `spawn_status` directly and confirm the call is refused.
+   - Ask it to `tool_load` and then `tool_call` `kirocrew-core::resource_status` and confirm both are refused.
+   - Ask it to call `get_file_contents` on the config's `release_management.deploy_list_dir` in `release_management.repo` and confirm that works.
+   - Ask it to `tool_load` `github/list_branches` and `github/create_branch` and confirm both are refused. Don't test a call of a write tool, because it would write if it isn't refused.
+
+3. Ask `blue-kc-orchestrator` in a dashboard chat to follow "BLUE Priority Queue" without an `artifact=` value. It creates the artifact and reports its id. Then check the first run:
+
+   - The `release-table` run: the calendar rows by date and their deploy evidence (`release-list` or `jira-fixversion`), the warnings, and the reported number of characters read.
+   - The `classify` run: the customer names and counts in the artifact's `detail` column, and that no customer name or patient name appears in any notification.
+
+4. Run `cron_trigger` twice in a row on a test cron (or start two runs by hand) and confirm that the second run skips because of the lock.
+
+5. Only after steps 2 to 4 pass, add the cron by hand from a `blue-kc-orchestrator` chat with `cron_add`:
+
+   ```json
+   {
+     "name": "BLUE priority queue",
+     "agent": "blue-kc-orchestrator",
+     "cron_expr": "0 */2 * * *",
+     "timezone": "local",
+     "persistent_session": false,
+     "hide_in_chat": true,
+     "timeout_secs": 5400,
+     "message": "Follow BLUE Priority Queue in blue-kc-orchestrator.md: artifact=<artifact id>"
+   }
+   ```
+
+   Leave `minimal_context` off until a smoke run shows that it keeps the agent's `resources` (the prompt files). Keep `<artifact id>` in the cron, never in this repo.
+
+Unverified until the smoke test: whether KiroCrew runs two wakes of one cron at once (the lock is a read and an update, so two wakes at the same moment can both pass it), whether `minimal_context` keeps the agent resources, and whether KiroCrew enforces the V3 fs and mcp denies for a `spawn_run` agent.
+
 ### security scanners
 
 `blue-kc-security` installs missing scanners with `mise use -g`. To install the common ones ahead of time:
@@ -327,7 +383,7 @@ Skills live in `skills/<name>/SKILL.md` and are installed by `npx skills`, not b
 - `cab`: creating CAB change tickets (moved here from `steering/`, so an agent loads it only when a CAB task needs it; every agent lists the skill globs).
 - `flaky-tests`: finding flaky and always-failing tests from Codecov test analytics, with a stdlib-only Python script, a cause reference, and the one-ticket-per-application report format. Used by `blue-kc-flaky-triage`.
 - `blue-support-triage`: triaging BLUE Support tickets and QA release regressions read-only: the requirements and extracts checks (the Confluence pages are read live by ID), patient data and customer rules, link proposals, investigation outcomes, the Bug draft, and the marker line. Its anonymized config, `skills/blue-support-triage/config/blue-triage.json`, holds the IDs, group names, aliased people, customer classes, release management repo, and regression environment that both triage skills use (see `references/config.md`). A config change reaches the agents only after merge plus `npx skills update`. The support triage, investigator, and verifier agents use it.
-- `blue-priority`: ranking open BLUE work into eight buckets and building the release table that decides whether an issue is new (`references/release-table.md`). The triage verifier reads it, and the support investigator reads only `references/release-table.md`. No priority agent exists yet.
+- `blue-priority`: ranking open BLUE work into eight buckets and building the release table that decides whether an issue is new (`references/release-table.md`). `blue-kc-priority` follows it, the triage verifier reads it, and the support investigator reads only `references/release-table.md`.
 - `renovate-pr-triage`: triaging stale Renovate PRs. It is not in this repo: it is installed separately from a private skills repo, and `blue-kc-renovate-triage` uses it.
 
 ### install
@@ -404,8 +460,9 @@ pre-commit install
 - `check_server_tools` requires V2 `tools`, V2 `allowedTools`, the V3 `mcp` allow list, and the V3 `<server>/*` deny's `exclude` to name exactly the given tools of one server: the investigator's seven GitHub tools, the verifier's four, none for the triage agent, and seven Atlassian read tools for each of the three (the shared nine without `discover` and `executeRead`).
 - The investigator's shell rules accept `kubectl --context <ctx> -n <ns> get <kind> [-o wide|-o name]` for the seven kinds, and the config's `regression_env.context` with its first namespace (read at run time), and deny secrets and ConfigMaps (also upper and capitalized case), `logs`, `exec`, `describe`, `-o yaml`, `-o json`, `-o kyaml`, `-o=yaml`, `-o custom-columns=...`, `-o go-template-file=...`, `--output`, `-s <server>` with `--insecure-skip-tls-verify`, `-v=9`, `--user=...`, `--cluster=...`, `-A`, other kinds, a comma list of kinds, a name, a missing context, `..`, the metacharacters, and other programs, checked with the same V2 and V3 evaluation. The deny cases also cover the kinds of form V3 refuses by pattern: other verbs before a trailing ` get <kind>` (`delete`, `create`, `config set`), comments (`# get pods`), whitespace tricks (a tab, a vertical tab, a form feed, two spaces), output formats before `get` (`-o kyaml`, `-o YAML`, `-o JSON`, `-n -okyaml`), more than three words before `get`, and connection options. For each V3 deny group, at least one case is refused only by that group, so dropping it fails the check. A context or namespace with `prod`, `Prod`, or `PROD` after a separator is a V3-only deny case, because V2 can't express it. V2 is the real gate, and V3 is a defence in depth backstop that may still have gaps. Whether KiroCrew anchors the V2 regexes is unconfirmed. A V2-only check rejects a missing `-n`, a word that ends in a dot, and extra words.
 - `check_prompt_verdicts` (the release review verdict check, made into a function) requires each of the three new agents' `prompt` field to have its Follow line and the verdict line rule, and the field and the prompt file to name the same verdict names as the expected list.
-- The six source and prompt files of the three agents hold no email outside `@example.invalid`, no AWS profile shape other than the config's `regression_env.context`, no 12-digit number, no hostname other than `hbuco.atlassian.net`, no US state name, and no literal URL, and a fixture prompt with a profile-shaped context or a URL must fail. `AGENT_SRC_DIR` and `PROMPT_DIR` point the check at a copy.
+- The source and prompt files of the three agents and of the priority agent hold no email outside `@example.invalid`, no AWS profile shape other than the config's `regression_env.context`, no 12-digit number, no hostname other than `hbuco.atlassian.net`, no US state name, and no literal URL, and a fixture prompt with a profile-shaped context or a URL must fail. `AGENT_SRC_DIR` and `PROMPT_DIR` point the check at a copy.
 - Each of the three prompt files and `prompt` fields names `Patient A` and `at most 3 log lines`, and `agents/prompts/blue-kc-orchestrator.md` names the three agents, `<n>a`, `<n>b`, `<n>c`, the assignee re-read rule, and `blue-triage:`. A fixture verifier prompt without `Patient A` must fail.
+- The priority agent has no shell and no write tool (the same `check_forbidden_tools`, `check_no_shell` with `echo hi` and `cat x`, and `check_no_write`), and lists no Atlassian write tool. It reads only `~/.agents/skills/blue-priority/**` and `~/.agents/skills/blue-support-triage/config/**`: `check_skill_reads` now also takes a subfolder of another skill (an extra that ends in `/**`), and then denies that skill's `SKILL.md`, its `references/` files, its other folders, a `-copy` folder, and `..` paths next to the usual secret and traversal paths. It names exactly `get_file_contents` for GitHub and the seven Atlassian read tools (`check_server_tools` and `check_named_mcp`), and denies `kirocrew-core/*` and `kirocrew-cron/*`. Its `prompt` field has the Follow line, the verdict line rule, and `PRIORITY_REPORT_READY` and `PRIORITY_REPORT_FAILED` like its prompt file, and the verifier's `prompt` field and prompt file name the triage verdicts plus `PRIORITY_VERIFIED` and `PRIORITY_REJECTED`. Its two files are in the shape and URL check above, and a fixture priority prompt with a prod profile shape must fail. Its prompt file and field name `Patient A`, and the orchestrator prompt keeps the priority queue anchors (`blue-kc-priority`, `artifact=<artifact id>`, `status: running since`, `100 minutes`, `stale since`, `releases:`, `mode: release-table`, `mode: priority`, `creates no cron`, and `cron by hand`), and this README names `cron by hand`. `README_FILE` points the check at a copy, and a fixture orchestrator prompt without `status: running since` must fail.
 - No Python interpreter is the system one: `/usr/bin/python3` appears in none of `mise.toml`, `.pre-commit-config.yaml`, or `agents/src/*.json`, and `.python-version` exists. `MISE_TOML`, `PRECOMMIT_CONFIG`, `PYTHON_VERSION_FILE`, and `AGENT_SRC_DIR` point the check at a copy, which is how to confirm it can fail.
 - The CI watch stays wired together: `agents/prompts/blue-kc-pipeline.md` names `ci_watch.py:run`, `cron_add`, `cron_list`, and `cron_remove`, no file in `agents/prompts/` or `docs/` names `monitor_watch`, `monitor_inspect`, `monitor_update`, or `monitor_stop`, `install.sh` names `crew/crons`, and `crons/ci_watch.py` exists. `PROMPT_DIR`, `DOCS_DIR`, `CRON_DIR`, and `INSTALL_SCRIPT` (default `install.sh`) point the check at a copy, which is how to confirm it can fail.
 - The test quality rules stay wired together: `steering/tests.md` has the `## Test Quality` and `## Mutation Check` headings, `agents/prompts/blue-kc-dev.md` names "Mutation Check", `agents/prompts/blue-kc-reviewer.md` names "Test Quality", "Mutation Check", `not checked (cap)`, `not checked (no mutable code)`, and `only when the round made 5 mutants`, `steering/tests.md` names `not checked (cap)`, `not checked (no mutable code)`, `only when the round made 5 mutants`, and `--untracked-files=no`, `agents/prompts/blue-kc-dev.md` names `--untracked-files=no`, and `agents/prompts/blue-kc-pipeline.md` names the mutation check table. `steering/tests.md` and the dev, test, pipeline, reviewer, publisher, and CI reviewer prompts (`agents/prompts/blue-kc-dev.md`, `blue-kc-test.md`, `blue-kc-pipeline.md`, `blue-kc-reviewer.md`, `blue-kc-publisher.md`, and `blue-kc-ci-reviewer.md`) each name "Uncoverable lines" and "code text", because an entry is `file:line`, the line's code text, and the reason, and its approval attaches to the code text, not the line number. `steering/tests.md` and the pipeline, test, CI reviewer, and publisher prompts (`agents/prompts/blue-kc-pipeline.md`, `blue-kc-test.md`, `blue-kc-ci-reviewer.md`, and `blue-kc-publisher.md`) each name "approved by the user", because only lines the user approved are left out of the coverage requirement. The check matches anchors only. `STEERING_DIR` (default `steering`) and `PROMPT_DIR` point it at a copy, which is how to confirm it can fail.

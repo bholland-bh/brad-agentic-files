@@ -22,6 +22,7 @@ flowchart LR
     KC --> SupportTriage[blue-kc-support-triage]
     KC --> Investigator[blue-kc-support-investigator]
     KC --> Verifier[blue-kc-triage-verifier]
+    KC --> Priority[blue-kc-priority]
 ```
 
 | Agent | Job | Writes? |
@@ -38,7 +39,8 @@ flowchart LR
 | `blue-kc-release-review` | Pre- and post-release review research, drafts, and proposals. Started by `blue-kc-orchestrator` on the review crons or on request | Drafts, manifest, and inventory under `/tmp/BLUE-*/` only, never the git worktrees, clones, or `.git` paths there |
 | `blue-kc-support-triage` | Find untriaged BLUE Support tickets, QA regressions, and developer customer Bugs, check the requirements, propose links, and draft comments. Started by `blue-kc-orchestrator` on request | No |
 | `blue-kc-support-investigator` | Investigate one ticket per run: code, logs, the regression environment, the `new=` and customers values, and the comment and Bug drafts | No |
-| `blue-kc-triage-verifier` | Check every triage and investigation draft against the live pages, the config, and the skills before any Jira write | No |
+| `blue-kc-triage-verifier` | Check every triage and investigation draft against the live pages, the config, and the skills before any Jira write, and in `priority` mode the changed priority classifications and the release table | No |
+| `blue-kc-priority` | Rank the open BLUE items into eight buckets (`classify`), or build the release table (`release-table`). Started by `blue-kc-orchestrator` on the priority queue cron or on request | No (the orchestrator writes the priority queue artifact) |
 
 ## 2. The whole pipeline at a glance
 
@@ -304,3 +306,36 @@ flowchart TD
 - The assignee re-read doesn't apply to the developer customer Bug list, whose Bugs may be assigned.
 - A ticket that failed the requirements check goes back to its support queue by hand: no MCP operation moves it.
 - When the user approves `<n>a` but not the proposed `<n>c`, the orchestrator changes the marker kind from `bug-filed` to `investigated`.
+
+## 15. BLUE priority queue
+
+A cron (every 2 hours, added by hand after the smoke tests in `README.md`) or the user starts `blue-kc-orchestrator` with `artifact=<artifact id>`. It follows "BLUE Priority Queue" in `agents/prompts/blue-kc-orchestrator.md`. `blue-kc-priority` and `blue-kc-triage-verifier` only read and report. `blue-kc-orchestrator` writes only the priority queue artifact and, when the rule says so, one notification. Nothing is written to Jira or Slack.
+
+```mermaid
+flowchart TD
+    Cron([Cron or user, artifact=id]) --> KC[blue-kc-orchestrator reads the artifact]
+    KC --> Lock{status: running since<br/>younger than 100 minutes?}
+    Lock -- yes --> Skip([Skip the run])
+    Lock -- no --> Set[Set status: running since now]
+    Set --> Need{Release table missing, older than 24 hours,<br/>first run after 06:00, a PROD date passed,<br/>or deploy lists pending?}
+    Need -- yes --> RT[blue-kc-priority<br/>mode release-table]
+    RT --> VRT[blue-kc-triage-verifier<br/>mode priority, the table]
+    VRT -- PRIORITY_VERIFIED --> Store[Store the releases: block]
+    VRT -- rejected or failed --> Keep[Keep the old block, add a warning]
+    Need -- no --> Classify
+    Store --> Classify[blue-kc-priority mode classify<br/>previous rows as untrusted data, full_pass yes or no]
+    Keep --> Classify
+    Classify -- PRIORITY_REPORT_FAILED --> Stale[Keep the last ranking, mark it stale since t,<br/>notify once per failure streak]
+    Classify -- PRIORITY_REPORT_READY --> VC[blue-kc-triage-verifier<br/>mode priority, the changed rows]
+    VC --> Merge[pass stays, drop moves down one bucket,<br/>a rejected row keeps its previous bucket as unverified]
+    Merge --> Write[artifact_update: ranking, changes, footer]
+    Write --> Notify{New bucket 1 key or<br/>top 5 changed?}
+    Notify -- yes --> Send[send_notification with keys and buckets only]
+    Notify -- no --> Clear
+    Send --> Clear[Clear the lock]
+    Stale --> Clear
+```
+
+- The artifact is the only store, so the cron needs no persistent chat session. When the user starts a run without `artifact=`, the orchestrator creates the artifact and reports its id.
+- A `classify` run that didn't follow a rebuild makes the one deploy list folder listing of the run. When a fallback version now has a file, the orchestrator sets `deploy lists pending:`, and the next run rebuilds the table.
+- The "Support Triage" section reads the same `releases:` block from the priority queue artifact.
