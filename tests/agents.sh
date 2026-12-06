@@ -1860,7 +1860,7 @@ for anchor in "Test Quality" "Mutation Check" 'not checked (cap)' 'not checked (
 done
 grep -qF "mutation check table" "$PROMPT_DIR/blue-kc-pipeline.md" 2>/dev/null \
   || missing_quality+="$PROMPT_DIR/blue-kc-pipeline.md has no 'mutation check table' anchor"$'\n'
-for file in "$STEERING_DIR/tests.md" "$PROMPT_DIR/blue-kc-dev.md" "$PROMPT_DIR/blue-kc-test.md" "$PROMPT_DIR/blue-kc-pipeline.md" "$PROMPT_DIR/blue-kc-reviewer.md"; do
+for file in "$STEERING_DIR/tests.md" "$PROMPT_DIR/blue-kc-dev.md" "$PROMPT_DIR/blue-kc-test.md" "$PROMPT_DIR/blue-kc-pipeline.md" "$PROMPT_DIR/blue-kc-reviewer.md" "$PROMPT_DIR/blue-kc-publisher.md" "$PROMPT_DIR/blue-kc-ci-reviewer.md"; do
   grep -qF -- "Uncoverable lines" "$file" 2>/dev/null \
     || missing_quality+="$file has no 'Uncoverable lines' anchor"$'\n'
 done

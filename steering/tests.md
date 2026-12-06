@@ -4,9 +4,9 @@ These rules override the "Ask before writing tests" rule in the agent steering. 
 
 ## Coverage Requirement
 
-- New and changed lines in the diff must have 100% line and branch coverage.
+- New and changed lines in the diff must have 100% line and branch coverage, except lines listed under "Uncoverable Code".
 - Overall project coverage must not drop.
-- Exclusions are documented in each repo's `README.md` or `AGENTS.md`. Follow them, and don't add new exclusions or inline coverage-ignore comments without asking.
+- Exclusions are documented in each repo's `README.md` or `AGENTS.md`. Follow them, and don't add new exclusions or inline coverage-ignore comments without asking. "Uncoverable Code" below is the one exemption, and it needs no ask.
 
 ## Writing Tests
 
@@ -48,7 +48,7 @@ When the change adds or edits no tests, report `Mutation check: not applicable (
 
 ## Uncoverable Code
 
-If a line or branch can't reasonably be covered, don't block on it. `blue-kc-dev` lists each such line in its "Uncoverable lines" report, with the reason no test can cover it. The test stage leaves those lines out of the 100% changed-line requirement, and every other uncovered changed line still fails it. The reviewer judges each reason, and the PR description lists each line with its reason.
+If a line or branch can't reasonably be covered, don't block on it. The agent that writes the tests lists each such line in its "Uncoverable lines" report, with the reason no test can cover it, for the whole branch diff in every round. The test stage and the CI review leave those lines out of the 100% changed-line requirement, and every other uncovered changed line still fails it. The reviewer judges each reason, and the PR description lists each line with its reason.
 
 ## Repos Without Coverage Checks
 
