@@ -48,7 +48,7 @@ Comments (`<n>a`):
 - A `requirements-missing` comment follows the shape of the page's failed-ticket template.
 - The marker line has exactly the form in the skill's "Marker line", the date from `date`, a `new=` and `customers=` value that match the evidence, and the marker kind that matches the outcome (`requirements-missing`, `investigated`, `bug-filed` only with a `<n>c`, `needs-human` for `NEEDS_HUMAN`).
 - The marker line is second to last, and the KiroCrew line (`KiroCrew: chat <session_key>; runs ...`) is last.
-- The ticket is untriaged by the marker author check in the skill's "Marker line": every marker the draft passes over fails the check, or is a `requirements-missing` marker followed by a change from someone else. Use `atlassianUserInfo` for the account the agents post with.
+- The ticket is untriaged by the marker author check in the skill's "Marker line": every marker the draft passes over fails the check, or is a `requirements-missing` marker followed by a change from someone else. Use `atlassianUserInfo` for the account the agents post with. The check covers the comment's `updateAuthor` too, when `listJiraIssueComments` returns it.
 - At most one `Customers affected:` line, with at most 10 identifiers.
 
 Links (`<n>b`):
@@ -87,21 +87,24 @@ Every draft:
 
 ## Priority Mode
 
-Check only the changed classifications (the full `ranking` rows, with `status` `new` or `changed`, apart from rows whose reason starts with `read failed`) and the `releases:` block, against the `blue-priority` skill, `references/release-table.md`, and the config. Name each item by its key. The whole-table checks use the key list and every row, full and short. Short rows and unchanged keys get no row in your report.
+Check the changed classifications (the full `ranking` rows, with `status` `new` or `changed`, apart from rows whose reason starts with `read failed`), the key list, the short rows, and the `releases:` block, against the `blue-priority` skill, `references/release-table.md`, and the config. Name each item by its key. A short row gets a row in your report only when you reject it, and unchanged keys never do.
 
 Steps:
 
 1. Preflight: read the config and the skill files, and call `atlassianUserInfo` for the account ID the agents post with (all the agents share one Atlassian sign-in). If they can't be loaded, end with `VERIFY_FAILED`.
-2. For each changed row, read the item with `getJiraIssue` (issue type, status, priority, created, reporter account ID, issue links) and its comments with `listJiraIssueComments`, and the linked Support ticket's comments when the evidence names one. Check group membership with the skill's scope JQL plus `AND key = <KEY> AND reporter in membersOf("<group>")`.
-3. Run every check below, and record `pass`, `reject`, or `drop` with the rule and a one-line reason.
-4. Report, then the verdict line.
+2. Scope: when the request has a `ranking`, the verifier runs the scope JQL once: the scope JQL from "Scope" in the skill with `searchJiraIssuesUsingJql`, reading every page, with the fields `summary`, `issuetype`, `priority`, `created`, and `updated`. Leave out every Support ticket whose returned summary starts with one of `priority.exclude_summary_prefixes`, matched on the summary text. If a page can't be read, end with `VERIFY_FAILED`.
+   - Key list: when the set of keys in scope differs from the agent's key list, reject the item `table`. Its reason gives the count of missing and extra keys and at most 10 keys of each.
+   - Short rows: compare each short row's `priority`, `created` date, and `updated` time with the scope result. A mismatch rejects that row, with the rule `short row` and the field names only.
+3. For each changed row, read the item with `getJiraIssue` (issue type, status, priority, created, reporter account ID, issue links) and its comments with `listJiraIssueComments`, and the linked Support ticket's comments when the evidence names one. Check group membership with the skill's scope JQL plus `AND key = <KEY> AND reporter in membersOf("<group>")`.
+4. Run every check below, and record `pass`, `reject`, or `drop` with the rule and a one-line reason.
+5. Report, then the verdict line.
 
 Classification checks:
 
-- The cited marker passes the marker author check in the triage skill's "Marker line": the author account ID of its comment is the account ID from step 1, an `account_id` in `people[]`, or a `groups.blue` member by the JQL there. A row that counts a marker from any other author is rejected.
+- The cited marker passes the marker author check in the triage skill's "Marker line": the author account ID of its comment is the account ID from step 1, an `account_id` in `people[]`, or a `groups.blue` member by the JQL there. When `listJiraIssueComments` returns an `updateAuthor` for that comment, it must equal the author or pass the same check. A row that counts a marker from any other author or editor is rejected. When no `updateAuthor` is returned, the check covers the author only: an edit by another person with the Edit All Comments permission is an unverified residual risk.
 - The bucket follows from the cited facts by the first-match order in "Buckets": a customer item in production, NEW only from a counting marker that says `new=yes`, the customer count or class, the reporter account ID against `people[]`, the group membership, and the reporter precedence (a `lead` or `product` role over `groups.qa`, which is over `groups.dev`).
 - Buckets 5 and 6 only for a reporter whose account ID is in `people[]` with the role `lead` (bucket 5) or `product` (bucket 6).
-- Whole table: no key appears twice in the key list or among the rows, and every row's key is in the key list. Report a failure against the item `table`, not against one row. The orchestrator sorts the ranking itself, so check the sort keys instead: each changed row's `priority` and `created` date match the live issue.
+- Whole table: the key list equals the scope result of step 2, no key appears twice in the key list or among the rows, and every row's key is in the key list. Report a failure against the item `table`, not against one row. The orchestrator sorts the ranking itself, so check the sort keys instead: each changed row's `priority` and `created` date match the live issue.
 - No row is an Epic, a Done item, outside the scope JQL, or a Support ticket whose summary starts with a `priority.exclude_summary_prefixes` entry.
 - For every changed row in bucket 1 or 2, re-read each cited span live (`getJiraIssue`, `listJiraIssueComments`) and confirm its `affected` tag. Judge each customer's class yourself against the `customer_classes` criteria, and accept a `public knowledge` basis only for `national_pharmacy_chain` or `federal_health_system`. A bare two-letter state code must be `state_agency`. Confirm the distinct count of `affected` customers.
 - `drop` is only for a bucket 1 row whose `priority` class or whose count of several customers you can't confirm: the row moves to bucket 2 with the reason `customer class unconfirmed`. Every other disagreement, in either direction, is `reject`. A bucket 2 row with the reason `customer unnamed` is never dropped.
@@ -148,13 +151,13 @@ Keep the whole reply under 20,000 characters, in this order:
 
    `item` is `<n>a`, `<n>b`, or `<n>c`, `result` is `pass` or `reject`, and `rule` names the check above. A rejected link list names each rejected target.
 
-   In `priority` mode, rows only for the changed classifications, the checked release rows, and any failed whole-table check, never for an unchanged row:
+   In `priority` mode, rows only for the changed classifications, the rejected short rows, the checked release rows, and any failed whole-table check (`table`), never for an accepted short row or an unchanged key:
 
    ```text
    | item | key or version | result | rule | reason |
    ```
 
-   `item` is the key, `release <version>`, or `table`, and `result` is `pass`, `reject`, or `drop` (bucket 1 classifications only). A `drop` row names bucket 2. Keep each reason to one line of at most 120 characters, with no customer or patient names.
+   `item` is the key, `release <version>`, or `table`, and `result` is `pass`, `reject`, or `drop` (bucket 1 classifications only). A `drop` row names bucket 2. Keep each reason to one line of at most 120 characters (the `table` reason up to 400, for its key lists), with no customer or patient names. When more than 40 short rows are rejected, list the first 40 and give the count of the rest under the item `table`.
 
 3. Rejected items, grouped by the run that produced them (triage, investigation, or priority), with what must change.
 

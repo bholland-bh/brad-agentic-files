@@ -133,3 +133,5 @@ The marker author check: a marker counts only when the author account ID of its 
 - The account the agents post with: the account ID `atlassianUserInfo` returns. All the agents share one Atlassian sign-in, so each run reads it once.
 - An `account_id` in `people[]`.
 - A member of `groups.blue`: JQL `(reporter = "<account id>" AND reporter in membersOf("<groups.blue>")) OR (assignee = "<account id>" AND assignee in membersOf("<groups.blue>"))` returns at least one issue. Run it once per distinct author, and only for an account ID of letters, digits, `:`, and `-`. A member who never reported or held an issue fails the check, which only leaves the ticket untriaged.
+
+When `listJiraIssueComments` returns an `updateAuthor` for the comment, it must equal the author or pass the same check, so a marker someone else edited doesn't count. When the field isn't returned, the check covers the author only: an edit by another person with the Edit All Comments permission is an unverified residual risk.
