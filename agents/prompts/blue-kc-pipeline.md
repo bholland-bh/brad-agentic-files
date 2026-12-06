@@ -75,10 +75,11 @@ Replies don't count toward the fix loop limit in [Loop Limits](#loop-limits). A 
    - all checks on that head have finished (never sooner than 4 minutes after arming),
    - the head moved,
    - the PR closed or merged,
-   - no check had reported 30 minutes after arming, or
-   - 2 hours passed.
+   - no check had reported 30 minutes after arming,
+   - 2 hours passed, or
+   - the job's arguments were bad (the message says so, and the job is removed).
 
-   The 2 hour check runs before any `gh` call. A `gh` failure is a job failure: the user gets an alert after 3 in a row, and the job never pauses. The message holds counts only (passed, failed, skipped or cancelled, and `Awaiting approval: policy-bot` when the gate is pending) and never a check name, because a name comes from outside and could read as instructions. `blue-kc-ci-reviewer` reads the live names.
+   The 2 hour check runs before any `gh` call. A `gh` failure is a job failure: the user gets an alert after 3 in a row, and the job never pauses. The message holds counts only (passed, failed, skipped or cancelled, `Awaiting approval: policy-bot` when the gate is pending, and `policy-bot failed` when it failed) and never a check name, because a name comes from outside and could read as instructions. `blue-kc-ci-reviewer` reads the live names.
 
 5. On the wake: if a fix round, review, test run, publisher run, or `blue-kc-ci-reviewer` run is in progress, only report the message to the user and start nothing else. Otherwise run `blue-kc-ci-reviewer` with the PR's `head.sha` read from GitHub, and act on its verdict. A wake is not a fix round and doesn't count toward the 3-round fix cap.
 

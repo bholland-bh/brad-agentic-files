@@ -89,9 +89,10 @@ class FakeApi(object):
         return FakeResponse(result)
 
 
-def http_error(code, retry_after=None):
+def http_error(code, retry_after=None, body=None):
     headers = {"Retry-After": retry_after} if retry_after else {}
-    return urllib.error.HTTPError("https://api.codecov.io/x", code, "err", headers, None)
+    # Give the error a body, as a real response has. Without one, Python 3.9 raises KeyError from close().
+    return urllib.error.HTTPError("https://api.codecov.io/x", code, "err", headers, body or io.BytesIO(b""))
 
 
 def page(rows, next_url=None):
@@ -469,6 +470,21 @@ class ClientTests(unittest.TestCase):
             client.get_json("https://api.codecov.io/x?token=secret")
         self.assertEqual(len(api.requests), 1)
         self.assertNotIn("secret", str(ctx.exception))
+
+    def test_http_errors_are_closed_whether_or_not_they_are_retried(self):
+        # An HTTPError is also the open response, so the client must release it. An unclosed one
+        # shows up as a ResourceWarning when it is garbage collected, in whatever test runs then.
+        bodies = []
+
+        def handler(path, query):
+            bodies.append(io.BytesIO(b""))
+            return http_error(429 if len(bodies) < 3 else 404, body=bodies[-1])
+
+        client = ft.Client(FAKE_TOKEN, opener=FakeApi(handler), sleep=lambda s: None)
+        with self.assertRaises(ft.ApiError):
+            client.get_json("https://api.codecov.io/x")
+        self.assertEqual(len(bodies), 3)  # two retried 429s, then a 404 that is not retried
+        self.assertEqual([body.closed for body in bodies], [True, True, True])
 
     def test_network_and_json_errors(self):
         _, client = self.make(lambda p, q: urllib.error.URLError("down"))

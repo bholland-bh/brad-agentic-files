@@ -42,6 +42,12 @@ OTHER_SHA = "b" * 40
 ARMED = 1_000_000
 VIEW = ("pr", "view", "1", "--repo=o/r", "--json", "state,headRefOid")
 CHECKS = ("pr", "checks", "1", "--repo=o/r", "--json", "name,bucket")
+PIPELINE = os.path.join(ROOT, "agents", "prompts", "blue-kc-pipeline.md")
+# The `timeout` the pipeline gives cron_add (CI Watch step 3 in agents/prompts/blue-kc-pipeline.md). One run
+# makes two gh calls, `pr view` and `pr checks`, so their limits must fit inside it.
+# test_pipeline_gives_cron_add_that_timeout keeps this constant in step with the file.
+PIPELINE_CRON_TIMEOUT_SECS = 90
+GH_CALLS_PER_RUN = 2
 
 
 def message(**overrides):
@@ -239,6 +245,7 @@ class ChecksTest(unittest.TestCase):
         self.assertIsInstance(exc, Done)
         self.assertIn("1 passed, 0 failed", exc.message)
         self.assertIn("Awaiting approval: policy-bot.", exc.message)
+        self.assertNotIn("policy-bot failed", exc.message)
 
     def test_gate_with_branch_suffix_does_not_hold(self):
         exc, _ = self.go(checks(("build", "pass"), ("policy-bot: main", "pending")))
@@ -254,12 +261,40 @@ class ChecksTest(unittest.TestCase):
         self.assertIsInstance(exc, Done)
         self.assertIn("1 passed, 1 failed", exc.message)
         self.assertNotIn("Awaiting approval", exc.message)
+        self.assertNotIn("policy-bot failed", exc.message)
 
     def test_gate_passed_is_not_listed(self):
         exc, _ = self.go(checks(("build", "pass"), ("policy-bot", "pass")))
         self.assertIsInstance(exc, Done)
         self.assertNotIn("Awaiting approval", exc.message)
+        self.assertNotIn("policy-bot", exc.message)
         self.assertIn("1 passed", exc.message)
+
+    def test_gate_failed_is_reported_and_not_counted(self):
+        # A disapproved gate is not in the CI counts, so the message must say it, or it reads as 0 failed.
+        exc, _ = self.go(checks(("build", "pass"), ("policy-bot", "fail")))
+        self.assertIsInstance(exc, Done)
+        self.assertIn("1 passed, 0 failed, 0 skipped or cancelled. policy-bot failed. " + cw.ACT_LINE, exc.message)
+        self.assertNotIn("Awaiting approval", exc.message)
+
+    def test_gate_with_branch_suffix_failed_is_reported(self):
+        exc, _ = self.go(checks(("build", "pass"), ("policy-bot: main", "fail")))
+        self.assertIsInstance(exc, Done)
+        self.assertIn("0 failed, 0 skipped or cancelled. policy-bot failed.", exc.message)
+
+    def test_gate_failed_does_not_end_the_watch_while_ci_is_pending(self):
+        exc, _ = self.go(checks(("build", "pending"), ("policy-bot", "fail")))
+        self.assertIsInstance(exc, Skip)
+
+    def test_gate_failed_and_ci_failed_are_both_reported(self):
+        exc, _ = self.go(checks(("build", "fail"), ("policy-bot", "fail")))
+        self.assertIsInstance(exc, Done)
+        self.assertIn("0 passed, 1 failed, 0 skipped or cancelled. policy-bot failed.", exc.message)
+
+    def test_two_gate_checks_one_pending_and_one_failed_report_both(self):
+        exc, _ = self.go(checks(("build", "pass"), ("policy-bot", "pending"), ("policy-bot: main", "fail")))
+        self.assertIsInstance(exc, Done)
+        self.assertIn("Awaiting approval: policy-bot. policy-bot failed.", exc.message)
 
     def test_settled_before_min_wait_skips(self):
         exc, _ = self.go(checks(("build", "pass")), elapsed=cw.MIN_WAIT_SECS - 1)
@@ -307,6 +342,7 @@ class ChecksTest(unittest.TestCase):
             self.go(checks((names[0], "fail"), (names[1], "pass"), (names[2], "skipping"), (names[3], "pending")))[0],
             self.go(checks((names[3], "pending")), elapsed=cw.NO_CHECKS_SECS)[0],
             self.go(checks((names[1], "cancel"), (names[3], "pass")))[0],
+            self.go(checks((names[1], "pass"), (names[3], "fail")))[0],
         ]
         for exc in cases:
             self.assertIsInstance(exc, Done)
@@ -370,8 +406,21 @@ class RunTest(unittest.TestCase):
             cw.subprocess.run = original
         self.assertEqual(calls["argv"], ["gh", "pr", "view"])
         self.assertNotIn("shell", calls["kwargs"])
-        self.assertEqual(calls["kwargs"]["timeout"], 30)
-        self.assertLessEqual(2 * calls["kwargs"]["timeout"], 90)
+        self.assertEqual(calls["kwargs"]["timeout"], cw.GH_TIMEOUT_SECS)
+
+    def test_gh_limits_fit_inside_the_cron_timeout(self):
+        # The slowest run is two gh calls that both reach their limit. If the cron's `timeout` were
+        # shorter, KiroCrew would kill the script mid-run and the job would only see a failure.
+        self.assertLessEqual(GH_CALLS_PER_RUN * cw.GH_TIMEOUT_SECS, PIPELINE_CRON_TIMEOUT_SECS)
+
+    def test_a_run_makes_no_more_gh_calls_than_the_limit_budgets(self):
+        _, gh = run_check(message(), {VIEW: view(), CHECKS: checks(("a", "pass"))})
+        self.assertEqual(len(gh.calls), GH_CALLS_PER_RUN)
+
+    def test_pipeline_gives_cron_add_that_timeout(self):
+        with open(PIPELINE, encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertIn("`timeout: %d`" % PIPELINE_CRON_TIMEOUT_SECS, text)
 
 
 if __name__ == "__main__":

@@ -17,7 +17,8 @@ The job message is JSON, for example:
 
 A pending approval gate (APPROVAL_GATES, a review bot status and not CI) doesn't hold the job. A gate is
 a check named exactly `policy-bot`, or `policy-bot: <branch>` (the name the upstream policy-bot app
-posts), never a name that only starts with `policy-bot`.
+posts), never a name that only starts with `policy-bot`. The counts leave a gate out, so the message
+says `Awaiting approval: policy-bot.` while it is pending and `policy-bot failed.` when it failed.
 
 The message holds counts only, never a check name: a name comes from outside this script and could
 read as instructions in the message that wakes the pipeline chat. The woken orchestrator runs
@@ -149,6 +150,9 @@ def check(message, gh, now):
     )
     if any(c.get("bucket") == "pending" for c in gates):
         text += " Awaiting approval: policy-bot."
+    if any(c.get("bucket") == "fail" for c in gates):
+        # A disapproved gate is not in the CI counts, so say it here. Fixed text, never a name.
+        text += " policy-bot failed."
     raise _done(text)
 
 

@@ -213,6 +213,9 @@ class Client(object):
                     if close:
                         close()
             except urllib.error.HTTPError as err:
+                # The error is also the response: close it so its connection is released now,
+                # not at garbage collection. The code and headers stay readable after close.
+                err.close()
                 if (err.code == 429 or err.code >= 500) and attempt < MAX_RETRIES:
                     attempt += 1
                     self._sleep(self._retry_wait(err, attempt))

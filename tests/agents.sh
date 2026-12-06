@@ -1792,7 +1792,8 @@ fi
 
 # (n) The CI watch stays wired together: the pipeline prompt names the cron script and the three cron tools,
 # no prompt or doc names a removed monitor tool, install.sh installs crons, and the script exists.
-# PROMPT_DIR, DOCS_DIR and CRON_DIR (defaults agents/prompts, docs, crons) let the check run on a mutated copy.
+# PROMPT_DIR, DOCS_DIR, CRON_DIR and INSTALL_SCRIPT (defaults agents/prompts, docs, crons, install.sh) let the
+# check run on a mutated copy.
 DOCS_DIR="${DOCS_DIR:-docs}"
 CRON_DIR="${CRON_DIR:-crons}"
 INSTALL_SCRIPT="${INSTALL_SCRIPT:-install.sh}"
