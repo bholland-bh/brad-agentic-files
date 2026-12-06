@@ -1971,11 +1971,11 @@ fi
 
 # Planner questions are shown as clickable cards: the planner prompt names the question fields, and the pipeline names the tool and the fallback.
 planner_question_problems=""
-for anchor in 'badge' '2 to 6 answer choices' '(recommended)' 'at most 10 questions' 'Never add a "custom answer"'; do
+for anchor in 'badge' '2 to 6 answer choices' '(recommended)' 'at most 10 questions' 'cards of up to 4' 'the 10 that block you most' 'Never add a "custom answer"'; do
   grep -qF -- "$anchor" "$PROMPT_DIR/blue-kc-planner.md" 2>/dev/null \
     || planner_question_problems+="$PROMPT_DIR/blue-kc-planner.md has no '$anchor' anchor"$'\n'
 done
-for anchor in '`ask_question`' '[OPTIONS:' 'multiSelect' 'free-text field' '`header`' '`options[].label`' '`options[].description`' 'Keep the `(recommended)` mark' 'cards of up to 4 questions' 'replied in chat' "read that message as the answer and don't ask again"; do
+for anchor in '`ask_question`' '[OPTIONS:' 'multiSelect' 'free-text field' '`header`' '`options[].label`' '`options[].description`' 'Keep the `(recommended)` mark' 'Show at most 10 questions per round' 'cards of up to 4 questions' 'replied in chat' "read that message as the answer and don't ask again"; do
   grep -qF -- "$anchor" "$PROMPT_DIR/blue-kc-pipeline.md" 2>/dev/null \
     || planner_question_problems+="$PROMPT_DIR/blue-kc-pipeline.md has no '$anchor' anchor"$'\n'
 done
