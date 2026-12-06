@@ -424,7 +424,7 @@ rails_env_missing="$(jq -r '
 rails_env_extra="$(jq -r '
   [.toolsSettings.shell.allowedCommands[]?, (.permissions.rules[]? | select(.capability == "shell") | .match[]?, .exclude[]?)]
   | .[] | select(test("^[A-Za-z_][A-Za-z0-9_]*="))
-  | select((startswith("RAILS_ENV=test bundle exec ") or startswith("CI=true mise exec -- bats")) | not)
+  | select((startswith("RAILS_ENV=test bundle exec ") or startswith("CI=true ")) | not)
   | "unexpected env-prefixed shell entry: \(.)"
 ' "$TEST_AGENT" 2>&1)"
 rails_env_count="$(jq -r '[.toolsSettings.shell.allowedCommands[] | select(startswith("RAILS_ENV=test "))] | length' "$TEST_AGENT" 2>&1)"
@@ -432,6 +432,30 @@ if [ -z "$rails_env_missing" ] && [ -z "$rails_env_extra" ] && [ "$rails_env_cou
   pass "test agent lists RAILS_ENV=test only before bundle exec rake, rails, rspec, and parallel_rspec"
 else
   fail "test agent lists RAILS_ENV=test only before bundle exec rake, rails, rspec, and parallel_rspec" "$rails_env_missing"$'\n'"$rails_env_extra"$'\n'"V2 RAILS_ENV=test entries: $rails_env_count"
+fi
+
+# (g3b) The test agent's `CI=true` prefix is listed only before `mise exec -- bats` with `tests/`
+# arguments: exactly one V2 regex, one V3 allow match, and one V3 catch-all `exclude` entry, and
+# no other entry in those three lists names an env prefix. V3 deny rules may name it only as
+# `CI=true mise exec -- bats*...` matches. So a broad `CI=true mise exec -- bats( .*)?` or a
+# `CI=true mise exec -- batsx` entry fails here.
+ci_env_problems="$(jq -r '
+  "CI=true mise exec -- bats (tests/|tests/[A-Za-z0-9_-]+\\.bats( tests/[A-Za-z0-9_-]+\\.bats)*)" as $v2re
+  | "CI=true mise exec -- bats tests/*" as $glob
+  | .toolsSettings.shell.allowedCommands as $v2
+  | ([.permissions.rules[]? | select(.capability == "shell" and .effect == "allow") | .match[]?]) as $allow
+  | ([.permissions.rules[]? | select(.capability == "shell" and .effect == "deny" and .match == ["*"]) | .exclude[]?]) as $exclude
+  | ([.permissions.rules[]? | select(.capability == "shell" and .effect == "deny" and .match != ["*"]) | .match[]?]) as $deny
+  | (if ([$v2[] | select(. == $v2re)] | length) == 1 then empty else "V2 allowedCommands must hold the CI=true bats regex exactly once" end),
+    (if ([$allow[] | select(. == $glob)] | length) == 1 then empty else "V3 allow must hold \($glob) exactly once" end),
+    (if ([$exclude[] | select(. == $glob)] | length) == 1 then empty else "V3 catch-all exclude must hold \($glob) exactly once" end),
+    (($v2[], $allow[], $exclude[]) | select(startswith("CI=true ")) | select(. != $v2re and . != $glob) | "unexpected CI=true entry: \(.)"),
+    ($deny[] | select(startswith("CI=true ")) | select(startswith("CI=true mise exec -- bats*") | not) | "unexpected CI=true V3 deny entry: \(.)")
+' "$TEST_AGENT" 2>&1)"
+if [ -z "$ci_env_problems" ]; then
+  pass "test agent lists CI=true only before mise exec -- bats with tests/ arguments"
+else
+  fail "test agent lists CI=true only before mise exec -- bats with tests/ arguments" "$ci_env_problems"
 fi
 
 # V3 denies extra words after `pip install -r <file>` but can't limit a chain written without a
@@ -569,13 +593,15 @@ check_shell_rules "$TEST_AGENT" '[
 
 # (g5) The test agent runs `bats` only on `tests/<name>.bats` files (one or more) or on the
 # `tests/` directory, called directly through the mise shim, or as `mise exec -- bats ...`, or as
-# `CI=true mise exec -- bats ...` (the form blue-precommit-hooks CI runs). It has no option (`-f`,
+# `CI=true mise exec -- bats ...` (the form a repo's CI may run). It has no option (`-f`,
 # `-r`, and `--help` are denied), no absolute or `..` path, no other env prefix (`CI=true bats ...`
 # is denied, and g3 allows no env prefix except RAILS_ENV=test and CI=true before `mise exec -- bats`),
 # no other `mise exec` command, and no shell metacharacter. V3 can only say
 # `bats tests/*`, so V3 denies the metacharacters, `..`, ` /`, ` ~`, and ` -` after `bats`. It
 # can't limit a path to `tests/<name>.bats`, so the V2 regex is the gate for that and the last
 # list is checked against V2 only.
+# The last cases of the deny list each start with `tests/`, so the V3 allow glob matches them and
+# only one V3 deny entry refuses each. Without them a deny entry could be deleted with no test failing.
 check_shell_rules "$TEST_AGENT" '[
   "bats tests/a.bats",
   "bats tests/b-c.bats tests/one.bats",
@@ -641,8 +667,36 @@ check_shell_rules "$TEST_AGENT" '[
   "FOO=1 mise exec -- bats tests/x.bats",
   "CI=true FOO=1 mise exec -- bats tests/x.bats",
   "RAILS_ENV=test mise exec -- bats tests/x.bats",
-  "CI=true CI=true mise exec -- bats tests/x.bats"
-]' "test agent runs bats only on tests/<name>.bats files or the tests/ directory, with no option, env prefix, absolute path, or metacharacter"
+  "CI=true CI=true mise exec -- bats tests/x.bats",
+  "mise exec -- bats tests/a.bats /etc/passwd",
+  "mise exec -- bats tests/a.bats ~/x.bats",
+  "mise exec -- bats tests/a.bats --tap",
+  "mise exec -- bats tests/a.bats =somescript",
+  "mise exec -- bats tests/a.bats | cat",
+  "mise exec -- bats tests/a.bats & id",
+  "mise exec -- bats tests/a.bats > out",
+  "mise exec -- bats tests/a.bats < in",
+  "mise exec -- bats tests/$HOME.bats",
+  "mise exec -- bats tests/`id`.bats",
+  "mise exec -- bats tests/a.bats\nid",
+  "mise exec -- bats tests/a(b).bats",
+  "mise exec -- bats tests/../x.bats",
+  "mise exec -- bats tests/a.bats;id",
+  "CI=true mise exec -- bats tests/a.bats /etc/passwd",
+  "CI=true mise exec -- bats tests/a.bats ~/x.bats",
+  "CI=true mise exec -- bats tests/a.bats --tap",
+  "CI=true mise exec -- bats tests/a.bats =somescript",
+  "CI=true mise exec -- bats tests/a.bats | cat",
+  "CI=true mise exec -- bats tests/a.bats & id",
+  "CI=true mise exec -- bats tests/a.bats > out",
+  "CI=true mise exec -- bats tests/a.bats < in",
+  "CI=true mise exec -- bats tests/$HOME.bats",
+  "CI=true mise exec -- bats tests/`id`.bats",
+  "CI=true mise exec -- bats tests/a.bats\nid",
+  "CI=true mise exec -- bats tests/a(b).bats",
+  "CI=true mise exec -- bats tests/../x.bats",
+  "CI=true mise exec -- bats tests/a.bats;id"
+]' "test agent runs bats only on tests/<name>.bats files or the tests/ directory, with no option, no other env prefix, absolute path, or metacharacter"
 
 # The V2 regex alone limits each bats argument to tests/<name>.bats (V3 allows `bats tests/*`),
 # so each of these must be denied by V2.
