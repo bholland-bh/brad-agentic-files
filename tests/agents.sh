@@ -1969,6 +1969,24 @@ else
   fail "test quality rules are wired into steering, dev, reviewer, and pipeline" "${missing_quality%$'\n'}"
 fi
 
+# Planner questions are shown as clickable cards: the planner prompt names the question fields, and the pipeline names the tool and the fallback.
+planner_question_problems=""
+for anchor in 'badge' '2 to 6 answer choices' '(recommended)' 'at most 10 questions' 'cards of up to 4' 'the 10 that block you most' 'Never add a "custom answer"'; do
+  grep -qF -- "$anchor" "$PROMPT_DIR/blue-kc-planner.md" 2>/dev/null \
+    || planner_question_problems+="$PROMPT_DIR/blue-kc-planner.md has no '$anchor' anchor"$'\n'
+done
+for anchor in '`ask_question`' '[OPTIONS:' 'multiSelect' 'free-text field' '`header`' '`options[].label`' '`options[].description`' 'Keep the `(recommended)` mark' 'Show at most 10 questions per round' 'cards of up to 4 questions' 'replied in chat' "read that message as the answer and don't ask again"; do
+  grep -qF -- "$anchor" "$PROMPT_DIR/blue-kc-pipeline.md" 2>/dev/null \
+    || planner_question_problems+="$PROMPT_DIR/blue-kc-pipeline.md has no '$anchor' anchor"$'\n'
+done
+grep -qF -- 'Planner Questions' "$PROMPT_DIR/blue-kc-orchestrator.md" 2>/dev/null \
+  || planner_question_problems+="$PROMPT_DIR/blue-kc-orchestrator.md has no 'Planner Questions' pointer"$'\n'
+if [ -z "$planner_question_problems" ]; then
+  pass "planner questions are wired as question cards: planner format, pipeline ask_question and [OPTIONS: fallback, orchestrator pointer"
+else
+  fail "planner questions are wired as question cards: planner format, pipeline ask_question and [OPTIONS: fallback, orchestrator pointer" "${planner_question_problems%$'\n'}"
+fi
+
 if [ "$failures" -gt 0 ]; then
   echo "$failures check(s) failed"
   exit 1
