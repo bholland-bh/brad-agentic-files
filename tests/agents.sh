@@ -586,6 +586,25 @@ check_shell_rules "$TEST_AGENT" '[
   "JAVA_HOME=/x mvn test",
   "env JAVA_HOME=/x mvn test",
   "JAVA_HOME=/x mise exec -- mvn test",
+  "mise exec -- mvn test (x)",
+  "mise exec -- mvn test`id`",
+  "mise exec -- mvn test < f",
+  "mise exec java@21 maven@3.9 -- mvn test | sh",
+  "mise exec java@21 maven@3.9 -- mvn test < f",
+  "mise exec java@21 maven@3.9 -- mvn test (x)",
+  "mise exec java@21 maven@3.9 -- bash -- mvn test",
+  "mise exec java@21 -- sh -c \u0027id\u0027 maven@3 -- mvn",
+  "mise exec java@21 ubi:o/r maven@3 -- mvn",
+  "mise exec -- mvn test\n",
+  "mise exec -- mvn(test)",
+  "mise exec java@21 maven@3.9 -- mvn  test;id",
+  "mise exec java@21 foo maven@3.9 -- mvn test",
+  "mise exec java@21 maven@3.9 foo -- mvn test",
+  "mise exec java@21  maven@3.9 -- mvn test",
+  "mise exec java@21 maven@3.9 --  mvn test",
+  "mise exec java@21\tbash maven@3 -- mvn test",
+  "mise exec java@21 maven@3\tbash -- mvn test",
+  "mise exec java@21 maven@3.9 -- mvn\ttest",
   "mise exec node@20 -- ./mvnw test",
   "mise ls; mise use -g node",
   "mise which java | sh",
@@ -617,6 +636,8 @@ check_shell_rules "$TEST_AGENT" '[
   "mise run test && rm x",
   "mise run test | sh",
   "mise run test\nmise use -g node",
+  "mise exec -- mvn test\t-q",
+  "mise exec java@21 maven@3.9 -- mvn test\t-q",
   "mise exec -- uv run mise use -g node@20",
   "mise exec -- npx foo mise use -g node",
   "mise exec -- uv run mise settings set experimental true",
@@ -755,17 +776,15 @@ else
   fail "test agent V2 regex limits each bats argument to tests/<name>.bats" "$v2_bats_leaks"
 fi
 
-# V3 can only say `mise exec java@* maven@* -- mvn *`, so the V2 regex alone limits the Java and
-# Maven selectors: `java@<N>` or `java@corretto-<N>` with a whole number, `maven@<N>` with one to
-# three numeric parts, in that order, and nothing between them and `-- mvn`. Each of these
-# must be denied by V2.
+# V3 can only say `mise exec java@* maven@* -- mvn *`. Its denies refuse a word between the
+# selectors, a word between the Maven selector and `-- mvn`, and a tab (checked in g4 with the
+# V2 and V3 evaluation). They can't check the digits, so the V2 regex limits the Java and Maven
+# selectors: `java@<N>` or `java@corretto-<N>` with a whole number, `maven@<N>` with one to
+# three numeric parts. Each of these must be denied by V2.
 v2_mvn_leaks="$(jq -r '
-  ["mise exec java@latest maven@3.9 -- mvn test", "mise exec java@21 maven@latest -- mvn test", "mise exec java@21 foo maven@3.9 -- mvn test",
-   "mise exec java@21 maven@3.9 foo -- mvn test", "mise exec java@21 maven@3.9 -- bash -- mvn test", "mise exec java@21 maven@3.9.14.1 -- mvn test",
+  ["mise exec java@latest maven@3.9 -- mvn test", "mise exec java@21 maven@latest -- mvn test", "mise exec java@21 maven@3.9.14.1 -- mvn test",
    "mise exec java@../x maven@3.9 -- mvn test", "mise exec java@21.0.5 maven@3.9 -- mvn test", "mise exec java@temurin-21 maven@3.9 -- mvn test",
-   "mise exec java@ maven@3.9 -- mvn test", "mise exec java@21 maven@ -- mvn test", "mise exec java@21 maven@3. -- mvn test",
-   "mise exec java@21  maven@3.9 -- mvn test", "mise exec java@21 maven@3.9 --  mvn test", "mise exec java@21 maven@3.9 -- mvn  test;id",
-  "mise exec -- mvn test\n", "mise exec -- mvn(test)", "mise exec java@21 maven@3.9 -- mvn (test)"] as $cases
+   "mise exec java@ maven@3.9 -- mvn test", "mise exec java@21 maven@ -- mvn test", "mise exec java@21 maven@3. -- mvn test"] as $cases
   | (.toolsSettings.shell.allowedCommands) as $rules
   | $cases[] | . as $c | select([$rules[] | select(. as $r | $c | test("\\A(" + $r + ")\\z"))] | length > 0)
   | "V2 should deny: \(.)"

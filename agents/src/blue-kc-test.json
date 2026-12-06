@@ -290,6 +290,15 @@
       {
         "capability": "shell",
         "match": [
+          "mise exec java@* * maven@*",
+          "mise exec java@* maven@* * -- mvn*",
+          "mise exec *\t*"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "shell",
+        "match": [
           "bats*;*",
           "bats*|*",
           "bats*&*",
