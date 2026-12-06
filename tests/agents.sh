@@ -2060,6 +2060,226 @@ else
   fail "planner questions are wired as question cards: planner format, pipeline ask_question and [OPTIONS: fallback, orchestrator pointer" "${planner_question_problems%$'\n'}"
 fi
 
+# Checks 7 to 13a cover the public support triage skills and their anonymized config. TRIAGE_CONFIG
+# (default skills/blue-support-triage/config/blue-triage.json) points checks 7, 10, and 11 at a copy, and
+# TRIAGE_SKILL_DIRS (default the two skill folders) and STEERING_DIR point checks 7, 12, and 13a at copies.
+# Each check also runs on built-in fixtures in a temp folder, so a check that stops catching its mutant fails.
+TRIAGE_CONFIG="${TRIAGE_CONFIG:-skills/blue-support-triage/config/blue-triage.json}"
+read -r -a TRIAGE_SKILL_DIRS <<<"${TRIAGE_SKILL_DIRS:-skills/blue-support-triage skills/blue-priority}"
+TRIAGE_TMP="$(mktemp -d)"
+trap 'rm -rf "$TRIAGE_TMP"' EXIT
+
+# The only hostname the triage files may name. example.invalid is allowed only as an email domain.
+TRIAGE_HOSTS='hbuco.atlassian.net'
+# Top-level domains the hostname scan looks for. File names such as SKILL.md or 2611-b.txt and config
+# paths such as groups.dev don't end in one of these, so they aren't read as hostnames.
+TRIAGE_TLDS='com|net|org|io|gov|us|edu|co|internal|local|cloud|app'
+US_STATES='Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|Florida|Georgia|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|West Virginia|Wisconsin|Wyoming'
+# The public product names that may stand as two capitalized words in the config.
+TRIAGE_PRODUCTS=('PMP InterConnect' 'NarxCare/SafeScripts+' 'Justice Involved' 'Customer Connect' 'Gateway')
+
+# triage_shape_problems <config> <file>...: print one line per public-data problem in the config and the files.
+# The ID values (.pages, .release_notes.folder_ids, .people[].account_id) are deleted before the config is
+# scanned, because check 10 validates their shapes. UUID-shaped text is removed from every file before the
+# 12-digit number scan. In the config, the exact regression_env.context value may hold a profile shape, and
+# the alias and Jira group name values may hold two capitalized words.
+triage_shape_problems() {
+  local config="$1" file text context words product
+  shift
+  context="$(jq -r '.regression_env.context // ""' "$config" 2>/dev/null)"
+  for file in "$config" "$@"; do
+    if [ "$file" = "$config" ]; then
+      text="$(jq 'del(.pages[]?, .release_notes.folder_ids[]?, .people[]?.account_id)' "$file" 2>&1)" \
+        || { echo "$file: not valid JSON"; continue; }
+      [ -z "$context" ] || text="${text//"$context"/}"
+    else
+      text="$(cat "$file")"
+    fi
+    text="$(printf '%s\n' "$text" | sed -E 's/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}//g')"
+    printf '%s\n' "$text" | grep -oE '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}' | grep -vE '@example\.invalid$' | sed "s|^|$file: email |"
+    printf '%s\n' "$text" | grep -oE '[a-z0-9-]+@h[dp]-[a-z0-9-]+' | sed "s|^|$file: AWS profile shape |"
+    printf '%s\n' "$text" | grep -nE '(^|[^0-9])[0-9]{12}([^0-9]|$)' | sed "s|^|$file: 12-digit number on line |"
+    printf '%s\n' "$text" | grep -oiE '([a-z0-9-]+\.)+[a-z][a-z0-9-]*' | grep -iE "\.($TRIAGE_TLDS)\$" \
+      | grep -vixE "$(printf '%s' "$TRIAGE_HOSTS" | sed 's/\./\\./g')" | sed "s|^|$file: hostname |"
+    printf '%s\n' "$text" | grep -oE "(^|[^A-Za-z])($US_STATES)([^A-Za-z]|\$)" | sed "s|^|$file: US state name |"
+    if [ "$file" = "$config" ]; then
+      words="$(jq -r 'del(.people[]?.alias, .groups) | .. | strings' "$file")"
+      for product in "${TRIAGE_PRODUCTS[@]}"; do words="${words//"$product"/}"; done
+      printf '%s\n' "$words" | grep -oE '(^|[^A-Za-z])[A-Z][a-z]+ [A-Z][a-z]+([^A-Za-z]|$)' | sed "s|^|$file: two capitalized words |"
+    fi
+  done
+}
+
+# triage_files <dir>...: the files of the skill folders, one per line.
+triage_files() { find "$@" -type f ! -name '.DS_Store' | LC_ALL=C sort; }
+
+# (7) The triage skills and their config hold no public-data shape: no email but @example.invalid, no AWS
+# profile, no 12-digit number, no hostname but the one above, no US state name, and in the config no two
+# adjacent capitalized words outside the aliases, the group names, and the public product names.
+mapfile -t triage_skill_files < <(triage_files "${TRIAGE_SKILL_DIRS[@]}" | grep -vxF "$TRIAGE_CONFIG")
+shape="$(triage_shape_problems "$TRIAGE_CONFIG" "${triage_skill_files[@]}")"
+if [ -z "$shape" ]; then
+  pass "triage skills and config hold no email, profile, 12-digit number, hostname, state name, or person name shape"
+else
+  fail "triage skills and config hold no email, profile, 12-digit number, hostname, state name, or person name shape" "$shape"
+fi
+
+# Fixtures for (7): a copy of the real config with one change each. The email and profile values are
+# synthetic and built at run time.
+shape_fixture_problems=""
+mkdir -p "$TRIAGE_TMP/shape"
+printf 'a skill file\n' >"$TRIAGE_TMP/shape/skill.md"
+shape_case() { # shape_case <pass|fail> <label> <jq filter> [<text appended to the skill file>]
+  jq "$3" "$TRIAGE_CONFIG" >"$TRIAGE_TMP/shape/config.json"
+  printf 'a skill file\n%s\n' "${4:-}" >"$TRIAGE_TMP/shape/skill.md"
+  local out
+  out="$(triage_shape_problems "$TRIAGE_TMP/shape/config.json" "$TRIAGE_TMP/shape/skill.md")"
+  if [ "$1" = pass ] && [ -n "$out" ]; then shape_fixture_problems+="must pass: $2: $out"$'\n'; fi
+  if [ "$1" = fail ] && [ -z "$out" ]; then shape_fixture_problems+="must fail: $2"$'\n'; fi
+}
+shape_case pass "12-digit page ID under pages" '.pages.requirements = "123456789012"'
+shape_case pass "account ID with an all-digit UUID tail" '.people[0].account_id = "712020:00000000-0000-0000-0000-123456789012"'
+shape_case pass "24-hex account ID" '.people[0].account_id = "0123456789abcdef01234567"'
+shape_case fail "12-digit number in a note" '.note = "123456789012"'
+shape_case fail "12-digit number in a skill file" '.' 'page 123456789012'
+shape_case fail "person name in a note" '.note = "Jane Doe"'
+shape_case fail "email outside example.invalid" ".note = \"x@\" + \"example.com\""
+shape_case fail "prod profile string in a skill file" '.' "use ah-prod-x@""hp-x-developer"
+shape_case fail "prod profile string in the config" ".note = \"ah-prod-x@\" + \"hp-x-developer\""
+shape_case fail "hostname in a skill file" '.' 'see wiki.corp.internal'
+shape_case fail "US state name in a skill file" '.' "the ${US_STATES%%|*} board"
+if [ -z "$shape_fixture_problems" ]; then
+  pass "triage shape check passes its fixtures and fails its mutants"
+else
+  fail "triage shape check passes its fixtures and fails its mutants" "${shape_fixture_problems%$'\n'}"
+fi
+
+# The five Product and Feature option IDs, read from the table in steering/blue-jira.md.
+PRODUCT_IDS_JSON="$(grep -oE '^\| [^|]+ \| `[0-9]+` \|$' "$STEERING_DIR/blue-jira.md" 2>/dev/null | grep -oE '[0-9]+' | jq -R . | jq -sc 'sort')"
+
+# triage_schema_problems <config>: print one line per schema problem.
+triage_schema_problems() {
+  jq -r --argjson products "$PRODUCT_IDS_JSON" '
+    def typed($p; $t): if (try (getpath($p) | type) catch "missing") != $t then "\($p | map(tostring) | join(".")) is not a \($t)" else empty end;
+    def str($v): ($v | type) == "string";
+    def matches($v; $re): str($v) and ($v | test($re));
+    [
+      typed(["schema_version"]; "number"), typed(["lookback_days"]; "number"), typed(["window"]; "number"),
+      typed(["pages"]; "object"), typed(["pages", "requirements"]; "string"), typed(["pages", "extracts"]; "string"),
+      typed(["release_notes", "folder_ids"]; "array"),
+      typed(["release_management", "repo"]; "string"), typed(["release_management", "ref"]; "string"),
+      typed(["release_management", "deploy_list_dir"]; "string"), typed(["release_management", "deploy_list_file_pattern"]; "string"),
+      typed(["branch_pattern"]; "string"),
+      typed(["groups", "blue"]; "string"), typed(["groups", "qa"]; "string"), typed(["groups", "dev"]; "string"),
+      typed(["people"]; "array"), typed(["customer_classes"]; "array"),
+      typed(["multi_customer_signals", "state_field"]; "string"), typed(["multi_customer_signals", "labels"]; "array"),
+      typed(["product_repos"]; "object"),
+      typed(["regression_env", "context"]; "string"), typed(["regression_env", "namespaces"]; "array"),
+      typed(["regression_env", "flux_repo"]; "string"), typed(["regression_env", "tf_repo"]; "string"), typed(["regression_env", "config_repo"]; "string"),
+      typed(["limits", "max_tickets"]; "number"), typed(["limits", "max_investigations"]; "number"),
+      (if .schema_version != 2 then "schema_version is not 2" else empty end),
+      (if .window != 2 then "window is not 2" else empty end),
+      (.lookback_days as $d | if ($d | type) != "number" then empty elif $d != ($d | floor) or $d < 1 or $d > 366 then "lookback_days is not an integer from 1 to 366" else empty end),
+      (.people // [] | .[] | select(matches(.alias; "^(Lead|Product Member|QA Member|Developer) [A-Z]$") | not) | "alias \(.alias | tojson) is not <Role> <Letter>"),
+      (.people // [] | [.[].alias] | if length != (unique | length) then "people[].alias is not unique" else empty end),
+      (.people // [] | .[] | select(.role as $r | ["lead", "product", "qa", "dev"] | index([$r]) | not) | "role \(.role | tojson) is not lead, product, qa, or dev"),
+      (.people // [] | .[] | select((matches(.account_id; "^[0-9a-f]{24}$") or matches(.account_id; "^[0-9]+:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")) | not) | "account_id \(.account_id | tojson) has the wrong shape"),
+      (.pages // {} | to_entries[] | select(matches(.value; "^[0-9]+$") | not) | "pages.\(.key) is not a numeric string"),
+      (.release_notes.folder_ids // [] | .[] | select(matches(.; "^[0-9]+$") | not) | "folder ID \(tojson) is not a numeric string"),
+      (if matches(.release_management.repo; "^[a-z0-9-]+/[a-z0-9._-]+$") then empty else "release_management.repo is not <owner>/<repo>" end),
+      (if .release_management.ref != "main" then "release_management.ref is not main" else empty end),
+      (.release_management.deploy_list_dir as $d | if str($d) and (($d | startswith("/")) or ($d | contains(".."))) then "deploy_list_dir starts with / or holds .." else empty end),
+      (.customer_classes // [] | .[] | select(.id as $i | ["national_pharmacy_chain", "federal_agency", "state_agency", "other"] | index([$i]) | not) | "customer class id \(.id | tojson) is unknown"),
+      (.customer_classes // [] | .[] | select(.rank as $r | ["priority", "standard"] | index([$r]) | not) | "customer class rank \(.rank | tojson) is not priority or standard"),
+      ([paths | .[] | strings] | unique[] | select(. as $k | ["name", "display_name", "email", "title", "customer", "state"] | index([$k])) | "key \(tojson) is not allowed"),
+      (if (.product_repos // {} | keys) != $products then "product_repos keys are not the option IDs \($products | join(", "))" else empty end),
+      (.product_repos // {} | to_entries[] | select((.value | type) != "array") | "product_repos.\(.key) is not an array"),
+      (if (.regression_env.context // "" | tostring | contains("nonprod")) then empty else "regression_env.context does not contain nonprod" end)
+    ] | .[]' "$1" 2>&1
+}
+
+# (10) The triage config follows schema version 2.
+if [ "$(printf '%s' "$PRODUCT_IDS_JSON" | jq 'length' 2>/dev/null)" != 5 ]; then
+  fail "triage config follows schema version 2" "found ${PRODUCT_IDS_JSON:-no} product option IDs in $STEERING_DIR/blue-jira.md, expected 5"
+elif schema="$(triage_schema_problems "$TRIAGE_CONFIG")" && [ -z "$schema" ]; then
+  pass "triage config follows schema version 2"
+else
+  fail "triage config follows schema version 2" "$schema"
+fi
+
+schema_fixture_problems=""
+schema_case() { # schema_case <label> <jq filter>: the filtered copy must have a schema problem.
+  jq "$2" "$TRIAGE_CONFIG" >"$TRIAGE_TMP/schema.json"
+  [ -n "$(triage_schema_problems "$TRIAGE_TMP/schema.json")" ] || schema_fixture_problems+="must fail: $1"$'\n'
+}
+schema_case "an email key" '.people[0].email = "a@example.invalid"'
+schema_case "a duplicate alias" '.people[1].alias = .people[0].alias'
+schema_case "11 hex characters in the last UUID group" '.people[0].account_id = "712020:00000000-0000-0000-0000-00000000000"'
+schema_case "lookback_days 0" '.lookback_days = 0'
+schema_case "deploy_list_dir with .." '.release_management.deploy_list_dir = "instructions/../x"'
+schema_case "an unknown class id" '.customer_classes[0].id = "big_chain"'
+schema_case "a sixth product ID" '.product_repos["99999"] = []'
+if [ -z "$schema_fixture_problems" ]; then
+  pass "triage schema check fails its mutants"
+else
+  fail "triage schema check fails its mutants" "${schema_fixture_problems%$'\n'}"
+fi
+
+# triage_pattern_problems <config>: the deploy list file and release branch patterns accept and reject
+# the sample names below.
+triage_pattern_problems() {
+  jq -r '
+    def check($re; $good; $bad; $label):
+      ($good[] | select(test($re) | not) | "\($label) rejects \(.)"),
+      ($bad[] | select(test($re)) | "\($label) accepts \(.)");
+    (try check(.release_management.deploy_list_file_pattern; ["2611-b.txt", "2607-c.txt"]; ["2604-a99.txt", "2604-b", "2611-b.md", "notes.txt", "../2611-b.txt"]; "deploy_list_file_pattern") catch "deploy_list_file_pattern is not a valid regex"),
+    (try check(.branch_pattern; ["release/2612-a", "release/2611-b-10"]; ["release/foo", "merge-release-2607-c-to-main", "release/2612-a/x", "staging/2612-a"]; "branch_pattern") catch "branch_pattern is not a valid regex")
+  ' "$1" 2>&1
+}
+
+# (11) The release name patterns in the triage config accept the release names and nothing near them.
+patterns="$(triage_pattern_problems "$TRIAGE_CONFIG")"
+jq '.release_management.deploy_list_file_pattern = "\\.txt$"' "$TRIAGE_CONFIG" >"$TRIAGE_TMP/pattern.json"
+[ -n "$(triage_pattern_problems "$TRIAGE_TMP/pattern.json")" ] || patterns+="must fail: a deploy_list_file_pattern loosened to \\.txt\$"$'\n'
+if [ -z "$patterns" ]; then
+  pass "triage config release patterns match release names only"
+else
+  fail "triage config release patterns match release names only" "${patterns%$'\n'}"
+fi
+
+# (12) The triage config is the public file in the skill: no skill or steering file points at a private config path.
+triage_private_config() { grep -rnF -e '<workspace repo>/.kiro/blue-triage' -e 'config=' "$@" 2>/dev/null || true; }
+private_config="$(triage_private_config "${TRIAGE_SKILL_DIRS[@]}" "$STEERING_DIR")"
+printf 'cron message: config=x\n' >"$TRIAGE_TMP/cron.md"
+[ -n "$(triage_private_config "$TRIAGE_TMP/cron.md")" ] || private_config+="must fail: a config= cron message"$'\n'
+if [ -z "$private_config" ]; then
+  pass "no skill or steering file names a private triage config path"
+else
+  fail "no skill or steering file names a private triage config path" "${private_config%$'\n'}"
+fi
+
+# (13a) The patient data and marker anchors stay in the skills and the steering.
+triage_anchor_problems() { # triage_anchor_problems <triage skill dir> <priority skill dir> <steering dir>
+  local anchor
+  for anchor in 'Patient A' 'at most 3 log lines'; do
+    grep -qF -- "$anchor" "$1/SKILL.md" 2>/dev/null || echo "$1/SKILL.md has no '$anchor' anchor"
+  done
+  grep -qF -- 'Patient A' "$2/SKILL.md" 2>/dev/null || echo "$2/SKILL.md has no 'Patient A' anchor"
+  for anchor in 'blue-triage:' 'new=' 'customers=' 'Patient A'; do
+    grep -qF -- "$anchor" "$3/blue-jira.md" 2>/dev/null || echo "$3/blue-jira.md has no '$anchor' anchor"
+  done
+}
+anchors="$(triage_anchor_problems "${TRIAGE_SKILL_DIRS[0]}" "${TRIAGE_SKILL_DIRS[1]}" "$STEERING_DIR")"
+mkdir -p "$TRIAGE_TMP/anchor"
+sed 's/Patient A/Patient X/g' "${TRIAGE_SKILL_DIRS[1]}/SKILL.md" >"$TRIAGE_TMP/anchor/SKILL.md"
+[ -n "$(triage_anchor_problems "${TRIAGE_SKILL_DIRS[0]}" "$TRIAGE_TMP/anchor" "$STEERING_DIR")" ] \
+  || anchors+=$'\n'"must fail: a priority skill without 'Patient A'"
+if [ -z "$anchors" ]; then
+  pass "patient data and marker anchors stay in the triage skills and steering"
+else
+  fail "patient data and marker anchors stay in the triage skills and steering" "${anchors#$'\n'}"
+fi
+
 if [ "$failures" -gt 0 ]; then
   echo "$failures check(s) failed"
   exit 1
