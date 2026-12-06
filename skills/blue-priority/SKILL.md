@@ -25,10 +25,12 @@ A customer item is one of:
 
 - a customer support request: a Support ticket reported by someone outside `groups.blue`;
 - a customer production issue: a Bug whose counting marker (see below) sits on such a Support ticket;
-- a developer customer Bug: a BLUE Bug reported by a member of `groups.dev` who is not in `people[]`, whose summary, description, or comments name an affected customer in production, found with the same rules as in [Customers](#customers);
-- a QA customer Bug: a BLUE Bug reported by a member of `groups.qa` that names an affected customer in production and whose counting marker says `new=yes`.
+- a developer customer Bug: a BLUE Bug reported by a developer reporter (see the precedence below), whose summary, description, or comments name an affected customer in production, found with the same rules as in [Customers](#customers);
+- a QA customer Bug: a BLUE Bug reported by a QA reporter (see the precedence below) that names an affected customer in production and whose counting marker says `new=yes`.
 
-A Bug reported by a member of `groups.qa` is a customer item only through the last rule. With `new=no`, `new=unknown`, or no marker, on itself or on a linked Support ticket, it goes to bucket 4, never bucket 3. A `people[]` role wins over `groups.dev` membership: a Bug from a lead or a product team member is never a developer customer Bug, even when that person is also in `groups.dev`. Unless it is linked to a marked customer Support ticket, it is not a customer item and goes to bucket 5 or 6 as that person's request.
+Reporter precedence: a `people[]` role of `lead` or `product` wins over `groups.qa`, which wins over `groups.dev`. A QA reporter is a member of `groups.qa` whose `people[]` role is not `lead` or `product`. A developer reporter is a member of `groups.dev` who is not a QA reporter and whose role is not `lead` or `product`.
+
+A QA reporter's Bug is a customer item only through the QA customer Bug rule. With `new=no`, `new=unknown`, or no marker, on itself or on a linked Support ticket, it goes to bucket 4, never bucket 3. A Bug from a lead or a product team member is never a developer or QA customer Bug, even when that person is also in `groups.dev` or `groups.qa`. Unless it is linked to a marked customer Support ticket, it is not a customer item and goes to bucket 5 or 6 as that person's request.
 
 Buckets 1 to 3 hold customer items only.
 
@@ -37,7 +39,7 @@ Buckets 1 to 3 hold customer items only.
 | 1 | A customer item that is NEW and affects several customers, or one affected customer of a `priority` class |
 | 2 | A customer item that is NEW and affects one smaller customer |
 | 3 | Every other customer item: an older one (`new=no`), and one with no marker or with `new=unknown`, with the reason `NEW unknown (not triaged)` |
-| 4 | Any open Bug reported by a member of `groups.qa` that is not a customer item, whatever its `new` value |
+| 4 | Any open Bug reported by a QA reporter that is not a customer item, whatever its `new` value |
 | 5 | Reported by a lead |
 | 6 | Reported by a product team member |
 | 7 | Reported by a Blue developer (a member of `groups.dev`) |
@@ -48,7 +50,7 @@ Because the order is first match, each customer item is checked against buckets 
 - A customer Support ticket, or a Bug linked to one with a marker: bucket 1 or 2 when NEW, otherwise bucket 3.
 - A developer customer Bug: bucket 1 or 2 when NEW, and bucket 3 (never 7) otherwise. A `new=no` one stays in bucket 3, because it still affects customers in production, only not as a new issue.
 - A QA customer Bug (`new=yes`): bucket 1 or 2, before bucket 4.
-- Any other QA-group Bug, even one that names customers: bucket 4.
+- Any other Bug from a QA reporter, even one that names customers: bucket 4.
 - A lead's or product team member's Bug or request: bucket 5 or 6.
 - A developer's Bug that names no affected customer: bucket 7.
 
@@ -58,7 +60,7 @@ An item that is not a customer item never goes in buckets 1 to 3, with or withou
 
 - NEW means the triage marker says `new=yes`. The `new` value comes from the release table in [references/release-table.md](references/release-table.md).
 - Which marker counts:
-  - An item with its own marker uses its newest marker. That includes a Bug reported by a member of `groups.qa` that triage marked as a QA regression.
+  - An item with its own marker uses its newest marker. That includes a Bug from a QA reporter that triage marked as a QA regression.
   - A BLUE Bug filed by triage has no marker of its own. When it has a `Relates` link to a Support ticket that carries a marker, use the newest marker on that Support ticket (its `new=`, its `customers=`, and its `Customers affected:` line) for the bucket 1 to 3 decision, and name that Support ticket's key in the reason.
   - A Bug with no marker on itself or on a linked Support ticket is treated as having no marker for the bucket 1 to 3 NEW test only. When it is not a customer item, it then falls to bucket 4 to 8 by the QA and reporter rules.
 - People match on the reporter's account ID against `people[]`, by `role`. Never match on a display name.

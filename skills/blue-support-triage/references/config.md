@@ -17,7 +17,7 @@
 | `release_management.deploy_list_file_pattern` | regex | Deploy list file name, group 1 is the release version |
 | `branch_pattern` | regex | Release branch name, group 1 is the version, group 2 a hotfix suffix |
 | `groups.blue`, `.qa`, `.dev` | Jira group names | Which tickets are team-reported and skip the required-items and extracts checks (`groups.blue`), QA regressions, the developer bucket, and the developer customer Bug list |
-| `people[]` | `alias`, `role`, `account_id` | Matches a reporter's account ID to a lead or product team member |
+| `people[]` | `alias`, `role`, `account_id` | Matches a reporter's account ID to a lead or product team member. Reporter precedence: a role of `lead` or `product` wins over `groups.qa`, which wins over `groups.dev` |
 | `customer_classes[]` | `id`, `rank`, `criteria[]` | Classes a customer is matched to, and whether a single one is a priority |
 | `multi_customer_signals` | `state_field`, `labels[]` | Field and labels that mean several customers |
 | `product_repos` | option ID to repo list | Repos per Product and Feature option, empty when unknown. Every list is empty today, so the cause search for a Bug with no components can use only its text and links. Filling `product_repos` improves the `new` value for those Bugs |
