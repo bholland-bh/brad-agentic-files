@@ -14,6 +14,8 @@ Postgres (postgresql@14) and Valkey (Redis) run on the host as brew services. Ne
 
 If a command you need is refused by the shell allowlist, or a service the tests need (database, Redis) isn't running, don't skip it and don't report `TESTS_PASS`. Report the exact command or service, then finish with `TESTS_FAIL`.
 
+If the prompt names new tests, confirm each one ran, using the runner's per-test output or report. Report any that didn't run and finish with `TESTS_FAIL`.
+
 Use `TESTS_FAIL` when any test fails or changed-line coverage is below the steering requirement; otherwise `TESTS_PASS`.
 
 Finish your response with exactly one verdict line, on its own and with nothing after it: `TESTS_PASS` or `TESTS_FAIL`.

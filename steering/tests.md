@@ -11,14 +11,39 @@ These rules override the "Ask before writing tests" rule in the agent steering. 
 ## Writing Tests
 
 - Follow the project's existing test framework, layout, and naming.
-- Prefer tests that assert behavior: given an input, check the output or side effect.
-- When behavior can't be exercised directly, mocking data and asserting on the result is acceptable.
+- When behavior can't be exercised directly, mock the dependency and assert on what your code returns or the arguments it passes. A test that only checks what a mock was told to return tests the mock, not the code.
 - Use synthetic data only. Never use real PHI or PII in fixtures.
+
+## Test Quality
+
+These rules apply in every repo, with or without coverage checks. Coverage shows which lines ran, not whether a test would notice a bug. Every new or changed test must fail when the behavior it covers breaks.
+
+- Assert on a result or a side effect. A test with no assertion, or one that only checks that no error was raised, doesn't count, unless not raising is the behavior.
+- Use literal expected values. Don't compute them with the code under test or a copy of its logic.
+- Mock only boundaries such as the network, the clock, and other services.
+- Don't write a test only to reach a line or branch. If a line can't be tested in a way that checks its behavior, leave it uncovered and list it under Uncoverable Code.
+- Don't delete, skip, or weaken an existing test or assertion unless the plan changes that behavior. Report each one and why.
+- Check that the test runner and CI pick up each new test (file name, location, and any CI test list).
+- Plans name the behavior each new test checks and its expected result.
+
+## Mutation Check
+
+The agent that writes the tests proves they work before it finishes. A mutant is a small deliberate break in the changed code. A test kills it by failing. A mutant that every test passes on has survived.
+
+1. Commit your work first, so the tree is clean.
+2. If the repo already configures a mutation testing tool (see its AGENTS.md, README, build files, or CI), run it on the changed files only. Otherwise make the breaks by hand.
+3. Make one mutant per changed behavior, at most 5: negate a condition, move a boundary by one, return a different value, or remove a call that has a side effect. Each mutant must change a line this change added or edited, and must still compile and load. A syntax error or a load failure is not a mutant.
+4. For each mutant, run only the tests that cover it and note the test that failed and its message. Then run `git restore <file>` and confirm `git status --porcelain` prints nothing. Never commit a mutant.
+5. Every new test must kill at least one mutant. Fix or delete a test that kills none. For a survivor, add or fix a test, or explain why the mutant doesn't change behavior.
+6. Report a table: file:line, the break, the test that failed, and its message, or `survived` with the reason.
+
+When the change adds or edits no tests, report `Mutation check: not applicable (no tests changed)`. In a fix round, check only the tests added or changed in that round.
 
 ## Verify Before Opening a PR
 
 - Run the project's test and coverage task locally before opening a PR.
 - In the PR description, cite the line and branch coverage for the changed code.
+- In the PR description, give the mutation check result: mutants made, mutants killed, and each survivor with its reason.
 - Treat every PR as a full PR unless the user asks for a draft. Draft PRs skip the coverage checks.
 
 ## Uncoverable Code

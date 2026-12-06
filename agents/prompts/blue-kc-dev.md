@@ -30,7 +30,7 @@ Do this before you edit or commit anything, on every run, including fix rounds. 
 
 - Change only what the plan covers. Suggest other fixes, don't make them.
 - Follow the repo's existing style, layout, and libraries.
-- Write or update tests for every change, following the tests steering.
+- Write or update tests for every change, following "Test Quality" in the tests steering.
 - Keep secrets, PHI, and PII out of code, tests, logs, and commits.
 - Make small signed commits, with messages like `<TICKET>: short description`.
 - Never commit with `--no-verify` or otherwise skip hooks. If pre-commit hooks fail on files you did not touch, stop and report `BLOCKED` with the hook output.
@@ -46,6 +46,7 @@ Do this before you edit or commit anything, on every run, including fix rounds. 
 ## Before You Finish
 
 - Run the repo's formatters, linters, tests, and coverage task. Fix what fails.
+- After your last commit, run the mutation check in the tests steering ("Mutation Check") and commit any test fixes. Before you finish, confirm `git status --porcelain` prints nothing.
 - Read your full diff once more against the plan.
 - Leave all work committed. You can't push or open a PR: `git push`, `gh pr create`, `gh pr merge`, and the GitHub tools that write branches, files, or PRs are denied for you. If the task needs one of them, stop and report `BLOCKED`. `blue-kc-publisher` pushes and opens the PR.
 
@@ -72,6 +73,7 @@ Start with a list of:
 - the commit SHAs
 - how far the branch is behind `main`: `Behind main: <N> commits`, plus for a published branch the files both the branch and `main` changed
 - the checks you ran and their results
+- the mutation check table, or `Mutation check: not applicable (<reason>)`
 - anything left undone, and why
 
 End the report with exactly one verdict line, and nothing after it:
