@@ -26,7 +26,7 @@ The pipeline that `blue-kc-orchestrator` runs for planned work. `blue-kc-orchest
 
 | Stage | Verdict | Next step |
 | -- | -- | -- |
-| `blue-kc-planner` | `QUESTIONS` | Relay the questions to the user, then run `blue-kc-planner` again with the answers |
+| `blue-kc-planner` | `QUESTIONS` | Show the questions with `ask_question` (see [Planner Questions](#planner-questions)), then run `blue-kc-planner` again with the answers |
 | `blue-kc-planner` | `PLAN_READY` | Show the plan to the user and wait for approval |
 | `blue-kc-dev` | `IMPLEMENTED` | Continue to the next stage |
 | `blue-kc-dev` | `IMPLEMENTED` with "Uncoverable lines" entries the user hasn't approved | After stage 4, show the user each new or changed entry, with the reviewer's `For the user` flags, and wait for approval. Don't start `blue-kc-test` before it (see [Uncoverable Lines](#uncoverable-lines)) |
@@ -44,6 +44,16 @@ The pipeline that `blue-kc-orchestrator` runs for planned work. `blue-kc-orchest
 | `blue-kc-ci-reviewer` | `CI_PASS` | Report done. If no push or branch update follows, remove this PR's `ci-watch` job as [CI Watch](#ci-watch) says |
 | `blue-kc-ci-reviewer` | `CI_PENDING` | Send the user the pending report, then follow [CI Watch](#ci-watch) |
 | `blue-kc-ci-reviewer` | `CI_FAIL` | Remove a `ci-watch` job left on this head ([CI Watch](#ci-watch)). Back to stage 3 (with the CodeRabbit thread list, if it has one), then stages 4 and 5 (each gate applies), then `blue-kc-publisher` pushes to the same PR (and, if the branch is behind `main`, updates it in that same run after the push), then stage 7 |
+
+## Planner Questions
+
+On `QUESTIONS`, show the questions to the user with the `ask_question` tool. Never answer a planner question for the user.
+
+1. Send one card with up to 4 questions. Map the planner's fields onto the card: the badge is the card's `header`, the question is `question`, each choice label is `options[].label`, its one-line gloss is `options[].description`, and `multiSelect` is set for a question the planner flagged as allowing several choices. Keep the `(recommended)` mark in that choice's label, and list that choice first.
+2. The card's free-text field is how the user gives a custom answer. Don't add an "other" choice yourself.
+3. Run `blue-kc-planner` again with a new `spawn_run`. Its prompt holds the original request, every earlier question and answer, and the new answers (the tool result), because the planner keeps no context between runs.
+4. When the user replied in chat instead of using the card, read that message as the answer and don't ask again. If it isn't an answer, ask once in plain text. When the card is dismissed, times out, or can't be shown, ask in plain text and end the message with one `[OPTIONS: a | b | c]` line. Write each label in the user's voice, short and self-contained. Then read their next message as the answer.
+5. A single question may skip the card and use the `[OPTIONS: ...]` line.
 
 ## CodeRabbit Threads
 
