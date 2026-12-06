@@ -1790,6 +1790,27 @@ else
   fail "every file://~/.kiro/prompts/<name>.md resource has a matching $PROMPT_DIR/<name>.md" "${missing_prompt_files%$'\n'}"
 fi
 
+# (n) The CI watch stays wired together: the pipeline prompt names the cron script and the three cron tools,
+# no prompt or doc names a removed monitor tool, install.sh installs crons, and the script exists.
+# PROMPT_DIR, DOCS_DIR and CRON_DIR (defaults agents/prompts, docs, crons) let the check run on a mutated copy.
+DOCS_DIR="${DOCS_DIR:-docs}"
+CRON_DIR="${CRON_DIR:-crons}"
+INSTALL_SCRIPT="${INSTALL_SCRIPT:-install.sh}"
+ci_watch_problems=""
+for anchor in 'ci_watch.py:run' 'cron_add' 'cron_list' 'cron_remove'; do
+  grep -qF -- "$anchor" "$PROMPT_DIR/blue-kc-pipeline.md" 2>/dev/null \
+    || ci_watch_problems+="$PROMPT_DIR/blue-kc-pipeline.md does not name $anchor"$'\n'
+done
+removed_tools="$(grep -rnE 'monitor_(watch|inspect|update|stop)' "$PROMPT_DIR" "$DOCS_DIR" 2>/dev/null || true)"
+[ -z "$removed_tools" ] || ci_watch_problems+="removed monitor tool still named:"$'\n'"$removed_tools"$'\n'
+grep -qF -- 'crew/crons' "$INSTALL_SCRIPT" 2>/dev/null || ci_watch_problems+="$INSTALL_SCRIPT does not name crew/crons"$'\n'
+[ -f "$CRON_DIR/ci_watch.py" ] || ci_watch_problems+="$CRON_DIR/ci_watch.py is missing"$'\n'
+if [ -z "$ci_watch_problems" ]; then
+  pass "the CI watch cron is wired: pipeline anchors, no monitor_* tool names, install.sh, and $CRON_DIR/ci_watch.py"
+else
+  fail "the CI watch cron is wired: pipeline anchors, no monitor_* tool names, install.sh, and $CRON_DIR/ci_watch.py" "${ci_watch_problems%$'\n'}"
+fi
+
 if [ "$failures" -gt 0 ]; then
   echo "$failures check(s) failed"
   exit 1

@@ -4,5 +4,5 @@ yamllint = "latest"
 "pipx:mdformat" = "latest"
 
 [tasks.test]
-description = "Check agents/*.json against agents/src/, run the agent spec tests and the flaky-tests unit tests"
+description = "Check agents/*.json against agents/src/, run the agent spec tests, the flaky-tests unit tests, and the CI watch cron script unit tests"
 run = ["tests/agents.sh", "/usr/bin/python3 -m unittest discover -s tests -p 'test_*.py'"]

@@ -17,7 +17,7 @@ This copies every `steering/*.md` file into `~/.kiro/steering` (plus every `agen
 
 ## agents
 
-`./install.sh` also copies every `agents/*.json` file into `~/.kiro/agents` and every `agents/prompts/*.md` file into `~/.kiro/prompts`, with the same backup and stale-copy handling as steering files. Set `KIRO_AGENTS_DIR` or `KIRO_PROMPTS_DIR` to use other target dirs.
+`./install.sh` also copies every `agents/*.json` file into `~/.kiro/agents`, every `agents/prompts/*.md` file into `~/.kiro/prompts`, and every `crons/*.py` file into `~/.kiro/crew/crons`, with the same backup and stale-copy handling as steering files. Set `KIRO_AGENTS_DIR`, `KIRO_PROMPTS_DIR`, or `KIROCREW_CRONS_DIR` to use other target dirs.
 
 ### generated agent specs
 
@@ -143,6 +143,22 @@ Save each secret on the KiroCrew dashboard settings page, under the same name as
 Because `headers` can't use `secret://`, `github` and `scaleops` run through an `sh -c` wrapper around `mcp-remote` that reads the token from `env`.
 
 `blue-kc-orchestrator`, `blue`, and `blue-planner` each have an `agentSpawn` hook that downloads the steering file at spawn. Kiro doesn't expand `${VAR}` in hook commands, so the command runs through `zsh -c` with single quotes. zsh sources `~/.zshenv`, which must define `BLUE_STEERING_URL` and `GH_TOKEN`.
+
+### CI watch
+
+On `CI_PENDING`, `blue-kc-orchestrator` adds a no-LLM script cron job for the PR's head SHA (`crons/ci_watch.py`, see [CI Watch](agents/prompts/blue-kc-pipeline.md#ci-watch)). The job checks the PR with `gh` every 5 minutes and ends itself with one message to the chat that created it. The design and its unconfirmed points are in [docs/agent-design.md](docs/agent-design.md#ci-watch-cron).
+
+Set up, after the PR merges:
+
+1. Run `./install.sh` and confirm `~/.kiro/crew/crons/ci_watch.py` exists. The script needs `gh` signed in.
+
+2. Preview the script against a real PR. Expect a skip while checks are pending and a done message after:
+
+   ```shell
+   kirocrew cron preview ~/.kiro/crew/crons/ci_watch.py:run -m '{"repo":"<owner>/<repo>","pr":<n>,"sha":"<head sha>","armed_at":<unix seconds>}'
+   ```
+
+3. Restart the session, run one pipeline in a dashboard chat, and confirm the job's message starts an orchestrator turn there.
 
 ### weekly flaky test report
 
@@ -346,14 +362,15 @@ pre-commit install
 - The Renovate triage agent has no shell and no write tool: its V2 and V3 shell rules deny every command (checked with an empty allow list), its V3 `fs_write` deny matches every path, and its reads are limited to its skill folder with the same checks as the flaky triage agent (a reusable check that takes the skill name). The flaky and Renovate triage agents and `blue-planner` name each GitHub and Atlassian tool in V3 `mcp` (a reusable check that also requires every named GitHub tool to be a read tool), and both triage agents deny `kirocrew-core/*` and `kirocrew-cron/*`. Every `blue-kc-*` agent is in the orchestrator's `crew.availableAgents` and `crew.trustedAgents`.
 - The release review agent's shell rules accept the read-only `git -C`, `git clone`, `kubectl get`, `aws`, `gh api`, `impostor eks exec --help`, and `date -u` forms and deny near misses (`kubectl exec`, `logs`, `port-forward`, and secrets, `aws` secrets, SSM, S3 downloads, `file://` values, `lambda get-function`, and `lambda get-function-configuration`, `lambda list-functions`, and `cloudformation describe-stacks` without a `--query` from their field lists, `gh api` writes and `..` parts in a `gh api` ref, git writes, `--output`, `%G` format placeholders, `-c`, `--upload-pack`, `..` and dot-directory `-C` paths, `..` path parts in git words, and shell metacharacters), checked with the same V2 and V3 evaluation. A second check confirms the V2 regexes reject unknown options, extra words, a second `git diff` word before `--` (two path words can make git run as `--no-index` and read any file), absolute, `~`, and `./` git words, and `https://` values outside `--queue-url`, which V3 can't express, and a third tries each bad git word (`a/../b`, `a/..`, `..`, `./x`, `a.`) in every git form and each good one (`a..b`, `a...b`, `HEAD~3`, `v1.2.3`) in the forms that take it. Its V2 `read`, `grep`, and `glob` and V3 reads allow exactly `~/.kiro/steering/**`, `~/.kiro/prompts/**`, `~/.agents/skills/**`, `~/**/.kiro/skills/**`, `~/**/repos/**`, `~/**/AGENTS.md`, and `/tmp/BLUE-*/**` (also under `/private/tmp`), and a V3 catch-all deny excludes exactly that list. On top of it they deny the secret-path list shared with the triage checks, the credentials file shapes (`.*credential*`, `.*credential*/**`, `*credentials.json`, and `credentials`), `.sql`, `.sql.gz`, `.pem`, `.key`, `_history`, `.git/config`, `.envrc`, `.tfstate`, and `.tfstate.backup` files, and `..` paths, and V2 denies exactly that list. Sample reads check that the allowed locations stay readable, including clones whose repo name holds `credential`, a `user_credentials_service.rb` source file, and a committed `.tfvars` file. They also check that `~/Desktop` and `~/Documents` files, shell file backups, dumps, tool folders, a workspace credentials file, case variants outside the allowed folders such as `~/.AWS/credentials`, and secret files inside the clones are denied. V3 and V2 writes are limited to `/tmp/BLUE-*/drafts/**`, `manifest.txt`, and `deployed.tsv` and deny the `wt/` worktrees, the `infra/` clones, `.git` paths, and `..` paths (a written git config would make an allowed git command run a program), checked with `.git`, case-variant, `./`, `drafts/../`, and `/private/tmp` cases, and V2 also denies home, `/opt`, and `/usr/local`. It names each GitHub, Atlassian, and Grafana tool, lists no `code` tool, and denies `kirocrew-core/*` and `kirocrew-cron/*`. Its `prompt` field has the `Follow blue-kc-release-review.md for the steps.` line, the verdict line rule, and the same verdict names as the prompt file.
 - The release review agent's `kubectl get` kind list and `aws` service and verb list are split over several V2 entries to stay under the 1024 character limit. A check tries every kind alone and in a comma list, and every `aws` service and verb pair with the profile, region, common options, and a quoted `--query`, so a split that loses a form fails. Near misses (`secrets`, a kind with an extra letter, another service's verb) must stay denied.
+- The CI watch stays wired together: `agents/prompts/blue-kc-pipeline.md` names `ci_watch.py:run`, `cron_add`, `cron_list`, and `cron_remove`, no file in `agents/prompts/` or `docs/` names `monitor_watch`, `monitor_inspect`, `monitor_update`, or `monitor_stop`, `install.sh` names `crew/crons`, and `crons/ci_watch.py` exists. `PROMPT_DIR`, `DOCS_DIR`, and `CRON_DIR` point the check at a copy.
 
-`tests/test_flaky_tests.py` holds `unittest` tests for the `flaky-tests` script. They use synthetic rows and a fake HTTP opener, so they need no network or token, and run on the system Python:
+`tests/test_flaky_tests.py` holds `unittest` tests for the `flaky-tests` script. They use synthetic rows and a fake HTTP opener, so they need no network or token, and run on the system Python. `tests/test_ci_watch.py` holds the tests for `crons/ci_watch.py`. They load the script with a stub `kiro_crew.cron_script` and a fake `gh`, so they need neither KiroCrew nor a token:
 
 ```shell
 /usr/bin/python3 -m unittest discover -s tests -p 'test_*.py'
 ```
 
-Local pre-commit hooks run `tests/agents.sh` when a commit touches `agents/` or `tests/`, and the unit tests when it touches `skills/flaky-tests/` or `tests/`. To run both by hand:
+Local pre-commit hooks run `tests/agents.sh` when a commit touches `agents/` or `tests/`, and the unit tests when it touches `skills/flaky-tests/`, `crons/`, or `tests/`. To run both by hand:
 
 ```shell
 tests/agents.sh

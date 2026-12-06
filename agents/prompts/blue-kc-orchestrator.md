@@ -20,7 +20,7 @@ For planned work, follow `blue-kc-pipeline.md`. Run each handoff with `spawn_run
 | Security review with scanners, only when the diff touches application or infrastructure files (see the gate in `blue-kc-pipeline.md`) | `blue-kc-security` |
 | Unit, integration, and UI tests and coverage, only when the repo has tests (see the test gate in `blue-kc-pipeline.md`) | `blue-kc-test` |
 | Rebase an unpublished branch when no files overlap with `origin/main` (otherwise it returns `BLOCKED` and `blue-kc-dev` resolves it), push the branch, open the PR from the body file you wrote, and do the Jira post-PR steps. For a published branch it updates the branch only as described in "Keep Published Branches Current" in `blue-kc-pipeline.md` | `blue-kc-publisher` |
-| Jenkins builds, GitHub PR checks, and Codecov after the PR exists. On `CI_PENDING`, report it, then see "CI Watcher" in `blue-kc-pipeline.md` | `blue-kc-ci-reviewer` |
+| Jenkins builds, GitHub PR checks, and Codecov after the PR exists. On `CI_PENDING`, report it, then see "CI Watch" in `blue-kc-pipeline.md` | `blue-kc-ci-reviewer` |
 | Weekly flaky test triage: a read-only report and ticket drafts (see "Weekly Flaky Test Report") | `blue-kc-flaky-triage` |
 | Stale Renovate PR triage: a read-only report and ticket drafts (see "Renovate PR Triage") | `blue-kc-renovate-triage` |
 | Pre- and post-release review research and drafts (see "Release Reviews") | `blue-kc-release-review` |
