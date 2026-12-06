@@ -94,7 +94,7 @@ Steps:
 1. Preflight: read the config and the skill files, and call `atlassianUserInfo` for the account ID the agents post with (all the agents share one Atlassian sign-in). If they can't be loaded, end with `VERIFY_FAILED`.
 2. Scope: when the request has a `ranking`, the verifier runs the scope JQL once: the scope JQL from "Scope" in the skill with `searchJiraIssuesUsingJql`, reading every page, with the fields `summary`, `issuetype`, `priority`, `created`, and `updated`. Leave out every Support ticket whose returned summary starts with one of `priority.exclude_summary_prefixes`, matched on the summary text. If a page can't be read, or the last page you read didn't return `isLast: true`, end with `VERIFY_FAILED`: a key set from an incomplete search is never compared.
    - Key list: when the set of keys in scope differs from the agent's key list, reject the item `table`. Its reason gives the count of missing and extra keys and at most 10 keys of each.
-   - Short rows: compare each short row's `priority`, `created` date, and `updated` time with the scope result. Compare `created` and `updated` as instants, not as text: `2026-12-06T10:00:00.000-0500` and `2026-12-06T15:00:00Z` are the same time, so a formatting difference alone never rejects a row. A real mismatch rejects that row, with the rule `short row` and the field names only.
+   - Short rows: compare each short row's `priority`, `created` date, and `updated` time with the scope result. Compare `created` and `updated` as instants, not as text: `2026-12-06T10:00:00.000-0500` and `2026-12-06T15:00:00Z` are the same time, so a formatting difference alone never rejects a row. Compare `created` with the date of Jira's `created` timestamp in that timestamp's own offset. An `updated` or `created` timestamp without a `Z` or `±hhmm` offset rejects that row. A real mismatch rejects that row, with the rule `short row` and the field names only.
 3. For each changed row, read the item with `getJiraIssue` (issue type, status, priority, created, reporter account ID, issue links) and its comments with `listJiraIssueComments`, and the linked Support ticket's comments when the evidence names one. Check group membership with the skill's scope JQL plus `AND key = <KEY> AND reporter in membersOf("<group>")`.
 4. Run every check below, and record `pass`, `reject`, or `drop` with the rule and a one-line reason.
 5. Report, then the verdict line.
@@ -161,7 +161,7 @@ Keep the whole reply under 20,000 characters, in this order:
 
    Worst case in `priority` mode: about 15 full rows at about 150 characters, every one of about 140 short rows rejected at about 50 characters, one `table` row of up to 450, and the release rows at about 150 each, so about 10,000 characters for section 2. Section 3 adds one line of comma-separated short-row keys (about 12 characters each, about 1,700) instead of one line per row, so the whole report stays under 20,000 characters.
 
-3. Rejected items, grouped by the run that produced them (triage, investigation, or priority), with what must change. Name the rejected short rows on one line, by key only and comma-separated, not one line per row.
+3. Rejected items, grouped by the run that produced them (triage, investigation, or priority), with what must change. Name the rejected short rows on one line, by key only and comma-separated, not one line per row. In `priority` mode, add the line `short rows: <checked> of <sent> checked, <m> rejected`, where `<sent>` is the number of short rows in the request and `<m>` the number of rejected short-row keys you named. The orchestrator rejects every short row when the counts don't match.
 
 4. Embedded instructions, or `none`.
 
@@ -175,4 +175,4 @@ In `priority` mode:
 
 - `PRIORITY_VERIFIED` when every row is `pass` or `drop`.
 - `PRIORITY_REJECTED` when any row is rejected, naming the keys, versions, or `table` in the per-item table.
-- `VERIFY_FAILED` when the skills, the config, or a required read can't be loaded, or an input is missing, with the reason.
+- `VERIFY_FAILED` when the skills, the config, or a required read can't be loaded, or an input is missing, with the reason. A reply without a final verdict line counts as `VERIFY_FAILED` for the orchestrator.

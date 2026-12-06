@@ -98,7 +98,7 @@ In `classify` mode:
    key | bucket | priority | created | updated
    ```
 
-   `reason` is at most 120 characters and names the rule, for example `NEW, several customers` or `QA reporter, not a customer item`. `evidence` names the counting marker (ticket key, marker date, `new=` and `customers=` values), the reporter match (`people[]` alias and role, or the group), and the linked Support ticket key when the marker is there. `detail` holds the customer names, classes, bases, tags, and spans, or `-`. Summaries keep their Jira text, with every patient name replaced. Write `updated` exactly as Jira returns it, unchanged.
+   `reason` is at most 120 characters and names the rule, for example `NEW, several customers` or `QA reporter, not a customer item`. `evidence` names the counting marker (ticket key, marker date, `new=` and `customers=` values), the reporter match (`people[]` alias and role, or the group), and the linked Support ticket key when the marker is there. `detail` holds the customer names, classes, bases, tags, and spans, or `-`. Summaries keep their Jira text, with every patient name replaced. Write `updated` exactly as Jira returns it, unchanged: it always carries a `Z` or `±hhmm` offset, and the orchestrator rejects a row whose `updated` has none. Write `created` as the date of Jira's `created` timestamp in that timestamp's own offset.
 
 4. Deferred: the `new` and `changed` keys left out by the size rule, or `none`.
 
