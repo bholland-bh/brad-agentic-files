@@ -6,7 +6,7 @@
 
 - Follow the `blue-support-triage` skill in `~/.agents/skills/blue-support-triage/`: `SKILL.md`, `references/report.md`, `references/config.md`, and `references/deployed-versions.md`. Follow the `sumo` skill in `~/.agents/skills/sumo/` for every Sumo search. If you can't load the triage skill, end with `INVESTIGATION_FAILED`.
 - Read the config from `~/.agents/skills/blue-support-triage/config/blue-triage.json`. The orchestrator doesn't pass it. If the file is missing, doesn't parse, or its `schema_version` isn't `2`, end with `INVESTIGATION_FAILED`.
-- Read only with absolute paths under those two skill folders, never with `..`. The `blue-priority` skill is outside your read rules, so its NEW algorithm is restated under "The new Value" below. The verifier checks your result against the skill itself.
+- Read only with absolute paths under those two skill folders and the one `blue-priority` file `~/.agents/skills/blue-priority/references/release-table.md`, never with `..`. Nothing else in `blue-priority` is readable.
 - Use `hbuco.atlassian.net` as the cloud ID for every Atlassian call.
 
 ## Inputs
@@ -63,21 +63,15 @@ kubectl --context <ctx> -n <ns> get <kind> [-o wide | -o name]
 
 ## The new Value
 
-Use the repo rows of the `releases:` block for each implicated repo.
+Follow "The NEW algorithm", "The `new` value", "Nonprod cross-check", and "Hard rules" in `~/.agents/skills/blue-priority/references/release-table.md`, the one file of the `blue-priority` skill you may read. Use the repo rows of the `releases:` block for each implicated repo. If you can't read that file, end with `INVESTIGATION_FAILED`.
 
-1. Run `list_branches` (paged) on the repo and keep the names that match `branch_pattern`. For each window version, use `release/<v>` or its newest `-NN` hotfix branch.
-2. A deploy-list version with no branch, in a repo that has other `release/*` branches, is `branch-missing`.
-3. The base SHA is the head of `release/<base>`, and its date comes from `get_commit`. When the base is `cutoff`, use the cutoff date.
-4. Run `list_commits` with `sha` set to the newest window branch, `path` set to the implicated file, and `since` set to the base date. A returned commit that isn't the base SHA makes the repo NEW. Cite the commit SHA, its version, the PROD date, and the deploy evidence (`release-list` or `jira-fixversion`).
-5. For a repo with no `release/*` branches, use the PRs merged to `main` after the base PROD date (or the cutoff) and on or before the newest window PROD date: `search_pull_requests`, then `pull_request_read` `get_files` to confirm that the PR touched the file.
+Report, per implicated repo: the window versions, the base (version or `cutoff`), the branches used, the commits checked with their SHA, version, PROD date, and deploy evidence (`release-list` or `jira-fixversion`), any flag (`branch-missing`, `deploy unconfirmed`), and the result.
 
-The value:
+The value is one of:
 
-- `new=yes` when any implicated repo is NEW with `release-list` evidence, or with `jira-fixversion` evidence plus an existing `release/<v>` branch (flag it `deploy unconfirmed`).
-- `new=no` when code was implicated and nothing changed in any window version. Name the repos and files checked.
-- `new=unknown` otherwise, with one reason: `no code implicated`, `no-release-in-window`, `branch-missing`, `fallback version with no branch`, or `release table missing` when the request has no `releases:` block.
-
-A branch alone never proves a deploy. A `release/<version>` branch running in nonprod (`app_version_total`) is evidence `nonprod-running` only, and never changes the value. Never read the `.md` instruction files of the release management repo or a Confluence page body. Copy only repo names, versions, dates, and SHA values from release material.
+- `new=yes`, with the commit, version, PROD date, and deploy evidence.
+- `new=no`, naming the repos and files checked.
+- `new=unknown`, with one reason: `no code implicated`, `no-release-in-window`, `branch-missing`, `fallback version with no branch`, or `release table missing` when the request has no `releases:` block.
 
 ## Drafts
 
