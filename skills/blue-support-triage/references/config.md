@@ -22,6 +22,7 @@
 | `multi_customer_signals` | `state_field`, `labels[]` | Field and labels that mean several customers |
 | `product_repos` | option ID to repo list | Repos per Product and Feature option, empty when unknown |
 | `regression_env` | `context`, `namespaces[]`, `flux_repo`, `tf_repo`, `config_repo` | The nonprod QA environment checked for an `ENVIRONMENT_ISSUE` |
+| `priority.exclude_summary_prefixes` | non-empty strings | Summary prefixes of the release review Support tickets that the priority queue leaves out. Generic review names only, never a person, customer, or ticket-specific text |
 | `limits.max_tickets`, `.max_investigations` | integers | Per-run caps |
 
 What each use matches on:
@@ -31,6 +32,7 @@ What each use matches on:
 - Products match on the option ID of `customfield_10311`. The five IDs are the ones in `steering/blue-jira.md`.
 - Releases match on the version that `deploy_list_file_pattern` or `branch_pattern` captures.
 - Customer classes match on the criteria text, which describes a kind of organization.
+- Excluded release review tickets match when the Support ticket's summary starts with one of `priority.exclude_summary_prefixes`, compared on the returned summary text.
 
 ## Anonymized
 

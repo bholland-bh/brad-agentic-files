@@ -15,7 +15,7 @@ All IDs, groups, people, and limits come from the triage config, [blue-triage.js
 project = BLUE AND statusCategory != Done AND issuetype != Epic AND (issuetype in (Bug, Support) OR priority in ("1 - Critical", "2 - Major"))
 ```
 
-Leave out the release review Support tickets, matched by their summary prefix.
+Leave out the release review Support tickets: a Support ticket whose summary starts with one of the strings in `priority.exclude_summary_prefixes`. Match the prefix on the summary text the search returns, not in JQL, because JQL `summary ~` is a word search, not a prefix match.
 
 ## Buckets
 
@@ -33,12 +33,16 @@ Each item goes in the first bucket that fits:
 | 8 | Everything else |
 
 - NEW means the triage marker says `new=yes`. The `new` value comes from the release table in [references/release-table.md](references/release-table.md).
+- Which marker counts:
+  - An item with its own marker uses its newest marker. That includes a Bug reported by a member of `groups.qa` that triage marked as a QA regression.
+  - A BLUE Bug filed by triage has no marker of its own. When it has a `Relates` link to a Support ticket that carries a marker, use the newest marker on that Support ticket (its `new=`, its `customers=`, and its `Customers affected:` line) for the bucket 1 to 3 decision, and name that Support ticket's key in the reason.
+  - A Bug with no marker on itself or on a linked Support ticket is treated as having no marker.
 - People match on the reporter's account ID against `people[]`, by `role`. Never match on a display name.
 - Within a bucket, sort by Jira priority, then oldest created first.
 
 ## Customers
 
-Take the affected customers from the triage comment first (`customers=` in the marker line and the `Customers affected:` line), then from the ticket's summary, description, and comments.
+Take the affected customers from the triage comment that counts (see "Which marker counts" under Buckets) first (`customers=` in the marker line and the `Customers affected:` line), then from the ticket's summary, description, and comments.
 
 - Any 2 distinct affected customers count as several.
 - A State field (`multi_customer_signals.state_field`) with 2 or more options, or a label in `multi_customer_signals.labels`, also counts as several.

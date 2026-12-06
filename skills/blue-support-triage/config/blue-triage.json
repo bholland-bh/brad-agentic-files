@@ -105,6 +105,13 @@
     "tf_repo": "bamboohealth/slart-tf-ah-nonprod-pmp",
     "config_repo": "bamboohealth/gw-configurations"
   },
+  "priority": {
+    "exclude_summary_prefixes": [
+      "Pre-Release Review — BLUE ",
+      "Post-Release Review — BLUE ",
+      "Release Review — BLUE "
+    ]
+  },
   "limits": {
     "max_tickets": 10,
     "max_investigations": 5

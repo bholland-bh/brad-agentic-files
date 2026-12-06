@@ -55,14 +55,14 @@ When a PR is opened against a ticket, do all of the following:
 
 ## Support Ticket Triage
 
-These rules apply when an agent triages a BLUE Support ticket (the `blue-support-triage` skill).
+These rules apply when an agent triages a BLUE Support ticket, or a BLUE Bug reported by the QA group that the triage handles as a QA regression (the `blue-support-triage` skill).
 
-- A triage comment or an issue link on a Support ticket doesn't count as modifying the ticket.
+- A triage comment or an issue link on one of these tickets doesn't count as modifying it, so it doesn't trigger the Product and Feature rule.
 - Never fill an empty `customfield_10311` on a Support ticket. A missing product is a requirements finding for the comment. Set the field on the Bug that a triage creates instead.
 - Customer names are allowed in these Jira comments and in the Bug.
 - Patient names are always anonymized in any Jira text an agent writes: `Patient A`, `Patient B`, in order of first appearance.
 
-Every triage comment carries this marker line as its second to last line, with the KiroCrew line from "Jira Comments" last:
+Every triage comment carries this marker line. It is the last line of the comment, or the line just before the KiroCrew line when the comment has one (see "Jira Comments"):
 
 ```text
 blue-triage: <requirements-missing|investigated|bug-filed|needs-human> <YYYY-MM-DD> new=<yes|no|unknown> customers=<n|unknown>

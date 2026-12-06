@@ -2060,10 +2060,13 @@ else
   fail "planner questions are wired as question cards: planner format, pipeline ask_question and [OPTIONS: fallback, orchestrator pointer" "${planner_question_problems%$'\n'}"
 fi
 
-# Checks 7 to 13a cover the public support triage skills and their anonymized config. TRIAGE_CONFIG
-# (default skills/blue-support-triage/config/blue-triage.json) points checks 7, 10, and 11 at a copy, and
-# TRIAGE_SKILL_DIRS (default the two skill folders) and STEERING_DIR point checks 7, 12, and 13a at copies.
-# Each check also runs on built-in fixtures in a temp folder, so a check that stops catching its mutant fails.
+# The support triage checks below cover the public triage skills and their anonymized config: the
+# public-data shape check, the config schema check, the release pattern check, the private config path
+# check, and the patient data and marker anchor check. TRIAGE_CONFIG (default
+# skills/blue-support-triage/config/blue-triage.json) points the shape, schema, and pattern checks at a copy,
+# and TRIAGE_SKILL_DIRS (default the two skill folders) and STEERING_DIR point the shape, private path, and
+# anchor checks at copies. Each check also runs on built-in fixtures in a temp folder, so a check that stops
+# catching its mutant fails. Everything here runs on bash 3.2 (no mapfile, no associative arrays).
 TRIAGE_CONFIG="${TRIAGE_CONFIG:-skills/blue-support-triage/config/blue-triage.json}"
 read -r -a TRIAGE_SKILL_DIRS <<<"${TRIAGE_SKILL_DIRS:-skills/blue-support-triage skills/blue-priority}"
 TRIAGE_TMP="$(mktemp -d)"
@@ -2074,13 +2077,15 @@ TRIAGE_HOSTS='hbuco.atlassian.net'
 # Top-level domains the hostname scan looks for. File names such as SKILL.md or 2611-b.txt and config
 # paths such as groups.dev don't end in one of these, so they aren't read as hostnames.
 TRIAGE_TLDS='com|net|org|io|gov|us|edu|co|internal|local|cloud|app'
-US_STATES='Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|Florida|Georgia|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|West Virginia|Wisconsin|Wyoming'
-# The public product names that may stand as two capitalized words in the config.
-TRIAGE_PRODUCTS=('PMP InterConnect' 'NarxCare/SafeScripts+' 'Justice Involved' 'Customer Connect' 'Gateway')
+# The 50 US states, then the federal district and the territories (a public list).
+US_STATES='Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|Florida|Georgia|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|West Virginia|Wisconsin|Wyoming|District of Columbia|Puerto Rico|Guam|American Samoa|Northern Mariana Islands|U\.S\. Virgin Islands|Virgin Islands'
+# The public product names, and the generic release review name in priority.exclude_summary_prefixes, that
+# may stand as two capitalized words in the config. The schema check limits the prefixes to that name.
+TRIAGE_PRODUCTS=('PMP InterConnect' 'NarxCare/SafeScripts+' 'Justice Involved' 'Customer Connect' 'Gateway' 'Release Review')
 
 # triage_shape_problems <config> <file>...: print one line per public-data problem in the config and the files.
 # The ID values (.pages, .release_notes.folder_ids, .people[].account_id) are deleted before the config is
-# scanned, because check 10 validates their shapes. UUID-shaped text is removed from every file before the
+# scanned, because the config schema check validates their shapes. UUID-shaped text is removed from every file before the
 # 12-digit number scan. In the config, the exact regression_env.context value may hold a profile shape, and
 # the alias and Jira group name values may hold two capitalized words.
 triage_shape_problems() {
@@ -2113,19 +2118,25 @@ triage_shape_problems() {
 # triage_files <dir>...: the files of the skill folders, one per line.
 triage_files() { find "$@" -type f ! -name '.DS_Store' | LC_ALL=C sort; }
 
-# (7) The triage skills and their config hold no public-data shape: no email but @example.invalid, no AWS
-# profile, no 12-digit number, no hostname but the one above, no US state name, and in the config no two
-# adjacent capitalized words outside the aliases, the group names, and the public product names.
+# (triage shape) The triage skills and their config hold no public-data shape: no email but @example.invalid,
+# no AWS profile, no 12-digit number, no hostname but the one above, no US state or territory name, and in the
+# config no two adjacent capitalized words outside the aliases, the group names, and the allowed names above.
 # The config is scanned once, as TRIAGE_CONFIG, so the skill folder's own copy is left out of the file list.
-mapfile -t triage_skill_files < <(triage_files "${TRIAGE_SKILL_DIRS[@]}" | grep -vE '/config/blue-triage\.json$' | grep -vxF "$TRIAGE_CONFIG")
-shape="$(triage_shape_problems "$TRIAGE_CONFIG" "${triage_skill_files[@]}")"
+# triage_skill_list prints the files to scan. A read loop fills the array, because mapfile needs bash 4.
+triage_skill_list() { triage_files "${TRIAGE_SKILL_DIRS[@]}" | grep -vE '/config/blue-triage\.json$' | grep -vxF "$TRIAGE_CONFIG"; }
+triage_skill_files=()
+while IFS= read -r line; do triage_skill_files+=("$line"); done < <(triage_skill_list)
+if [ "${#triage_skill_files[@]}" -eq 0 ]; then
+  fail "triage shape check finds the skill files" "no files found under ${TRIAGE_SKILL_DIRS[*]}"
+fi
+shape="$(triage_shape_problems "$TRIAGE_CONFIG" ${triage_skill_files[@]+"${triage_skill_files[@]}"})"
 if [ -z "$shape" ]; then
   pass "triage skills and config hold no email, profile, 12-digit number, hostname, state name, or person name shape"
 else
   fail "triage skills and config hold no email, profile, 12-digit number, hostname, state name, or person name shape" "$shape"
 fi
 
-# Fixtures for (7): a copy of the real config with one change each. The email and profile values are
+# Fixtures for the triage shape check: a copy of the real config with one change each. The email and profile values are
 # synthetic and built at run time.
 shape_fixture_problems=""
 mkdir -p "$TRIAGE_TMP/shape"
@@ -2149,6 +2160,7 @@ shape_case fail "prod profile string in a skill file" '.' "use ah-prod-x@""hp-x-
 shape_case fail "prod profile string in the config" ".note = \"ah-prod-x@\" + \"hp-x-developer\""
 shape_case fail "hostname in a skill file" '.' 'see wiki.corp.internal'
 shape_case fail "US state name in a skill file" '.' "the ${US_STATES%%|*} board"
+shape_case fail "US territory name in a skill file" '.' 'the Puerto Rico board'
 if [ -z "$shape_fixture_problems" ]; then
   pass "triage shape check passes its fixtures and fails its mutants"
 else
@@ -2178,6 +2190,17 @@ triage_schema_problems() {
       typed(["regression_env", "context"]; "string"), typed(["regression_env", "namespaces"]; "array"),
       typed(["regression_env", "flux_repo"]; "string"), typed(["regression_env", "tf_repo"]; "string"), typed(["regression_env", "config_repo"]; "string"),
       typed(["limits", "max_tickets"]; "number"), typed(["limits", "max_investigations"]; "number"),
+      typed(["priority", "exclude_summary_prefixes"]; "array"),
+      (if (.priority.exclude_summary_prefixes | type) == "array" and (.priority.exclude_summary_prefixes | length) == 0 then "priority.exclude_summary_prefixes is empty" else empty end),
+      (.priority.exclude_summary_prefixes // [] | if type == "array" then .[] else empty end
+        | if (type != "string") or (gsub("\\s"; "") == "") then "exclude_summary_prefixes entry \(tojson) is not a non-empty string"
+          elif test("@") then "exclude_summary_prefixes entry \(tojson) holds an email shape"
+          elif test("[0-9]{12}") then "exclude_summary_prefixes entry \(tojson) holds a 12-digit number"
+          elif (gsub("Release Review"; "") | test("[A-Z][a-z]+ [A-Z][a-z]+")) then "exclude_summary_prefixes entry \(tojson) holds a name-shaped pair"
+          else empty end),
+      (.people // [] | .[] | select(str(.alias) and str(.role))
+        | ({"Lead": "lead", "Product Member": "product", "QA Member": "qa", "Developer": "dev"}[.alias | sub(" [A-Z]$"; "")]) as $want
+        | select($want != null and $want != .role) | "alias \(.alias | tojson) has role \(.role | tojson), expected \($want | tojson)"),
       (if .schema_version != 2 then "schema_version is not 2" else empty end),
       (if .window != 2 then "window is not 2" else empty end),
       (.lookback_days as $d | if ($d | type) != "number" then empty elif $d != ($d | floor) or $d < 1 or $d > 366 then "lookback_days is not an integer from 1 to 366" else empty end),
@@ -2199,7 +2222,7 @@ triage_schema_problems() {
     ] | .[]' "$1" 2>&1
 }
 
-# (10) The triage config follows schema version 2.
+# (triage schema) The triage config follows schema version 2.
 if [ "$(printf '%s' "$PRODUCT_IDS_JSON" | jq 'length' 2>/dev/null)" != 5 ]; then
   fail "triage config follows schema version 2" "found ${PRODUCT_IDS_JSON:-no} product option IDs in $STEERING_DIR/blue-jira.md, expected 5"
 elif schema="$(triage_schema_problems "$TRIAGE_CONFIG")" && [ -z "$schema" ]; then
@@ -2220,6 +2243,9 @@ schema_case "lookback_days 0" '.lookback_days = 0'
 schema_case "deploy_list_dir with .." '.release_management.deploy_list_dir = "instructions/../x"'
 schema_case "an unknown class id" '.customer_classes[0].id = "big_chain"'
 schema_case "a sixth product ID" '.product_repos["99999"] = []'
+schema_case "a Lead alias with role product" '.people[0].role = "product"'
+schema_case "an empty exclude_summary_prefixes" '.priority.exclude_summary_prefixes = []'
+schema_case "a name-shaped exclude_summary_prefixes entry" '.priority.exclude_summary_prefixes[0] = "Review By Jane Doe"'
 if [ -z "$schema_fixture_problems" ]; then
   pass "triage schema check fails its mutants"
 else
@@ -2238,7 +2264,7 @@ triage_pattern_problems() {
   ' "$1" 2>&1
 }
 
-# (11) The release name patterns in the triage config accept the release names and nothing near them.
+# (triage patterns) The release name patterns in the triage config accept the release names and nothing near them.
 patterns="$(triage_pattern_problems "$TRIAGE_CONFIG")"
 jq '.release_management.deploy_list_file_pattern = "\\.txt$"' "$TRIAGE_CONFIG" >"$TRIAGE_TMP/pattern.json"
 [ -n "$(triage_pattern_problems "$TRIAGE_TMP/pattern.json")" ] || patterns+="must fail: a deploy_list_file_pattern loosened to \\.txt\$"$'\n'
@@ -2248,7 +2274,7 @@ else
   fail "triage config release patterns match release names only" "${patterns%$'\n'}"
 fi
 
-# (12) The triage config is the public file in the skill: no skill or steering file points at a private config path.
+# (triage private config) The triage config is the public file in the skill: no skill or steering file points at a private config path.
 triage_private_config() { grep -rnF -e '<workspace repo>/.kiro/blue-triage' -e 'config=' "$@" 2>/dev/null || true; }
 private_config="$(triage_private_config "${TRIAGE_SKILL_DIRS[@]}" "$STEERING_DIR")"
 printf 'cron message: config=x\n' >"$TRIAGE_TMP/cron.md"
@@ -2259,7 +2285,7 @@ else
   fail "no skill or steering file names a private triage config path" "${private_config%$'\n'}"
 fi
 
-# (13a) The patient data and marker anchors stay in the skills and the steering.
+# (triage anchors) The patient data and marker anchors stay in the skills and the steering.
 triage_anchor_problems() { # triage_anchor_problems <triage skill dir> <priority skill dir> <steering dir>
   local anchor
   for anchor in 'Patient A' 'at most 3 log lines'; do

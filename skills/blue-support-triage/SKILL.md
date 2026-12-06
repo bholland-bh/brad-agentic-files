@@ -20,11 +20,11 @@ project = BLUE AND issuetype = Support AND status in (Open, "To Do") AND reporte
 Keep a ticket only when it is untriaged:
 
 - it has no marker comment (see [Marker line](#marker-line)), or
-- its newest marker is `requirements-missing` and someone other than the bot account updated the ticket after that comment.
+- its newest marker is `requirements-missing`, and after that marker someone other than the author of the marker comment added a comment or changed a field.
 
 A ticket reported by a member of `groups.blue` is triaged only when the user names it by key.
 
-QA regression candidates are BLUE Bugs reported by a member of `groups.qa` that have no marker and were created on or after the PREP date of the newest company release (the release table in the `blue-priority` skill, [release-table.md](../blue-priority/references/release-table.md), gives that date).
+QA regression candidates are BLUE Bugs reported by a member of `groups.qa` that have no marker and were created on or after the PREP date of the newest company release (the release table in the `blue-priority` skill, [release-table.md](../blue-priority/references/release-table.md), gives that date). The marker, link, and patient data rules below apply to them the same way as to Support tickets, and a triage comment or link on one of them doesn't count as modifying it (see "Support Ticket Triage" in `steering/blue-jira.md`).
 
 Stop after `limits.max_tickets` tickets, and investigate at most `limits.max_investigations` of them. Report the rest as not reached.
 
@@ -53,7 +53,7 @@ Patient data is ALWAYS anonymized, in every text an agent produces: comments, Bu
 
 Customer names may appear in Jira comments, Bug drafts, reports, and the local artifact. They never go into this repo. Examples use synthetic names only, such as Chain A, State Agency A, Federal Agency A, and Customer A.
 
-- Take the affected customers from the logs of the failing requests first: the web service user name or the licensee name (or the Aware web app equivalent). Then take them from the ticket text.
+- Take the affected customers from the logs of the failing requests first: the web service user name or the licensee name (or the equivalent in the other Blue web application). Name no column, table, or schema. Then take them from the ticket text.
 - Any 2 distinct affected customers count as several customers.
 - A State field (`multi_customer_signals.state_field`) with 2 or more options, or any label in `multi_customer_signals.labels`, also counts as several.
 - A bare two-letter state code is always a state agency, never a federal agency.
@@ -91,16 +91,16 @@ For `CONFIRMED_BUG`, draft a Bug:
 - Type `Bug`, in the BLUE project.
 - Summary, the observed behavior, and the evidence.
 - Suspected release as `<repo>@<version>`.
-- `customfield_10311` copied from the Support ticket, or Gateway when the Support ticket has none.
+- `customfield_10311`: the best fit from the Support ticket's summary, description, components, and epic, with Gateway only when unsure (the "Product and Feature" rules in `steering/blue-jira.md`).
 - A `Relates` link to the Support ticket.
 - No implementation plan.
 
 ## Marker line
 
-Every triage comment carries one marker line, exactly in this form:
+Every triage comment, on a Support ticket or a QA regression Bug, carries one marker line, exactly in this form:
 
 ```text
 blue-triage: <requirements-missing|investigated|bug-filed|needs-human> <YYYY-MM-DD> new=<yes|no|unknown> customers=<n|unknown>
 ```
 
-The marker is the second to last line of the comment. The KiroCrew session line from "Jira Comments" in `steering/blue-jira.md` stays last. The comment may also hold one body line `Customers affected: <identifier>, <identifier>` with at most 10 identifiers.
+The marker is the last line of the comment, or the line just before the KiroCrew line when the comment has one (the session line from "Jira Comments" in `steering/blue-jira.md`). The comment may also hold one body line `Customers affected: <identifier>, <identifier>` with at most 10 identifiers.
