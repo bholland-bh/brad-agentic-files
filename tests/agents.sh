@@ -2072,8 +2072,8 @@ for spec_label in "$SUPPORT_TRIAGE:support triage agent" "$INVESTIGATOR:support 
   check_server_tools "${spec_label%%:*}" "${spec_label#*:}" atlassian Atlassian "$SUPPORT_ATLASSIAN_TOOLS"
 done
 
-# (priority agent) The priority agent is read-only: no shell, no write, the same seven Atlassian read tools as
-# the support triage agents, and one GitHub tool, get_file_contents, for the deploy list folder (V3 can't limit
+# (priority agent) The priority agent is read-only: no shell, no write, six Atlassian read tools (the support
+# triage agents' seven without getConfluenceContent), and one GitHub tool, get_file_contents, for the deploy list folder (V3 can't limit
 # its arguments, so the prompt and the verifier limit the repo and path). It reads only the blue-priority skill
 # folder and the config folder of the blue-support-triage skill, not that skill's SKILL.md or references.
 check_forbidden_tools "$PRIORITY" "priority agent"
@@ -2081,7 +2081,10 @@ check_no_shell "$PRIORITY" "priority agent" "$SUPPORT_NO_SHELL_CASES"
 check_no_write "$PRIORITY" "priority agent"
 check_skill_reads "$PRIORITY" "blue-priority" "priority agent" "~/.agents/skills/blue-support-triage/config/**"
 check_server_tools "$PRIORITY" "priority agent" github GitHub '["get_file_contents"]'
-check_server_tools "$PRIORITY" "priority agent" atlassian Atlassian "$SUPPORT_ATLASSIAN_TOOLS"
+# The priority agent reads no page body, so it names the six without getConfluenceContent.
+PRIORITY_ATLASSIAN_TOOLS='["atlassianUserInfo", "getAccessibleAtlassianResources", "getJiraIssue", "listJiraIssueComments",
+  "searchConfluence", "searchJiraIssuesUsingJql"]'
+check_server_tools "$PRIORITY" "priority agent" atlassian Atlassian "$PRIORITY_ATLASSIAN_TOOLS"
 
 # The investigator's shell: the V2 regex is the real gate. It fixes every word, so it refuses every case in
 # INVESTIGATOR_DENY_CASES (the prod cases further down are V3 only).
