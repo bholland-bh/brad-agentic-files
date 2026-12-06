@@ -1,4 +1,4 @@
-#!/usr/bin/env -S uv run --script
+#!/usr/bin/env -S uv run --no-config --script
 # /// script
 # requires-python = ">=3.12"
 # dependencies = []
@@ -7,11 +7,11 @@
 
 Standard library only, run as `uv run --no-config --script` (PEP 723 metadata above: Python 3.12 or
 later, no dependencies to install). Reads CODECOV_API_TOKEN from the environment, never prints it,
-and writes nothing to disk. Progress lines (repository name cut to 40 characters and failure count, never a test name) go
-to stderr: one for each of the first 40 repositories, then one for every 25th, at most 60 in all,
-and a final `scanned <n> repositories`. The report is printed only at the end. A run was measured
-once against the live API at about 3 minutes for the largest repository and about 9 minutes for the
-whole scan; expect it to vary.
+and writes nothing to disk. Progress lines (repository name cut to 40 characters and failure count,
+never a test name) go to stderr: one for each of the first 40 repositories, then one for every 25th,
+at most 60 in all, and a final `scanned <n> repositories`. The report is printed only at the end. A
+run was measured once against the live API at about 3 minutes for the largest repository and about
+9 minutes for the whole scan; expect it to vary.
 
 The agent's shell tool cannot read output past 30,000 characters, and it sees stdout and stderr
 together. The report (stdout) stays under OUTPUT_LIMIT characters and stderr under about 5,000, so
