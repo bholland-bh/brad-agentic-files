@@ -53,6 +53,21 @@ When a PR is opened against a ticket, do all of the following:
    - **On Hold**: don't transition. Tell the user and ask how to proceed.
    - **Done** or **Rejected**: this shouldn't happen, because the PR check blocks it. Don't use "Reopen and start progress". Tell the user.
 
+## Support Ticket Triage
+
+These rules apply when an agent triages a BLUE Support ticket (the `blue-support-triage` skill).
+
+- A triage comment or an issue link on a Support ticket doesn't count as modifying the ticket.
+- Never fill an empty `customfield_10311` on a Support ticket. A missing product is a requirements finding for the comment. Set the field on the Bug that a triage creates instead.
+- Customer names are allowed in these Jira comments and in the Bug.
+- Patient names are always anonymized in any Jira text an agent writes: `Patient A`, `Patient B`, in order of first appearance.
+
+Every triage comment carries this marker line as its second to last line, with the KiroCrew line from "Jira Comments" last:
+
+```text
+blue-triage: <requirements-missing|investigated|bug-filed|needs-human> <YYYY-MM-DD> new=<yes|no|unknown> customers=<n|unknown>
+```
+
 ## Work Types
 
 When creating tickets in the **BLUE** project, only use these work types (`issueTypeName`):

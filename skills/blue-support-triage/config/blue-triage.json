@@ -1,0 +1,112 @@
+{
+  "schema_version": 2,
+  "lookback_days": 365,
+  "window": 2,
+  "pages": {
+    "requirements": "118925688889",
+    "extracts": "120605016066"
+  },
+  "release_notes": {
+    "folder_ids": [
+      "119542022227"
+    ]
+  },
+  "release_management": {
+    "repo": "bamboohealth/blue-release-management",
+    "ref": "main",
+    "deploy_list_dir": "instructions/blue/release_list",
+    "deploy_list_file_pattern": "^([0-9]{4}-[a-z])\\.txt$"
+  },
+  "branch_pattern": "^release/([0-9]{4}-[a-z])(-[0-9]+)?$",
+  "groups": {
+    "blue": "Blue Team",
+    "qa": "BlueQA",
+    "dev": "BlueDev"
+  },
+  "people": [
+    {
+      "alias": "Lead A",
+      "role": "lead",
+      "account_id": "615735fe048360006a166ae4"
+    },
+    {
+      "alias": "Lead B",
+      "role": "lead",
+      "account_id": "610aa6c9ae72b2006f650df1"
+    },
+    {
+      "alias": "Product Member A",
+      "role": "product",
+      "account_id": "61573678bfa2c1006b83fc58"
+    },
+    {
+      "alias": "Product Member B",
+      "role": "product",
+      "account_id": "610061038ad5b6007089533c"
+    },
+    {
+      "alias": "Product Member C",
+      "role": "product",
+      "account_id": "615736d1c669a60069375faa"
+    }
+  ],
+  "customer_classes": [
+    {
+      "id": "national_pharmacy_chain",
+      "rank": "priority",
+      "criteria": [
+        "a pharmacy chain that runs stores in many states under one corporate account",
+        "requests come from the chain's own integration, not from a single store"
+      ]
+    },
+    {
+      "id": "federal_agency",
+      "rank": "priority",
+      "criteria": [
+        "agencies of the national government, such as federal health systems or federal departments",
+        "a bare two-letter state code never means a federal agency"
+      ]
+    },
+    {
+      "id": "state_agency",
+      "rank": "standard",
+      "criteria": [
+        "state agencies, such as a prescription monitoring program or a licensing board",
+        "a bare two-letter state code is always a state agency, never federal"
+      ]
+    },
+    {
+      "id": "other",
+      "rank": "standard",
+      "criteria": [
+        "every other organization, such as a hospital, clinic, health system, or single pharmacy"
+      ]
+    }
+  ],
+  "multi_customer_signals": {
+    "state_field": "customfield_12315",
+    "labels": [
+      "sam_multi_state_issue"
+    ]
+  },
+  "product_repos": {
+    "23185": [],
+    "23195": [],
+    "23186": [],
+    "23815": [],
+    "23232": []
+  },
+  "regression_env": {
+    "context": "ah-nonprod-pmp@hd-pmp-developer/gateway-pmpi/gateway-qa",
+    "namespaces": [
+      "gateway-qa"
+    ],
+    "flux_repo": "bamboohealth/flux-ah-nonprod-pmp-gateway-pmpi",
+    "tf_repo": "bamboohealth/slart-tf-ah-nonprod-pmp",
+    "config_repo": "bamboohealth/gw-configurations"
+  },
+  "limits": {
+    "max_tickets": 10,
+    "max_investigations": 5
+  }
+}
