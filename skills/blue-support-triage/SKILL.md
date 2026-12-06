@@ -34,15 +34,16 @@ QA regression candidates are BLUE Bugs reported by a member of `groups.qa` that 
 Developer customer Bug candidates are open BLUE Bugs reported by a member of `groups.dev` whose summary, description, or comments name an affected customer in production (the agent applies that text test with the rules under [Customers](#customers)). Read every page of:
 
 ```text
-project = BLUE AND issuetype = Bug AND statusCategory != Done AND reporter in membersOf("<groups.dev>") AND reporter not in membersOf("<groups.qa>") ORDER BY created DESC
+project = BLUE AND issuetype = Bug AND statusCategory != Done AND reporter in membersOf("<groups.dev>") AND reporter not in membersOf("<groups.qa>") AND reporter not in (<people[].account_id>) ORDER BY created DESC
 ```
 
 - A reporter in both groups is handled only by the QA regression list, which wins.
+- A `people[]` role wins over `groups.dev` membership: a Bug reported by a lead or a product team member is never a developer customer Bug. The agent fills `<people[].account_id>` with every `account_id` in the config `people[]`, comma-separated.
 - Assigned Bugs stay in this list: its goal is the NEW and customer evidence the priority queue ranks with, which matters for an assigned Bug too, and a triage comment on an assigned Bug is fine. The assignee re-read rule doesn't apply to this list.
 - Skip a Bug that already has its own marker, and a Bug with a `Relates` link to a Support ticket that carries a marker (it already has linked evidence). This keeps Bugs that a triage filed from being triaged again.
 - They are team tickets: skip the requirements checks and the link search. The investigator runs only the `new` determination and the customers step, with the usual evidence and patient data rules, and the marker is `investigated` or `needs-human`. They exist so that the priority skill can place a developer's customer-facing Bug in bucket 1 or 2.
 - The implicated repo and file for the `new` determination come from, in this order: (1) the Bug's own text, components, links, and fix version; (2) its `Relates`-linked tickets; (3) a cause search by the investigator, limited to the repos in the Bug's components or in `product_repos` for its product (code search and recent commits, with the same read tools). When none of them yields a repo and file, the value is `new=unknown` with the reason `no code implicated`.
-- The marker, link, and patient data rules apply to them the same way as to QA regression Bugs, and a triage comment on one of them doesn't count as modifying it (see "Support Ticket Triage" in `steering/blue-jira.md`).
+- The marker and patient data rules apply to them the same way as to QA regression Bugs. No link search runs for them, but a triage comment or link that the orchestrator adds to one of them doesn't count as modifying it (see "Support Ticket Triage" in `steering/blue-jira.md`).
 
 Merge the kept Support tickets, the QA regression candidates, and the developer customer Bug candidates into one list and sort it by `created`, oldest first, so old tickets are not starved. Take the first `limits.max_tickets` of the merged list, and investigate at most `limits.max_investigations` of them. Report how many of the merged list were left over as not reached. The assignee re-read rule above applies to the Support and QA regression lists.
 

@@ -20,7 +20,7 @@
 | `people[]` | `alias`, `role`, `account_id` | Matches a reporter's account ID to a lead or product team member |
 | `customer_classes[]` | `id`, `rank`, `criteria[]` | Classes a customer is matched to, and whether a single one is a priority |
 | `multi_customer_signals` | `state_field`, `labels[]` | Field and labels that mean several customers |
-| `product_repos` | option ID to repo list | Repos per Product and Feature option, empty when unknown |
+| `product_repos` | option ID to repo list | Repos per Product and Feature option, empty when unknown. Every list is empty today, so the cause search for a Bug with no components can use only its text and links. Filling `product_repos` improves the `new` value for those Bugs |
 | `regression_env` | `context`, `namespaces[]`, `flux_repo`, `tf_repo`, `config_repo` | The nonprod QA environment checked for an `ENVIRONMENT_ISSUE` |
 | `priority.exclude_summary_prefixes` | non-empty strings | Summary prefixes of the release review Support tickets that the triage candidates and the priority queue leave out. Generic review names only, never a person, customer, or ticket-specific text |
 | `limits.max_tickets`, `.max_investigations` | integers | Per-run caps |

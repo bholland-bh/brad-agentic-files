@@ -25,10 +25,10 @@ A customer item is one of:
 
 - a customer support request: a Support ticket reported by someone outside `groups.blue`;
 - a customer production issue: a Bug whose counting marker (see below) sits on such a Support ticket;
-- a developer customer Bug: a BLUE Bug reported by a member of `groups.dev` whose summary, description, or comments name an affected customer in production, found with the same rules as in [Customers](#customers);
+- a developer customer Bug: a BLUE Bug reported by a member of `groups.dev` who is not in `people[]`, whose summary, description, or comments name an affected customer in production, found with the same rules as in [Customers](#customers);
 - a QA customer Bug: a BLUE Bug reported by a member of `groups.qa` that names an affected customer in production and whose counting marker says `new=yes`.
 
-A Bug reported by a member of `groups.qa` is a customer item only through the last rule. With `new=no`, `new=unknown`, or no marker, on itself or on a linked Support ticket, it goes to bucket 4, never bucket 3. A Bug from a lead or a product team member that is not linked to a marked customer Support ticket is not a customer item: it goes to bucket 5 or 6 as that person's request.
+A Bug reported by a member of `groups.qa` is a customer item only through the last rule. With `new=no`, `new=unknown`, or no marker, on itself or on a linked Support ticket, it goes to bucket 4, never bucket 3. A `people[]` role wins over `groups.dev` membership: a Bug from a lead or a product team member is never a developer customer Bug, even when that person is also in `groups.dev`. Unless it is linked to a marked customer Support ticket, it is not a customer item and goes to bucket 5 or 6 as that person's request.
 
 Buckets 1 to 3 hold customer items only.
 
