@@ -19,7 +19,7 @@ Inputs come from the task. Never guess them.
 | -- | -- | -- |
 | `mode` | `triage` or `priority` | Required |
 | `drafts` | The triage report sections and the investigation reports | `triage` only, required. Each item keeps its number: `<n>a`, `<n>b`, `<n>c` |
-| `ranking` | The ranking table of a `blue-kc-priority` `classify` run | `priority` only. Its rows with `status` `new` or `changed` are the changed classifications |
+| `ranking` | The ranking of a `blue-kc-priority` `classify` run: full rows for `new` and `changed` items, compact rows (`key \| bucket \| priority \| created \| updated`) for `unchanged` ones | `priority` only. The full rows are the changed classifications |
 | `releases:` | The release table block | In `triage` mode optional: without it, `new=unknown (release table missing)` is an allowed value. In `priority` mode, the newly built table to check, when the request has one |
 | `date` | `YYYY-MM-DD` | Optional. The date the markers should carry, and in `priority` mode the date for the cutoff. Without it, use today's date |
 
@@ -86,7 +86,7 @@ Every draft:
 
 ## Priority Mode
 
-Check only the changed classifications (the `ranking` rows with `status` `new` or `changed`) and the `releases:` block, against the `blue-priority` skill, `references/release-table.md`, and the config. Name each item by its rank and key.
+Check only the changed classifications (the full `ranking` rows, with `status` `new` or `changed`, apart from rows whose reason starts with `read failed`) and the `releases:` block, against the `blue-priority` skill, `references/release-table.md`, and the config. Name each item by its key. The whole-table checks (duplicate keys, sort order) use every row, full and compact.
 
 Steps:
 
@@ -99,17 +99,17 @@ Classification checks:
 
 - The bucket follows from the cited facts by the first-match order in "Buckets": a customer item in production, NEW only from a counting marker that says `new=yes`, the customer count or class, the reporter account ID against `people[]`, the group membership, and the reporter precedence (a `lead` or `product` role over `groups.qa`, which is over `groups.dev`).
 - Buckets 5 and 6 only for a reporter whose account ID is in `people[]` with the role `lead` (bucket 5) or `product` (bucket 6).
-- No key appears twice in `ranking`.
-- Within each bucket, rows are sorted by Jira priority, then oldest created first.
+- Whole table: no key appears twice in `ranking`, and within each bucket the rows are sorted by Jira priority, then oldest created first. Report a failure against the item `table`, not against one row.
 - No row is an Epic, a Done item, outside the scope JQL, or a Support ticket whose summary starts with a `priority.exclude_summary_prefixes` entry.
-- For every changed row in bucket 1 or 2, re-read each cited span live (`getJiraIssue`, `listJiraIssueComments`) and confirm its `affected` tag. Judge each customer's class yourself against the `customer_classes` criteria, and accept a `public knowledge` basis only for `national_pharmacy_chain` or `federal_health_system`. A bare two-letter state code must be `state_agency`. Confirm the distinct count of `affected` customers. When you disagree, the result is `drop`: the item moves down one bucket with the reason `customer class unconfirmed`.
+- For every changed row in bucket 1 or 2, re-read each cited span live (`getJiraIssue`, `listJiraIssueComments`) and confirm its `affected` tag. Judge each customer's class yourself against the `customer_classes` criteria, and accept a `public knowledge` basis only for `national_pharmacy_chain` or `federal_health_system`. A bare two-letter state code must be `state_agency`. Confirm the distinct count of `affected` customers.
+- `drop` is only for a bucket 1 row whose `priority` class or whose count of several customers you can't confirm: the row moves to bucket 2 with the reason `customer class unconfirmed`. Every other disagreement, in either direction, is `reject`. A bucket 2 row with the reason `customer unnamed` is never dropped.
 - No patient name or PHI in any row: patient names must be `Patient A`, `Patient B`, in order of first appearance.
 
 Release table checks, when the request has a `releases:` block:
 
 - Pick 3 calendar rows at random. For a `release-list` row, `get_file_contents` on `<release_management.deploy_list_dir>/<version>.txt` in `release_management.repo` on `release_management.ref` returns the row's blob SHA. For a `jira-fixversion` row, the fixVersion search returns the components the table used.
 - For each of those rows, each repo whose window rows name its version is in that version's deploy list, or among its fixVersion components on the fallback.
-- For each of those rows, the PROD date matches the `searchConfluence` excerpt (`ancestor = <folder id>`) or, for `date: jira`, the Jira version `releaseDate`. Read no page body.
+- For each of those rows, the PROD date matches the `searchConfluence` excerpt (`ancestor = <folder id>`) or, for `date: jira`, the `releaseDate` of that version in the `fixVersions` of a `fixVersion = "<v>"` search. Read no page body.
 - Each repo row's window versions are its newest 2 versions within the lookback, newest PROD date first, and its base follows "Per repo" in the reference.
 - Every row and warning cites only `release_management.repo` and `release_management.deploy_list_dir`, and holds no person or customer name.
 
@@ -146,13 +146,13 @@ Keep the whole reply under 20,000 characters, in this order:
 
    `item` is `<n>a`, `<n>b`, or `<n>c`, `result` is `pass` or `reject`, and `rule` names the check above. A rejected link list names each rejected target.
 
-   In `priority` mode, one row per changed classification and per checked release row:
+   In `priority` mode, rows only for the changed classifications, the checked release rows, and any failed whole-table check, never for an unchanged row:
 
    ```text
    | item | key or version | result | rule | reason |
    ```
 
-   `item` is `rank <n>` or `release <version>`, and `result` is `pass`, `reject`, or `drop` (classifications only). A `drop` row names the bucket the item moves to.
+   `item` is the key, `release <version>`, or `table`, and `result` is `pass`, `reject`, or `drop` (bucket 1 classifications only). A `drop` row names bucket 2. Keep each reason to one line of at most 120 characters, with no customer or patient names.
 
 3. Rejected items, grouped by the run that produced them (triage, investigation, or priority), with what must change.
 
@@ -167,5 +167,5 @@ Finish with exactly one verdict line, on its own and with nothing after it. In `
 In `priority` mode:
 
 - `PRIORITY_VERIFIED` when every row is `pass` or `drop`.
-- `PRIORITY_REJECTED` when any row is rejected, naming the ranks and versions in the per-item table.
+- `PRIORITY_REJECTED` when any row is rejected, naming the keys, versions, or `table` in the per-item table.
 - `VERIFY_FAILED` when the skills, the config, or a required read can't be loaded, or an input is missing, with the reason.

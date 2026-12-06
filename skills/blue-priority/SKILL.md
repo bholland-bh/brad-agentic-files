@@ -91,7 +91,8 @@ rank | key | summary | bucket | reason (at most 120 characters) | evidence
 ```
 
 - **Unattended.** Never ask a question. On a failure, the orchestrator keeps the last ranking and marks it `stale since <time>`.
-- **Verification.** The verifier checks every changed classification (each new or reclassified row), not a sample, plus 3 random calendar rows of a rebuilt release table. A customer class it can't confirm drops the item one bucket with the reason `customer class unconfirmed`. A rejected row keeps its previous bucket and is marked `unverified`.
+- **Changed rows.** A row is `new` when the item had no row in the last ranking, and `changed` only when its bucket or its basis (the NEW marker value, the affected customer count, and the customer class rank) differs from that row. Every other row is `unchanged`, also on a full pass.
+- **Verification.** The verifier checks every changed row, not a sample, plus 3 random calendar rows of a rebuilt release table. A bucket 1 row whose `priority` class or customer count it can't confirm drops to bucket 2 with the reason `customer class unconfirmed`. Every other disagreement is a rejection: the row keeps its previous bucket, is marked `unverified`, and keeps its previous `updated` time, so the next run reclassifies it. A bucket 2 row with the reason `customer unnamed` is never dropped.
 
 ## Verdicts
 
