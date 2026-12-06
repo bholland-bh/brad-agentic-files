@@ -11,7 +11,7 @@ One section per ticket, numbered from 1 in the order the tickets were checked (o
    Requirements: passed | missing <item>, <item> | skipped (team reporter)
    PHI: none | found in <where> (value not repeated)
    Customers: <n|unknown> (<class ids>)
-   Outcome: CONFIRMED_BUG | NOT_A_BUG | ENVIRONMENT_ISSUE (<flux|cluster pods|tf|config>) | NEEDS_HUMAN
+   Outcome: CONFIRMED_BUG | NOT_A_BUG | ENVIRONMENT_ISSUE (<flux|cluster pods|tf|config>) | NEEDS_HUMAN | n/a (already a Bug)
    Evidence: <repo>@<sha>:<file>:<line>; <log query and counts>
    new=<yes|no|unknown> (<release or reason>)
    <n>a comment: <the full proposed comment, ending with the marker line and the KiroCrew line>
@@ -22,6 +22,7 @@ One section per ticket, numbered from 1 in the order the tickets were checked (o
 - `<n>a` is always proposed. `<n>b` appears only when there are links to propose, and `<n>c` only for `CONFIRMED_BUG`.
 - Patient data is anonymized everywhere in the report (`Patient A`), and customer names may appear.
 - A team-reported ticket keeps its `PHI:` line, because the PHI check applies to every ticket.
+- A developer customer Bug shows `Requirements: skipped (team reporter)`, `Outcome: n/a (already a Bug)`, its `Customers:` line, and its `new=` line (with `no code implicated` as the reason when no repo and file were found), proposes only `<n>a`, and its marker is `investigated` or `needs-human`. The list skips Bugs that already carry a marker or link to a marked Support ticket.
 - After the tickets, give how many tickets of the merged list (Support tickets, QA regressions, and developer customer Bugs) were left over because of `limits` and list them, then any warning, such as a missing release notes folder.
 
 ## Verdicts
@@ -31,7 +32,7 @@ One section per ticket, numbered from 1 in the order the tickets were checked (o
 | `SUPPORT_TRIAGE_READY` | triage | At least one ticket checked, actions proposed |
 | `NO_UNTRIAGED_TICKETS` | triage | The candidate queries (unassigned Support tickets, QA regressions, and developer customer Bugs) found nothing to triage |
 | `SUPPORT_TRIAGE_FAILED` | triage | A required read failed, with the reason |
-| `INVESTIGATION_READY` | investigation | Each ticket has an outcome and its evidence |
+| `INVESTIGATION_READY` | investigation | Each ticket has an outcome (`n/a (already a Bug)` for a developer customer Bug) and its evidence |
 | `INVESTIGATION_FAILED` | investigation | The investigation could not run, with the reason |
 | `TRIAGE_VERIFIED` | verification | The proposed actions match the evidence and the rules |
 | `TRIAGE_REJECTED` | verification | An action breaks a rule or lacks evidence, with the action number |

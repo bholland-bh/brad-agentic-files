@@ -55,7 +55,7 @@ When a PR is opened against a ticket, do all of the following:
 
 ## Support Ticket Triage
 
-These rules apply when an agent triages a BLUE Support ticket, or a BLUE Bug reported by the QA group that the triage handles as a QA regression (the `blue-support-triage` skill).
+These rules apply when an agent triages a BLUE Support ticket, a BLUE Bug reported by the QA group that the triage handles as a QA regression, or a developer-filed BLUE Bug that the triage handles as a developer customer Bug (the `blue-support-triage` skill).
 
 - A triage comment or an issue link on one of these tickets doesn't count as modifying it, so it doesn't trigger the Product and Feature rule.
 - Never fill an empty `customfield_10311` on a Support ticket. A missing product is a requirements finding for the comment. Set the field on the Bug that a triage creates instead.

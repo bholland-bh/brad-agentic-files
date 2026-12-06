@@ -63,7 +63,7 @@
       "id": "federal_health_system",
       "rank": "priority",
       "criteria": [
-        "a federal government health system that runs health facilities in many states",
+        "a government health system, federal or otherwise national, that runs health facilities across many states",
         "a federal department that does not run health facilities does not count and falls in other",
         "a bare two-letter state code never means a federal health system"
       ]

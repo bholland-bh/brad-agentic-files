@@ -16,7 +16,7 @@
 | `release_management.deploy_list_dir` | relative path | Folder of the deploy list files |
 | `release_management.deploy_list_file_pattern` | regex | Deploy list file name, group 1 is the release version |
 | `branch_pattern` | regex | Release branch name, group 1 is the version, group 2 a hotfix suffix |
-| `groups.blue`, `.qa`, `.dev` | Jira group names | Which tickets are team-reported and skip the required-items and extracts checks (`groups.blue`), QA regressions, and the developer bucket |
+| `groups.blue`, `.qa`, `.dev` | Jira group names | Which tickets are team-reported and skip the required-items and extracts checks (`groups.blue`), QA regressions, the developer bucket, and the developer customer Bug list |
 | `people[]` | `alias`, `role`, `account_id` | Matches a reporter's account ID to a lead or product team member |
 | `customer_classes[]` | `id`, `rank`, `criteria[]` | Classes a customer is matched to, and whether a single one is a priority |
 | `multi_customer_signals` | `state_field`, `labels[]` | Field and labels that mean several customers |
