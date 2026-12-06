@@ -106,6 +106,7 @@ skills/                   # skills installed with npx skills (not by install.sh)
     config/blue-triage.json # anonymized config, schema v2: page, folder, field, option, and label IDs, group names, aliased people with account IDs, customer classes, release management repo, regression environment, limits
     references/config.md  # config schema, the anonymized rules, and the yearly folder ID step
     references/report.md  # triage report format, numbered actions, and verdict names
+    references/deployed-versions.md # nonprod app_version_total metric: labels, branch forms, queries, and how the investigator uses it
   blue-priority/          # BLUE priority queue procedure (read-only, no Jira writes)
     SKILL.md              # scope JQL, eight buckets, customer counting, incremental runs, artifact output, verdict names
     references/release-table.md # release table sources, algorithm, flags, NEW algorithm, and hard rules

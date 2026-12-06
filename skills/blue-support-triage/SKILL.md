@@ -82,6 +82,8 @@ For a ticket that passed the requirements check, or a QA regression, find the ca
 | `ENVIRONMENT_ISSUE` | QA regressions only: the part of the regression environment at fault, one of flux (`regression_env.flux_repo`), cluster pods (`regression_env.context` and `namespaces`), tf (`regression_env.tf_repo`), or config (`regression_env.config_repo`) |
 | `NEEDS_HUMAN` | Breadcrumbs: the repos and files read, and the queries tried with their counts |
 
+For a QA regression, check which version the regression environment runs with the nonprod `app_version_total` metric, and compare its `git_branch` with the release table before you choose `ENVIRONMENT_ISSUE`. The queries, the branch forms, and what to cite are in [references/deployed-versions.md](references/deployed-versions.md). That metric is nonprod evidence only and never proves a production deploy.
+
 Set `new` from the release table in the `blue-priority` skill: `new=yes` when the cause shipped in a release inside the window, `new=no` when it shipped before it, and `new=unknown` with the table's reason otherwise.
 
 ## Draft the Bug

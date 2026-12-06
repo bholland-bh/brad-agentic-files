@@ -78,6 +78,10 @@ For each implicated repo that has window rows:
 - `new=no` when code was implicated and nothing changed in any window version.
 - `new=unknown` otherwise, with one of these reasons: no code implicated, `no-release-in-window`, `branch-missing`, or a fallback version with no branch.
 
+## Nonprod cross-check
+
+The nonprod Grafana metric `app_version_total` can confirm that a `release/<version>` branch is actually running in nonprod. It is reported as evidence `nonprod-running` next to the deploy-list evidence. It never changes the `new` value, never adds a deploy-list row, and never proves a production deploy. The priority agent has no Grafana tools: the investigator runs the check and reports it in its triage output, which the orchestrator stores with the triage comment or report. The priority agent can read it only from a later run's triage result, or not at all when no triage ran. The queries and rules are in [deployed-versions.md](../../blue-support-triage/references/deployed-versions.md).
+
 ## Hard rules
 
 - A branch alone never proves a deploy.
