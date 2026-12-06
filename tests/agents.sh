@@ -628,6 +628,8 @@ check_shell_rules "$TEST_AGENT" '[
   "mise exec -- bats /etc/passwd",
   "mise exec -- bats -f x tests/a.bats",
   "mise exec -- bats",
+  "mise exec -- bash tests/a.bats",
+  "CI=true mise exec -- bash tests/a.bats",
   "mise exec -- mise use -g node",
   "CI=true mise exec -- bats ../x.bats",
   "CI=true mise exec -- bats tests/x.bats; rm -rf /",
