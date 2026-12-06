@@ -1860,9 +1860,13 @@ for anchor in "Test Quality" "Mutation Check" 'not checked (cap)' 'not checked (
 done
 grep -qF "mutation check table" "$PROMPT_DIR/blue-kc-pipeline.md" 2>/dev/null \
   || missing_quality+="$PROMPT_DIR/blue-kc-pipeline.md has no 'mutation check table' anchor"$'\n'
+# An entry is file:line, the line's code text, and the reason, and approval attaches to the code text, not the number, so the
+# 'code text' anchor must stay in every file that writes, checks, matches, or publishes an entry.
 for file in "$STEERING_DIR/tests.md" "$PROMPT_DIR/blue-kc-dev.md" "$PROMPT_DIR/blue-kc-test.md" "$PROMPT_DIR/blue-kc-pipeline.md" "$PROMPT_DIR/blue-kc-reviewer.md" "$PROMPT_DIR/blue-kc-publisher.md" "$PROMPT_DIR/blue-kc-ci-reviewer.md"; do
-  grep -qF -- "Uncoverable lines" "$file" 2>/dev/null \
-    || missing_quality+="$file has no 'Uncoverable lines' anchor"$'\n'
+  for anchor in "Uncoverable lines" "code text"; do
+    grep -qF -- "$anchor" "$file" 2>/dev/null \
+      || missing_quality+="$file has no '$anchor' anchor"$'\n'
+  done
 done
 # Only lines the user approved are left out of the coverage requirement: the stages that apply that rule must say so.
 for file in "$STEERING_DIR/tests.md" "$PROMPT_DIR/blue-kc-pipeline.md" "$PROMPT_DIR/blue-kc-test.md" "$PROMPT_DIR/blue-kc-ci-reviewer.md" "$PROMPT_DIR/blue-kc-publisher.md"; do
