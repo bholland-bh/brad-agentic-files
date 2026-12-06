@@ -328,7 +328,7 @@ flowchart TD
     Classify -- PRIORITY_REPORT_FAILED --> Stale[Keep the last ranking, mark it stale since t,<br/>notify once per failure streak]
     Classify -- PRIORITY_REPORT_READY --> GH{GitHub reads only in the<br/>release management repo and folder?}
     GH -- no --> Stale
-    GH -- yes --> VC[blue-kc-triage-verifier<br/>mode priority, the changed rows]
+    GH -- yes --> VC[blue-kc-triage-verifier<br/>mode priority: scope JQL once,<br/>key list, short rows, changed rows]
     VC --> Merge[pass stays, drop moves bucket 1 to 2,<br/>a rejected row or a short row with a new bucket<br/>keeps its whole previous row as unverified]
     Merge --> Write[artifact_update: ranking, changes, footer]
     Write --> Notify{New bucket 1 key or<br/>top 5 changed?}
@@ -342,6 +342,7 @@ flowchart TD
 - The GitHub read check runs after both priority runs. A `release-table` run that fails it is handled like `PRIORITY_REPORT_FAILED`: the old block is kept.
 - A rejected or `read failed` row keeps its previous `updated` time, so the next run tries it again, at most 5 retried rows per run, until 3 failures in a row mark it `unverified (retry limit)`.
 - The agent sends at most 15 full rows, fewer when the report would pass 20,000 characters, so filling an empty queue takes several runs.
+- The verifier checks the agent's key list against its own scope query. After a `table` rejection or `VERIFY_FAILED`, nothing is marked removed.
 - A release that goes to PROD shifts the windows only at the next rebuild (the first run after 06:00, or a table older than 24 hours).
 - A `classify` run that didn't follow a rebuild makes the one deploy list folder listing of the run. When a fallback version now has a file, the orchestrator sets `deploy lists pending:`, and the next run rebuilds the table.
 - The "Support Triage" section reads the same `releases:` block from the priority queue artifact.
