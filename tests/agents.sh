@@ -2687,8 +2687,12 @@ priority_anchor_problems() { # priority_anchor_problems <src dir> <prompt dir> <
     'has no `ref` argument'; do
     grep -qF -- "$anchor" "$3" 2>/dev/null || echo "$3 has no '$anchor' anchor"
   done
-  grep -qF -- 'runs the scope JQL once' "$2/blue-kc-triage-verifier.md" 2>/dev/null \
-    || echo "$2/blue-kc-triage-verifier.md has no 'runs the scope JQL once' anchor"
+  for anchor in 'runs the scope JQL once' 'isLast: true' 'never cap them'; do
+    grep -qF -- "$anchor" "$2/blue-kc-triage-verifier.md" 2>/dev/null \
+      || echo "$2/blue-kc-triage-verifier.md has no '$anchor' anchor"
+  done
+  grep -qF -- 'never left out' "$2/blue-kc-priority.md" 2>/dev/null \
+    || echo "$2/blue-kc-priority.md has no 'never left out' anchor"
   grep -qF -- 'cron by hand' "$4" 2>/dev/null || echo "$4 has no 'cron by hand' anchor"
 }
 priority_anchors="$(priority_anchor_problems "$AGENT_SRC_DIR" "$PROMPT_DIR" "$PROMPT_DIR/blue-kc-orchestrator.md" "$README_FILE")"
