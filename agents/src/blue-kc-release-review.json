@@ -582,6 +582,8 @@
           "kubectl * cp *",
           "kubectl * --raw*",
           "kubectl *secret*",
+          "kubectl *Secret*",
+          "kubectl *SECRET*",
           "kubectl * --kubeconfig*",
           "kubectl * --token*",
           "kubectl * --as*",
@@ -600,6 +602,78 @@
           "kubectl * cordon*",
           "kubectl * taint*",
           "kubectl --context *'* get *"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "kubectl --context * * get *"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "kubectl *#*",
+          "kubectl *\t*",
+          "kubectl *\u000b*",
+          "kubectl *\f*",
+          "kubectl *  *"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "kubectl * -o=*",
+          "kubectl *-file=*",
+          "kubectl *templatefile*"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "kubectl --context * --b*",
+          "kubectl --context * --c*",
+          "kubectl --context * --d*",
+          "kubectl --context * --e*",
+          "kubectl --context * --f*",
+          "kubectl --context * --g*",
+          "kubectl --context * --h*",
+          "kubectl --context * --i*",
+          "kubectl --context * --j*",
+          "kubectl --context * --k*",
+          "kubectl --context * --l*",
+          "kubectl --context * --m*",
+          "kubectl --context * --n*",
+          "kubectl --context * --o*",
+          "kubectl --context * --p*",
+          "kubectl --context * --q*",
+          "kubectl --context * --r*",
+          "kubectl --context * --s*",
+          "kubectl --context * --t*",
+          "kubectl --context * --u*",
+          "kubectl --context * --v*",
+          "kubectl --context * --w*",
+          "kubectl --context * --x*",
+          "kubectl --context * --y*",
+          "kubectl --context * --z*",
+          "kubectl --context * -s*",
+          "kubectl --context * -v*",
+          "kubectl --context * -f*",
+          "kubectl --context * -k*",
+          "kubectl --context * -R*",
+          "kubectl --context * -L*",
+          "kubectl --context * -w*",
+          "kubectl --context * -As*",
+          "kubectl --context * -Av*",
+          "kubectl --context * -Af*",
+          "kubectl --context * -Ak*",
+          "kubectl --context * -AR*",
+          "kubectl --context * -AL*",
+          "kubectl --context * -Aw*"
         ],
         "effect": "deny"
       },
