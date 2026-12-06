@@ -82,6 +82,8 @@ flowchart TD
 
 A `NEEDS_CHANGES` or `SECURITY_FINDINGS` verdict sends the work back to `blue-kc-dev` (see [Fix loops](#7-fix-loops)).
 
+`blue-kc-dev` runs the mutation check on the tests it added and reports a mutation check table (see the steering `tests.md`). `blue-kc-orchestrator` passes the table to `blue-kc-reviewer`, which checks it against the steering instead of rerunning it. The rules are unverified until the first pipeline run.
+
 ## 5. Test and publish (stages 5-6)
 
 ```mermaid
@@ -174,6 +176,8 @@ flowchart LR
     Test --> Pub
     Pub --> CI[blue-kc-ci-reviewer<br/>full PR only, lists open CodeRabbit threads]
 ```
+
+This path has no reviewer, so `blue-kc-orchestrator` checks `blue-kc-dev`'s report itself. When tests changed and the report has no mutation check table, it stops before `blue-kc-publisher` and sends the work back to `blue-kc-dev`.
 
 ## 9. Gates
 

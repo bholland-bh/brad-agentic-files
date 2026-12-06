@@ -233,6 +233,17 @@ The publisher can still put a local file into public GitHub text: `add_issue_com
 - **Python version.** KiroCrew runs the script with its bundled Python 3.12 (`run_script_sandboxed` in the installed `kiro_crew/cron_script.py` reads the file and runs it under `sys.executable`, checked by reading the code). The PEP 723 block at the top of `crons/ci_watch.py` is comments only and records that 3.12 floor. The cron is not run with `uv run`: `kiro_crew` comes from the KiroCrew host, and the file has no `__main__`. The unit tests stub `kiro_crew` and run on the Python in `.python-version`.
 - **No agent spec change.** `blue-kc-orchestrator` has every tool, and the triage agents keep their `kirocrew-cron/*` denies. Whether the orchestrator chat can load the `kirocrew-cron` tools is unconfirmed until the first run.
 
+## Test quality and the mutation check
+
+Coverage shows which lines ran, not whether a test would notice a bug. Code that tests execute but never check is pseudo-tested code. The rules in `steering/tests.md` ("Test Quality" and "Mutation Check") aim to stop it, and they apply to every agent in every repo.
+
+- **Terms.** A mutant is a small deliberate break in the changed code. A test kills a mutant by failing. A mutant that every test passes on is a surviving mutant, and it means the tests don't check that behavior.
+- **No tool is named.** The repo's own mutation tool, if it configures one, is discovered from `AGENTS.md`, the README, the build files, or CI, the same way `blue-kc-dev` finds linters. Without one, `blue-kc-dev` makes the breaks by hand.
+- **Who does what.** `blue-kc-dev` writes the tests and runs the check after its last commit, then reports a table. `blue-kc-reviewer` is read-only, so it checks that evidence against the steering and doesn't rerun anything. `blue-kc-test` confirms the new tests ran, using their names from `blue-kc-dev`'s report. `blue-kc-publisher` puts the result in the PR body.
+- **Rules against gaming the check.** Each mutant must change a line the diff added or edited, must still compile and load, and covers one changed behavior, with at most 5 per run. Every new test must kill at least one mutant, and a test that kills none gets fixed or deleted. A mutant is never committed, and `git status --porcelain` must print nothing afterward.
+- **Small-change path.** That path has no reviewer. When tests changed and `blue-kc-dev`'s report has no mutation check table, `blue-kc-orchestrator` stops before `blue-kc-publisher` and sends the work back to `blue-kc-dev`.
+- **Unverified.** None of this has run in a pipeline yet. Whether agents follow the steps, and whether the reviewer's check catches a weak table, is unverified until the first pipeline run. `tests/agents.sh` only checks that the anchors stay wired together.
+
 ## blue and blue-planner
 
 `blue` and `blue-planner` are plain Kiro CLI agents. They exist next to the `blue-kc*` agents for sessions outside KiroCrew, where the user plans with `blue-planner`, approves the plan, and then works with `blue`. They have no `crew` block, don't use `spawn_run`, and have no `QUESTIONS`, `PLAN_READY`, `IMPLEMENTED`, or `BLOCKED` verdict lines. `tests/agents.sh` checks that neither has a `crew` key.
