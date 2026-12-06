@@ -1,9 +1,13 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.12"
+# dependencies = []
+# ///
 """Find flaky and always-failing tests from the Codecov test analytics REST API.
 
-Standard library only, written for Python 3.9 and run as `/usr/bin/python3 -I` (isolated mode, no
-local imports). Reads CODECOV_API_TOKEN from the environment, never prints it, and writes nothing to
-disk. Progress lines (repository name cut to 40 characters and failure count, never a test name) go
+Standard library only, run as `uv run --no-config --script` (PEP 723 metadata above: Python 3.12 or
+later, no dependencies to install). Reads CODECOV_API_TOKEN from the environment, never prints it,
+and writes nothing to disk. Progress lines (repository name cut to 40 characters and failure count, never a test name) go
 to stderr: one for each of the first 40 repositories, then one for every 25th, at most 60 in all,
 and a final `scanned <n> repositories`. The report is printed only at the end. A run was measured
 once against the live API at about 3 minutes for the largest repository and about 9 minutes for the
@@ -94,7 +98,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 # ---------------------------------------------------------------------------
 
 def parse_ts(value):
-    """Parse an ISO-8601 UTC timestamp such as 2026-11-25T22:48:27.062298Z (Python 3.9 safe)."""
+    """Parse an ISO-8601 UTC timestamp such as 2026-11-25T22:48:27.062298Z."""
     text = str(value).strip()
     if text.endswith("Z"):
         text = text[:-1]

@@ -6,13 +6,37 @@ lockfile_version = 4
 version = "1.0.0"
 backend = "pipx:mdformat"
 specifiers = ["latest"]
+uv = { path = ".mise/locks/pipx-mdformat/1.0.0", digest = "sha256:c03228748322d6f1d249813786ae3323f52ffdbcf8fabe3375c32a7f12cc534d" }
 
 [[tools."pipx:yamlfix"]]
 version = "1.19.1"
 backend = "pipx:yamlfix"
 specifiers = ["latest"]
+uv = { path = ".mise/locks/pipx-yamlfix/1.19.1", digest = "sha256:3e5038afcea0f47cc22e0b064cc8d4d8ca7e7ce92ab8a4d869e244ba87ed1f46" }
+
+[[tools.python]]
+version = "3.12.16"
+backend = "core:python"
+specifiers = ["3.12"]
+
+[tools.python."platforms.macos-arm64"]
+checksum = "sha256:36a3944fac60849b70a557f7b3ae6bbe71ffd8776a903b836e9517067de83f65"
+url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.12.16+20261201-aarch64-apple-darwin-install_only_stripped.tar.gz"
+provenance = "github-attestations"
+
+[[tools.uv]]
+version = "0.13.13"
+backend = "aqua:astral-sh/uv"
+specifiers = ["latest"]
+
+[tools.uv."platforms.macos-arm64"]
+checksum = "sha256:9e859ab62a9ad9a37ad8f33bb6982fd1529f1d6cd166355b77eb30fec703a5e5"
+url = "https://github.com/astral-sh/uv/releases/download/0.13.13/uv-aarch64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/astral-sh/uv/releases/assets/832743768"
+provenance = "github-attestations"
 
 [[tools.yamllint]]
 version = "1.38.0"
 backend = "pypi:yamllint"
 specifiers = ["latest"]
+uv = { path = ".mise/locks/yamllint/1.38.0", digest = "sha256:220ab4bff36b96cc1d2abfe9a532116d9695e9460a710167cc59be6fb88732d8" }

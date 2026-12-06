@@ -1,6 +1,6 @@
 """Unit tests for skills/flaky-tests/scripts/flaky_tests.py. Synthetic data only, no network.
 
-Run: /usr/bin/python3 -m unittest discover -s tests -p 'test_*.py'
+Run: mise run unit
 """
 import copy
 import datetime
@@ -91,7 +91,7 @@ class FakeApi(object):
 
 def http_error(code, retry_after=None, body=None):
     headers = {"Retry-After": retry_after} if retry_after else {}
-    # Give the error a body, as a real response has. Without one, Python 3.9 raises KeyError from close().
+    # Give the error a body, as a real response has. Without one, close() raises KeyError on some Python versions.
     return urllib.error.HTTPError("https://api.codecov.io/x", code, "err", headers, body or io.BytesIO(b""))
 
 

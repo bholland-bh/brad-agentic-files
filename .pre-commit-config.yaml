@@ -34,7 +34,7 @@ repos:
         files: ^(agents|tests|crons|docs)/|^install\.sh$
       - id: flaky-tests-unit
         name: python unit tests
-        entry: /usr/bin/python3 -m unittest discover -s tests -p 'test_*.py'
+        entry: mise run unit
         language: system
         pass_filenames: false
-        files: ^(skills/flaky-tests|crons|tests)/
+        files: ^(skills/flaky-tests|crons|tests)/|^(mise\.toml|\.python-version)$

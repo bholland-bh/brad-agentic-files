@@ -1,3 +1,7 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = []
+# ///
 """Watch the checks of one pull request head and wake the pipeline chat once.
 
 A no-LLM KiroCrew script cron. Every run reads the pull request and its checks with `gh` and stays
@@ -24,9 +28,11 @@ The message holds counts only, never a check name: a name comes from outside thi
 read as instructions in the message that wakes the pipeline chat. The woken orchestrator runs
 blue-kc-ci-reviewer, which reads the live names.
 
-Needs `gh` signed in. Installed by install.sh into ~/.kiro/crew/crons. Keep the syntax Python 3.9
-compatible and use only the standard library plus kiro_crew.cron_script: the unit tests run on the
-system Python.
+Needs `gh` signed in. Installed by install.sh into ~/.kiro/crew/crons. Use only the standard library
+plus kiro_crew.cron_script. KiroCrew runs the file with its own bundled Python 3.12, and the PEP 723
+block at the top (comments only, read by no KiroCrew code) records that 3.12 floor. Don't run it with
+`uv run`: kiro_crew comes from the KiroCrew host, and the file has no `__main__`. The unit tests stub
+kiro_crew and run on the Python in .python-version.
 """
 
 from __future__ import annotations

@@ -79,7 +79,7 @@
     },
     "shell": {
       "allowedCommands": [
-        "/usr/bin/python3 -I ~/\\.agents/skills/flaky-tests/scripts/flaky_tests\\.py( --(owner|repos|days|max-commits|min-always-fail|top|format)( [A-Za-z0-9._,-]+)?| --check-auth)*"
+        "uv run --no-config --script ~/\\.agents/skills/flaky-tests/scripts/flaky_tests\\.py( --(owner|repos|days|max-commits|min-always-fail|top|format)( [A-Za-z0-9._,-]+)?| --check-auth)*"
       ],
       "denyByDefault": true
     },
@@ -121,8 +121,8 @@
       {
         "capability": "shell",
         "match": [
-          "/usr/bin/python3 -I ~/.agents/skills/flaky-tests/scripts/flaky_tests.py",
-          "/usr/bin/python3 -I ~/.agents/skills/flaky-tests/scripts/flaky_tests.py *"
+          "uv run --no-config --script ~/.agents/skills/flaky-tests/scripts/flaky_tests.py",
+          "uv run --no-config --script ~/.agents/skills/flaky-tests/scripts/flaky_tests.py *"
         ],
         "effect": "allow"
       },
@@ -159,8 +159,8 @@
           "*"
         ],
         "exclude": [
-          "/usr/bin/python3 -I ~/.agents/skills/flaky-tests/scripts/flaky_tests.py",
-          "/usr/bin/python3 -I ~/.agents/skills/flaky-tests/scripts/flaky_tests.py *"
+          "uv run --no-config --script ~/.agents/skills/flaky-tests/scripts/flaky_tests.py",
+          "uv run --no-config --script ~/.agents/skills/flaky-tests/scripts/flaky_tests.py *"
         ],
         "effect": "deny"
       },

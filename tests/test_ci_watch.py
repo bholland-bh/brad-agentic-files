@@ -1,6 +1,6 @@
 """Unit tests for crons/ci_watch.py. Synthetic data only, no network, no gh.
 
-Run: /usr/bin/python3 -m unittest discover -s tests -p 'test_*.py'
+Run: mise run unit
 """
 import importlib.util
 import json
