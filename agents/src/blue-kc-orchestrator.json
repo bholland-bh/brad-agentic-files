@@ -88,7 +88,10 @@
         "blue-kc-ci-reviewer",
         "blue-kc-flaky-triage",
         "blue-kc-renovate-triage",
-        "blue-kc-release-review"
+        "blue-kc-release-review",
+        "blue-kc-support-triage",
+        "blue-kc-support-investigator",
+        "blue-kc-triage-verifier"
       ],
       "trustedAgents": [
         "blue-kc-planner",
@@ -100,7 +103,10 @@
         "blue-kc-ci-reviewer",
         "blue-kc-flaky-triage",
         "blue-kc-renovate-triage",
-        "blue-kc-release-review"
+        "blue-kc-release-review",
+        "blue-kc-support-triage",
+        "blue-kc-support-investigator",
+        "blue-kc-triage-verifier"
       ]
     }
   },
