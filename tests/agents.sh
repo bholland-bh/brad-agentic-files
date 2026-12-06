@@ -1032,8 +1032,9 @@ check_skill_reads "$RENOVATE" "renovate-pr-triage" "renovate triage agent"
 
 # (h3) The release review agent runs read-only git, kubectl, aws, and gh commands, reads only an
 # allow list (see Reads below), and writes only its drafts and two files under /tmp/BLUE-*/.
-# The V2 regexes are the real gate for the shell (V3 `*` absorbs words), so the allow and deny
-# cases below run through both, and a second list runs through V2 only. Values are synthetic.
+# The V2 regexes are the real gate for the shell, and V3 is a backstop with possible gaps (its `*`
+# absorbs words), so the allow and deny cases below run through both, and a second list runs through
+# V2 only. Values are synthetic.
 RELEASE=agents/blue-kc-release-review.json
 RELEASE_ALLOW_CASES='[
   "git -C repos/r1 fetch origin",
@@ -1071,6 +1072,11 @@ RELEASE_ALLOW_CASES='[
   "kubectl --context ctx-a get ingresses,hpa,svc -n ns-a",
   "kubectl --context ctx-a get gitrepositories,helmcharts,kustomizations -A -o name",
   "kubectl --context ctx-a get deploy,sts,pod r1 -n ns-a -l app=r1 -o json",
+  "kubectl --context prof-a@ctx-b get pods --all-namespaces -l app=r1,tier=t1 -o name",
+  "kubectl --context ctx-a get cm config-a -n ns-a -o yaml",
+  "kubectl --context ctx-a get deploy auth-a -n ns-a -o wide",
+  "kubectl --context ctx-a get events -n ns-a",
+  "kubectl --context ctx-a get pods -o \u0027custom-columns=NAME:.metadata.name\u0027 -n ns-a -l app=r1",
   "aws --version",
   "aws --profile prof-a --region us-east-1 sqs list-queues --queue-name-prefix q --max-results 5 --output text",
   "aws sqs get-queue-url --queue-name-prefix q --query \u0027QueueUrl\u0027",
@@ -1208,6 +1214,81 @@ RELEASE_DENY_CASES='[
   "git -C repos/r1 log =(id)",
   "git -C repos/r1 log {a,b}"
 ]'
+# Hostile kubectl forms. The V2 regexes are the real gate: they fix the shape `kubectl --context <ctx> get
+# <kinds> [name] [options]` and the option list, so they refuse every case below. V3 is a defence in depth
+# backstop, not a complete gate: its `*` can absorb words, so it refuses by pattern and may still have gaps.
+# On top of the allow `kubectl --context * get *`, the verb list, and the metacharacter denies, V3 refuses:
+# - shape: a second word between `--context` and ` get ` (`kubectl --context * * get *`), so another verb, `-o`,
+#   `-n`, or `-A` can't stand before `get`, and a verb before a decoy trailing `get <kind>` is refused;
+# - comments and whitespace tricks: `#`, a tab, a vertical tab, a form feed, and two spaces in a row;
+# - output formats that read a local file: `-o=`, `-file=`, and `templatefile` (`--output` and `--template`
+#   are long options, below);
+# - connection and other options: a long option that starts with a letter other than `a` after the context
+#   (`--server`, `--user`, `--cluster`, a second `--context`, `--insecure-skip-tls-verify`, `--v`, `--output`,
+#   `--template`, `--log-file`, `--cache-dir`, `--profile`, `--filename`, and the rest), and `-s`, `-v`, `-f`,
+#   `-k`, `-R`, `-L`, `-w`, also joined to `-A` (`-As`, `-Av9`) or after a repeated `-A` (`-AAv9`);
+# - quotes: three or more single quotes, and any quote except one quoted `-o 'custom-columns=...'` value, so a
+#   quote can't split a denied word (`s'e'crets`, `--'s'erver`, `-o go-template-fil''e=`), which the shell
+#   would join again;
+# - `Secret` and `SECRET` as well as `secret`.
+# Known V3 gaps, left to V2: other mixed cases (`sEcrets`, V3 globs are case-sensitive), shell glob expansion
+# (`get secre*` or `get se[c]rets` expands to `secrets` when such a file is in the working folder, and V3 can't
+# deny a literal `*`), extra words after `get`, and unknown kinds.
+# Cases that only one V3 deny refuses, so dropping that deny fails the check: `describe pod p get pods` (shape),
+# `get pods # x` (`#`), `get pods<TAB>-n ns-a` (tab), the vertical tab and form feed forms, `get pods  -n ns-a`
+# (two spaces), `-o=json` (`-o=`), `-o go-template-file=/tmp/x` (`-file=`), `-o templatefile=/tmp/x`
+# (`templatefile`), `-s https://x` (`-s`), `--server=https://x` (`--s`), `-AAv9` (`-AA`), `get s'e'crets`
+# (a quote outside custom-columns), a custom-columns value followed by `--'s'erver=` (three or more quotes),
+# and `get Secrets` (`Secret`).
+RELEASE_KUBECTL_DENY_CASES="$(jq -n '[
+  "kubectl --context ctx-a -n ns-a delete deployments app-a get deployments",
+  "kubectl --context ctx-a -n ns-a get pods",
+  "kubectl --context ctx-a -A get pods",
+  "kubectl --context ctx-a -o yaml get pods",
+  "kubectl --context ctx-a -o go-template-file=/tmp/x get pods",
+  "kubectl --context ctx-a get pods # x",
+  "kubectl --context ctx-a -n ns-a top pods # get pods",
+  "kubectl --context ctx-a\tdescribe\tpods get pods",
+  "kubectl --context ctx-a get pods\t-n ns-a",
+  "kubectl --context ctx-a get pods  -n ns-a",
+  "kubectl --context ctx-a\u000bdescribe get pods",
+  "kubectl --context ctx-a\u000cdescribe get pods",
+  "kubectl --context ctx-a get pods\r",
+  "kubectl --context ctx-a top pods",
+  "kubectl --context ctx-a get Secrets",
+  "kubectl --context ctx-a get SECRETS",
+  "kubectl --context ctx-a get pods,Secrets -A",
+  "kubectl --context ctx-a get s\u0027e\u0027crets -A -o yaml",
+  "kubectl --context ctx-a get --\u0027r\u0027aw /api/v1/namespaces/ns-a/s\u0027e\u0027crets",
+  "kubectl --context ctx-a get pods --\u0027s\u0027erver=https://x --\u0027i\u0027nsecure-skip-tls-verify",
+  "kubectl --context ctx-a get pods -o go-template-fil\u0027\u0027e=/tmp/x",
+  "kubectl --context ctx-a get pods -o go-template --\u0027t\u0027emplate /tmp/x",
+  "kubectl --context ctx-a get pods --\u0027k\u0027ubeconfig=/tmp/x",
+  "kubectl --context ctx-a get pods --\u0027t\u0027oken=t",
+  "kubectl --context ctx-a get pods --\u0027a\u0027s=u",
+  "kubectl --context ctx-a get pods -n ns-a -o \u0027custom-columns=A:.a\u0027 --\u0027s\u0027erver=https://x",
+  "kubectl --context ctx-a get pods -n ns-a -o \u0027custom-columns=A:.a\u0027 --\u0027t\u0027oken=t",
+  "kubectl --context ctx-a get pods -n ns-a -o \u0027custom-columns=A:.a",
+  "kubectl --context ctx-a get pods -n ns-a -o custom-columns=A:.a\u0027"
+] + ([
+  "describe pod p", "top pod", "config view", "config set-context c", "auth can-i x", "create token default",
+  "delete pod p", "apply -f x", "patch pod p", "edit pod p", "replace -f x", "scale deploy d", "drain n",
+  "cordon n", "label pod p a=b", "annotate pod p a=b", "rollout restart deploy/d", "set image deploy/d a=b",
+  "taint n a=b", "expose deploy d", "certificate approve c", "run x", "wait pod", "autoscale deploy d",
+  "explain pods", "events", "diff -f x", "kustomize x", "plugin list", "cluster-info dump", "proxy",
+  "port-forward p 1", "exec p", "logs p", "debug p", "attach p", "cp p:/x /tmp/x"
+] | map("kubectl --context ctx-a \(.) get pods")) + ([
+  "-o=json", "-o go-template-file=/tmp/x", "-ogo-template-file=/tmp/x", "-o jsonpath-file=/tmp/x",
+  "-o custom-columns-file=/tmp/x", "-o templatefile=/tmp/x", "-o go-template-file --template /tmp/x",
+  "--output json", "--output=json", "-s https://x", "-s https://x --insecure-skip-tls-verify", "--server https://x",
+  "--server=https://x", "--insecure-skip-tls-verify", "-v=9", "-v 9", "--v=9", "--user u", "--user=u",
+  "--cluster c", "--context=ctx-b", "--context ctx-b", "--kubeconfig=/tmp/x", "--token=t", "--as=u", "--raw=/x",
+  "--certificate-authority /tmp/x", "--client-key /tmp/x", "--tls-server-name x", "--username u --password p",
+  "--log-file /tmp/x", "--cache-dir /tmp/x", "--profile cpu --profile-output /tmp/x", "-f /tmp/x.yaml",
+  "--filename /tmp/x.yaml", "-k /tmp/x", "-R", "-w", "-L app", "-As https://x", "-Av9", "-Af /tmp/x",
+  "-AAshttp://x", "-AAv9", "-AAf/tmp/x", "-AAk /tmp/x", "-AAR", "-AAw"
+] | map("kubectl --context ctx-a get pods -n ns-a \(.)"))')"
+RELEASE_DENY_CASES="$(jq -n --argjson a "$RELEASE_DENY_CASES" --argjson b "$RELEASE_KUBECTL_DENY_CASES" '$a + $b')"
 check_shell_rules "$RELEASE" "$RELEASE_ALLOW_CASES" "$RELEASE_DENY_CASES" "release review agent runs only read-only git, kubectl, aws, and gh forms"
 
 # V3 globs can't whitelist flags, count words, or limit a value's characters, so these are denied
