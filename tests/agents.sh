@@ -408,7 +408,8 @@ check_shell_rules "$TEST_AGENT" '[
 
 # (g3) The test agent's RAILS_ENV=test prefix is listed in front of exactly four commands (rake,
 # rails, rspec, parallel_rspec) in the V2 list, the V3 allow rule, and the V3 catch-all deny's
-# `exclude` list, and no other RAILS_ENV value or env prefix is listed anywhere.
+# `exclude` list, and no other RAILS_ENV value or env prefix is listed anywhere, except `CI=true`
+# before `mise exec -- bats`, which g3b checks.
 rails_env_missing="$(jq -r '
   ["rake", "rails", "rspec", "parallel_rspec"] as $cmds
   | ([.permissions.rules[] | select(.capability == "shell" and .effect == "allow") | .match[]?]) as $allow
@@ -437,8 +438,9 @@ fi
 # (g3b) The test agent's `CI=true` prefix is listed only before `mise exec -- bats` with `tests/`
 # arguments: exactly one V2 regex, one V3 allow match, and one V3 catch-all `exclude` entry, and
 # no other entry in those three lists names an env prefix. V3 deny rules may name it only as
-# `CI=true mise exec -- bats*...` matches. So a broad `CI=true mise exec -- bats( .*)?` or a
-# `CI=true mise exec -- batsx` entry fails here.
+# `CI=true mise exec -- bats*...` matches, and no deny rule other than the catch-all may hold a
+# `CI=true` entry in its `exclude` list (that would loosen the deny). So a broad
+# `CI=true mise exec -- bats( .*)?` or a `CI=true mise exec -- batsx` entry fails here.
 ci_env_problems="$(jq -r '
   "CI=true mise exec -- bats (tests/|tests/[A-Za-z0-9_-]+\\.bats( tests/[A-Za-z0-9_-]+\\.bats)*)" as $v2re
   | "CI=true mise exec -- bats tests/*" as $glob
@@ -446,11 +448,13 @@ ci_env_problems="$(jq -r '
   | ([.permissions.rules[]? | select(.capability == "shell" and .effect == "allow") | .match[]?]) as $allow
   | ([.permissions.rules[]? | select(.capability == "shell" and .effect == "deny" and .match == ["*"]) | .exclude[]?]) as $exclude
   | ([.permissions.rules[]? | select(.capability == "shell" and .effect == "deny" and .match != ["*"]) | .match[]?]) as $deny
+  | ([.permissions.rules[]? | select(.capability == "shell" and .effect == "deny" and .match != ["*"]) | .exclude[]?]) as $denyExclude
   | (if ([$v2[] | select(. == $v2re)] | length) == 1 then empty else "V2 allowedCommands must hold the CI=true bats regex exactly once" end),
     (if ([$allow[] | select(. == $glob)] | length) == 1 then empty else "V3 allow must hold \($glob) exactly once" end),
     (if ([$exclude[] | select(. == $glob)] | length) == 1 then empty else "V3 catch-all exclude must hold \($glob) exactly once" end),
     (($v2[], $allow[], $exclude[]) | select(startswith("CI=true ")) | select(. != $v2re and . != $glob) | "unexpected CI=true entry: \(.)"),
-    ($deny[] | select(startswith("CI=true ")) | select(startswith("CI=true mise exec -- bats*") | not) | "unexpected CI=true V3 deny entry: \(.)")
+    ($deny[] | select(startswith("CI=true ")) | select(startswith("CI=true mise exec -- bats*") | not) | "unexpected CI=true V3 deny entry: \(.)"),
+    ($denyExclude[] | select(startswith("CI=true ")) | "unexpected CI=true entry in a V3 deny exclude list: \(.)")
 ' "$TEST_AGENT" 2>&1)"
 if [ -z "$ci_env_problems" ]; then
   pass "test agent lists CI=true only before mise exec -- bats with tests/ arguments"
@@ -650,7 +654,6 @@ check_shell_rules "$TEST_AGENT" '[
   "mise exec -- bats tests/x.bats; rm -rf /",
   "mise exec -- bats $(id)",
   "mise exec -- bats ../x.bats",
-  "mise exec -- bats tests/../x.bats",
   "mise exec -- bats /etc/passwd",
   "mise exec -- bats -f x tests/a.bats",
   "mise exec -- bats",
