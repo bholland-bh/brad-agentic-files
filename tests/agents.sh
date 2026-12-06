@@ -1848,13 +1848,13 @@ for heading in "## Test Quality" "## Mutation Check"; do
 done
 grep -qF "Mutation Check" "$PROMPT_DIR/blue-kc-dev.md" 2>/dev/null \
   || missing_quality+="$PROMPT_DIR/blue-kc-dev.md has no 'Mutation Check' anchor"$'\n'
-for anchor in 'not checked (cap)' 'only when the round made 5 mutants' '--untracked-files=no'; do
+for anchor in 'not checked (cap)' 'not checked (no changed behavior)' 'only when the round made 5 mutants' '--untracked-files=no'; do
   grep -qF -- "$anchor" "$STEERING_DIR/tests.md" 2>/dev/null \
     || missing_quality+="$STEERING_DIR/tests.md has no '$anchor' anchor"$'\n'
 done
 grep -qF -- '--untracked-files=no' "$PROMPT_DIR/blue-kc-dev.md" 2>/dev/null \
   || missing_quality+="$PROMPT_DIR/blue-kc-dev.md has no '--untracked-files=no' anchor"$'\n'
-for anchor in "Test Quality" "Mutation Check" 'not checked (cap)' 'only when the round made 5 mutants'; do
+for anchor in "Test Quality" "Mutation Check" 'not checked (cap)' 'not checked (no changed behavior)' 'only when the round made 5 mutants'; do
   jq -e --arg a "$anchor" '(.prompt // "") | contains($a)' "$AGENT_SRC_DIR/blue-kc-reviewer.json" >/dev/null 2>&1 \
     || missing_quality+="$AGENT_SRC_DIR/blue-kc-reviewer.json prompt has no '$anchor' anchor"$'\n'
 done
