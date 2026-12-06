@@ -2213,7 +2213,7 @@ triage_schema_problems() {
       (if matches(.release_management.repo; "^[a-z0-9-]+/[a-z0-9._-]+$") then empty else "release_management.repo is not <owner>/<repo>" end),
       (if .release_management.ref != "main" then "release_management.ref is not main" else empty end),
       (.release_management.deploy_list_dir as $d | if str($d) and (($d | startswith("/")) or ($d | contains(".."))) then "deploy_list_dir starts with / or holds .." else empty end),
-      (.customer_classes // [] | .[] | select(.id as $i | ["national_pharmacy_chain", "federal_agency", "state_agency", "other"] | index([$i]) | not) | "customer class id \(.id | tojson) is unknown"),
+      (.customer_classes // [] | .[] | select(.id as $i | ["national_pharmacy_chain", "federal_health_system", "state_agency", "other"] | index([$i]) | not) | "customer class id \(.id | tojson) is unknown"),
       (.customer_classes // [] | .[] | select(.rank as $r | ["priority", "standard"] | index([$r]) | not) | "customer class rank \(.rank | tojson) is not priority or standard"),
       ([paths | .[] | strings] | unique[] | select(. as $k | ["name", "display_name", "email", "title", "customer", "state"] | index([$k])) | "key \(tojson) is not allowed"),
       (if (.product_repos // {} | keys) != $products then "product_repos keys are not the option IDs \($products | join(", "))" else empty end),
@@ -2242,6 +2242,7 @@ schema_case "11 hex characters in the last UUID group" '.people[0].account_id = 
 schema_case "lookback_days 0" '.lookback_days = 0'
 schema_case "deploy_list_dir with .." '.release_management.deploy_list_dir = "instructions/../x"'
 schema_case "an unknown class id" '.customer_classes[0].id = "big_chain"'
+schema_case "the old federal_agency class id" '.customer_classes[1].id = "federal_agency"'
 schema_case "a sixth product ID" '.product_repos["99999"] = []'
 schema_case "a Lead alias with role product" '.people[0].role = "product"'
 schema_case "an empty exclude_summary_prefixes" '.priority.exclude_summary_prefixes = []'

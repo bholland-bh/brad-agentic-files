@@ -66,12 +66,12 @@ Patient data is ALWAYS anonymized, in every text an agent produces: comments, Bu
 
 ## Customers
 
-Customer names may appear in Jira comments, Bug drafts, reports, and the local artifact. They never go into this repo. Examples use synthetic names only, such as Chain A, State Agency A, Federal Agency A, and Customer A.
+Customer names may appear in Jira comments, Bug drafts, reports, and the local artifact. They never go into this repo. Examples use synthetic names only, such as Chain A, State Agency A, Federal Health System A, and Customer A.
 
 - Take the affected customers from the logs of the failing requests first: the web service user name or the licensee name (or the equivalent in the other Blue web application). Name no column, table, or schema. Then take them from the ticket text.
 - Any 2 distinct affected customers count as several customers.
 - A State field (`multi_customer_signals.state_field`) with 2 or more options, or any label in `multi_customer_signals.labels`, also counts as several.
-- A bare two-letter state code is always a state agency, never a federal agency.
+- A bare two-letter state code is always a state agency, never a federal health system.
 - Match each customer to a class in `customer_classes` by its criteria. A class holds organizations of one kind, never one named customer.
 
 ## Propose links

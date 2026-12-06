@@ -60,11 +60,12 @@
       ]
     },
     {
-      "id": "federal_agency",
+      "id": "federal_health_system",
       "rank": "priority",
       "criteria": [
-        "agencies of the national government, such as federal health systems or federal departments",
-        "a bare two-letter state code never means a federal agency"
+        "a federal government health system that runs health facilities in many states",
+        "a federal department that does not run health facilities does not count and falls in other",
+        "a bare two-letter state code never means a federal health system"
       ]
     },
     {
@@ -72,7 +73,7 @@
       "rank": "standard",
       "criteria": [
         "state agencies, such as a prescription monitoring program or a licensing board",
-        "a bare two-letter state code is always a state agency, never federal"
+        "a bare two-letter state code is always a state agency, never a federal health system"
       ]
     },
     {

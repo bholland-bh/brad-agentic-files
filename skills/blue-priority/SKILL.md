@@ -60,7 +60,7 @@ Take the affected customers from the triage comment that counts (see "Which mark
 
 - Any 2 distinct affected customers count as several.
 - A State field (`multi_customer_signals.state_field`) with 2 or more options, or a label in `multi_customer_signals.labels`, also counts as several.
-- A bare two-letter state code is always a state agency, never a federal agency.
+- A bare two-letter state code is always a state agency, never a federal health system.
 - Customer names go only in the artifact, never in Jira and never in this repo. Examples use synthetic names such as Chain A and State Agency A.
 
 Patient data is ALWAYS anonymized: never write a patient name in the artifact or a reason. Use `Patient A`, `Patient B` in order of first appearance, and leave out every other patient field.
