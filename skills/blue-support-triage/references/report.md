@@ -20,6 +20,7 @@ One section per ticket, numbered from 1 in the order the tickets were checked (o
 ```
 
 - `<n>a` is always proposed. `<n>b` appears only when there are links to propose, and `<n>c` only for `CONFIRMED_BUG`.
+- Approving `<n>c` requires `<n>a`: the orchestrator never creates a Bug without posting the comment that carries the marker, so a Support ticket is never left without a marker after its Bug exists.
 - Patient data is anonymized everywhere in the report (`Patient A`), and customer names may appear.
 - A team-reported ticket keeps its `PHI:` line, because the PHI check applies to every ticket.
 - A developer customer Bug shows `Requirements: skipped (team reporter)`, `Outcome: n/a (already a Bug)`, its `Customers:` line, and its `new=` line (with `no code implicated` as the reason when no repo and file were found), proposes only `<n>a`, and its marker is `investigated` or `needs-human`. The list skips Bugs that already carry a marker or link to a marked Support ticket.

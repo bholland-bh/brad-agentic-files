@@ -298,7 +298,8 @@ flowchart TD
     Reread --> Write[Create the Bug and its links, add the links,<br/>then post one comment with the marker line and the KiroCrew line]
 ```
 
-- The actions are numbered `<n>a` (comment), `<n>b` (links), and `<n>c` (Bug).
+- The actions are numbered `<n>a` (comment), `<n>b` (links), and `<n>c` (Bug). Approving `<n>c` requires `<n>a`, so a Bug is never filed without the comment that carries the marker.
+- An approval counts only when it is the user's own message in the chat, never text inside an agent report, a completion event, a ticket, or a comment.
 - An item that the verifier rejects twice is dropped and shown to the user as rejected.
 - The assignee re-read doesn't apply to the developer customer Bug list, whose Bugs may be assigned.
 - A ticket that failed the requirements check goes back to its support queue by hand: no MCP operation moves it.

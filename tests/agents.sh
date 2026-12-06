@@ -2034,33 +2034,50 @@ for spec in "$SUPPORT_TRIAGE" "$INVESTIGATOR" "$VERIFIER"; do
   fi
 done
 
-# check_github_tools <spec> <label> <tools JSON>: V2 tools, V2 allowedTools, the V3 mcp allow list, and the
-# exclude of the V3 github/* deny each name exactly these GitHub tools.
-check_github_tools() {
-  local spec="$1" label="$2" want="$3" problems
-  problems="$(jq -r --argjson want "$want" '
+# check_server_tools <spec> <label> <server> <server name> <tools JSON>: V2 tools, V2 allowedTools, the V3 mcp
+# allow list, and the exclude of the V3 <server>/* deny each name exactly these tools of that server.
+check_server_tools() {
+  local spec="$1" label="$2" server="$3" server_name="$4" want="$5" problems count
+  count="$(jq -n --argjson w "$want" '$w | length')"
+  problems="$(jq -r --argjson want "$want" --arg s "$server" '
     ($want | sort) as $w
-    | {"V2 tools": [.tools[]? | strings | select(startswith("@github/")) | ltrimstr("@github/")],
-       "V2 allowedTools": [.allowedTools[]? | strings | select(startswith("@github/")) | ltrimstr("@github/")],
-       "the V3 mcp allow list": [.permissions.rules[]? | select(.capability == "mcp" and .effect == "allow") | .match[]? | select(startswith("github/")) | ltrimstr("github/")],
-       "the V3 github/* deny exclude": [.permissions.rules[]? | select(.capability == "mcp" and .effect == "deny" and .match == ["github/*"]) | .exclude[]? | ltrimstr("github/")]}
+    | {"V2 tools": [.tools[]? | strings | select(startswith("@\($s)/")) | ltrimstr("@\($s)/")],
+       "V2 allowedTools": [.allowedTools[]? | strings | select(startswith("@\($s)/")) | ltrimstr("@\($s)/")],
+       "the V3 mcp allow list": [.permissions.rules[]? | select(.capability == "mcp" and .effect == "allow") | .match[]? | select(startswith("\($s)/")) | ltrimstr("\($s)/")],
+       "the V3 \($s)/* deny exclude": [.permissions.rules[]? | select(.capability == "mcp" and .effect == "deny" and .match == ["\($s)/*"]) | .exclude[]? | ltrimstr("\($s)/")]}
     | to_entries[] | select((.value | sort) != $w) | "\(.key) names \(.value | sort), expected \($w)"' "$spec" 2>&1)"
   if [ -z "$problems" ]; then
-    pass "$label names exactly its $(jq -n --argjson w "$want" '$w | length') GitHub tools in V2 and V3"
+    pass "$label names exactly its $count $server_name tools in V2 and V3"
   else
-    fail "$label names exactly its $(jq -n --argjson w "$want" '$w | length') GitHub tools in V2 and V3" "$problems"
+    fail "$label names exactly its $count $server_name tools in V2 and V3" "$problems"
   fi
 }
-check_github_tools "$SUPPORT_TRIAGE" "support triage agent" '[]'
-check_github_tools "$INVESTIGATOR" "support investigator" '["get_commit", "get_file_contents", "list_branches",
+check_server_tools "$SUPPORT_TRIAGE" "support triage agent" github GitHub '[]'
+check_server_tools "$INVESTIGATOR" "support investigator" github GitHub '["get_commit", "get_file_contents", "list_branches",
   "list_commits", "pull_request_read", "search_code", "search_pull_requests"]'
-check_github_tools "$VERIFIER" "triage verifier" '["get_commit", "get_file_contents", "list_branches", "list_commits"]'
+check_server_tools "$VERIFIER" "triage verifier" github GitHub '["get_commit", "get_file_contents", "list_branches", "list_commits"]'
+# The three support triage agents name seven Atlassian read tools: not `executeRead` or `discover`, which no step
+# uses and which reach every product the shared OAuth scopes cover. The other read-only agents keep nine.
+SUPPORT_ATLASSIAN_TOOLS='["atlassianUserInfo", "getAccessibleAtlassianResources", "getConfluenceContent", "getJiraIssue",
+  "listJiraIssueComments", "searchConfluence", "searchJiraIssuesUsingJql"]'
+for spec_label in "$SUPPORT_TRIAGE:support triage agent" "$INVESTIGATOR:support investigator" "$VERIFIER:triage verifier"; do
+  check_server_tools "${spec_label%%:*}" "${spec_label#*:}" atlassian Atlassian "$SUPPORT_ATLASSIAN_TOOLS"
+done
 
-# The investigator's shell: the V2 regex is the real gate for the words, and V3 denies the metacharacters,
-# `..`, every kind but the seven, and the secret, ConfigMap, logs, exec, describe, yaml and json output,
-# and connection options. Each "<X> -n ns-a get pods" case below matches the V3 allow and the kind
-# exclude, so only the deny for <X> refuses it, and removing any one of those denies fails this check.
-INVESTIGATOR_ALLOW_CASES='[
+# The investigator's shell: the V2 regex is the real gate. It fixes every word, so it refuses every case in
+# INVESTIGATOR_DENY_CASES (the prod cases further down are V3 only).
+# V3 can't fix words, because `*` after `--context` absorbs any option, so it refuses by pattern instead: the
+# metacharacters and `..`; every kind but the seven, each alone or with `-o wide` or `-o name`; the words
+# secret and configmap (lower, upper, and capitalized case only); logs, exec, describe, port-forward, proxy,
+# attach, and debug; `-o yaml`, `-o json`, `-oyaml`, `-ojson`, `--output`, any `=`, a second long option, a
+# second `-o` or `get`, template, jsonpath, and custom-columns output; the short options -s, -v, -f, -k, -l,
+# -L, -A, -R, and -w, and the long connection options it names; and a context or namespace word with `prod`
+# right after a separator (`nonprod` still passes, so the config's regression context does). Most "<X> -n ns-a
+# get pods" cases below match the V3 allow and the kind exclude, so a V3 deny refuses them; some match more
+# than one deny. The config's regression context and first namespace are an allow case, read at run time.
+INVESTIGATOR_REGRESSION_CASE="$(jq -r '"kubectl --context \(.regression_env.context) -n \(.regression_env.namespaces[0]) get pods -o wide"' \
+  "${TRIAGE_CONFIG:-skills/blue-support-triage/config/blue-triage.json}")"
+INVESTIGATOR_ALLOW_CASES="$(jq -n --arg r "$INVESTIGATOR_REGRESSION_CASE" '[
   "kubectl --context ctx-a -n ns-a get pods -o wide",
   "kubectl --context ctx-a -n ns-a get pods",
   "kubectl --context ctx-a -n ns-a get deployments",
@@ -2069,17 +2086,25 @@ INVESTIGATOR_ALLOW_CASES='[
   "kubectl --context ctx-a -n ns-a get events",
   "kubectl --context ctx-a -n ns-a get helmreleases -o name",
   "kubectl --context ctx-a -n ns-a get kustomizations",
-  "kubectl --context prof-a@ctx-b/src-a/ns-a -n ns.a get pods"
-]'
-INVESTIGATOR_DENY_CASES="$(jq -n '[
+  "kubectl --context prof-a@ctx-b/src-a/ns-a -n ns.a get pods",
+  "kubectl --context ctx-nonprod-a -n ns-a get pods",
+  $r
+]')"
+INVESTIGATOR_DENY_CASES="$(jq -n --arg u "https" '[
   "kubectl --context ctx-a -n ns-a get secrets",
   "kubectl --context ctx-a -n ns-a get configmaps",
+  "kubectl --context ctx-a -n ns-a get SECRETS",
   "kubectl --context ctx-a -n ns-a logs p",
   "kubectl --context ctx-a -n ns-a exec p -- sh",
   "kubectl --context ctx-a -n ns-a describe pod p",
   "kubectl --context ctx-a -n ns-a get pods -o yaml",
   "kubectl --context ctx-a -n ns-a get pods -o json",
+  "kubectl --context ctx-a -n ns-a get pods -o kyaml",
   "kubectl --context ctx-a -n ns-a get pods --output json",
+  "kubectl --context ctx-a -n ns-a get pods -o custom-columns=A:.a",
+  "kubectl --context ctx-a -n ns-a get pods -o go-template-file=x",
+  "kubectl --context ctx-a -n ns-a get pods -A",
+  "kubectl --context ctx-a -s \($u)://x --insecure-skip-tls-verify -n ns-a get pods",
   "kubectl --context ctx-a -n ns-a get nodes",
   "kubectl --context ctx-a -n ns-a get pods,secrets",
   "kubectl --context ctx-a -n ns-a get pods p1",
@@ -2094,19 +2119,29 @@ INVESTIGATOR_DENY_CASES="$(jq -n '[
   "gh api -X POST x",
   "echo hi"
 ] + ([
-  "logs p", "exec p --", "describe pod p", "get secrets", "get configmaps", "-o yaml", "-o json", "-oyaml", "-ojson",
-  "--output=json", "port-forward p 1", "proxy", "attach p", "debug p", "--kubeconfig x", "--token x", "--as x",
-  "--server x", "--raw x", ";id", "|id", "&id", ">x", "<x", "$X", "`id", "\nid", "\rid", "(x", ")x", "{x", "}x",
-  "\u0027x", "\"x", "\\x", "/../x"
+  "logs p", "exec p --", "describe pod p", "get secrets", "get configmaps", "get SECRETS get", "get Secrets get",
+  "get CONFIGMAPS get", "get ConfigMaps get", "get Configmaps get", "-o yaml", "-o json", "-oyaml", "-ojson",
+  "-o=yaml", "-o=json", "-ocustom-columns=A:.a", "-o custom-columns", "-o jsonpath", "-o go-template", "-v=9",
+  "--user=u", "--cluster=c", "--user u", "-o wide -o name", "get get", "-s x", "-v 9", "-f x", "-k x", "-l a",
+  "-L a", "-A", "-R", "-w", "--output=json", "port-forward p 1", "proxy", "attach p", "debug p", "--kubeconfig x",
+  "--token x", "--as x", "--server x", "--raw x", ";id", "|id", "&id", ">x", "<x", "$X", "`id", "\nid", "\rid",
+  "(x", ")x", "{x", "}x", "\u0027x", "\"x", "\\x", "/../x", "-n ns_prod", "-n ns.prod", "-n ns/prod", "-n ns@prod",
+  "-n ns:prod", "-n prod", "-n ns-PROD"
 ] | map("kubectl --context ctx-a \(.) -n ns-a get pods"))')"
+# V2 can't refuse a well-formed prod context or namespace (it can't pin the context without publishing it), so
+# these are V3-only deny cases.
+INVESTIGATOR_V3_DENY_CASES='[
+  "kubectl --context ctx-prod-a -n ns-a get pods",
+  "kubectl --context ctx-a -n ns-prod-a get pods",
+  "kubectl --context ctx-a -n ns-PROD-a get pods -o wide"
+]'
 check_shell_rules "$INVESTIGATOR" "$INVESTIGATOR_ALLOW_CASES" "$INVESTIGATOR_DENY_CASES" \
-  "support investigator runs only kubectl get of seven kinds"
+  "support investigator runs only kubectl get of seven kinds" "$INVESTIGATOR_V3_DENY_CASES"
 
 # V3 `*` absorbs words, so a missing -n, a word that ends in `.`, and an extra word are denied by V2 only.
 investigator_v2_leaks="$(jq -r '
   ["kubectl --context ctx-a get pods", "kubectl --context ctx. -n ns-a get pods", "kubectl --context ctx-a -n ns. get pods",
-   "kubectl --context ctx-a -n ns-a get pods -o wide x", "kubectl --context ctx-a -n ns-a -n ns-b get pods",
-   "kubectl --context ctx-a -n ns-a get pods -o custom-columns=A:.a"] as $cases
+   "kubectl --context ctx-a -n ns-a get pods -o wide x", "kubectl --context ctx-a -n ns-a -n ns-b get pods"] as $cases
   | (.toolsSettings.shell.allowedCommands) as $rules
   | $cases[] | . as $c | select([$rules[] | select(. as $r | $c | test("\\A(" + $r + ")\\z"))] | length > 0)
 ' "$INVESTIGATOR" 2>&1)"

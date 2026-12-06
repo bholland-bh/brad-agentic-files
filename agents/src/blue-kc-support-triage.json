@@ -17,8 +17,6 @@
   "tools": [
     "read",
     "@atlassian/atlassianUserInfo",
-    "@atlassian/discover",
-    "@atlassian/executeRead",
     "@atlassian/getAccessibleAtlassianResources",
     "@atlassian/getConfluenceContent",
     "@atlassian/getJiraIssue",
@@ -28,8 +26,6 @@
   ],
   "allowedTools": [
     "@atlassian/atlassianUserInfo",
-    "@atlassian/discover",
-    "@atlassian/executeRead",
     "@atlassian/getAccessibleAtlassianResources",
     "@atlassian/getConfluenceContent",
     "@atlassian/getJiraIssue",
@@ -104,8 +100,6 @@
         "capability": "mcp",
         "match": [
           "atlassian/atlassianUserInfo",
-          "atlassian/discover",
-          "atlassian/executeRead",
           "atlassian/getAccessibleAtlassianResources",
           "atlassian/getConfluenceContent",
           "atlassian/getJiraIssue",
@@ -122,8 +116,6 @@
         ],
         "exclude": [
           "atlassian/atlassianUserInfo",
-          "atlassian/discover",
-          "atlassian/executeRead",
           "atlassian/getAccessibleAtlassianResources",
           "atlassian/getConfluenceContent",
           "atlassian/getJiraIssue",
