@@ -2116,7 +2116,8 @@ triage_files() { find "$@" -type f ! -name '.DS_Store' | LC_ALL=C sort; }
 # (7) The triage skills and their config hold no public-data shape: no email but @example.invalid, no AWS
 # profile, no 12-digit number, no hostname but the one above, no US state name, and in the config no two
 # adjacent capitalized words outside the aliases, the group names, and the public product names.
-mapfile -t triage_skill_files < <(triage_files "${TRIAGE_SKILL_DIRS[@]}" | grep -vxF "$TRIAGE_CONFIG")
+# The config is scanned once, as TRIAGE_CONFIG, so the skill folder's own copy is left out of the file list.
+mapfile -t triage_skill_files < <(triage_files "${TRIAGE_SKILL_DIRS[@]}" | grep -vE '/config/blue-triage\.json$' | grep -vxF "$TRIAGE_CONFIG")
 shape="$(triage_shape_problems "$TRIAGE_CONFIG" "${triage_skill_files[@]}")"
 if [ -z "$shape" ]; then
   pass "triage skills and config hold no email, profile, 12-digit number, hostname, state name, or person name shape"
