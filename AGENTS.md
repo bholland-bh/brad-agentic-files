@@ -75,6 +75,7 @@ agents/                   # Kiro agent configs, generated from agents/src/ and c
     blue-kc-publisher.md  # blue-kc-publisher publish and PR rules, PUBLISHED/BLOCKED verdict
     blue-kc-planner.md    # blue-kc-planner rules and QUESTIONS/PLAN_READY verdict
     blue-kc-test.md       # blue-kc-test steps, TESTS_PASS/TESTS_FAIL verdict
+    blue-kc-reviewer.md   # blue-kc-reviewer steps, test quality and mutation check review, APPROVED/NEEDS_CHANGES verdict
     blue-kc-ci-reviewer.md # blue-kc-ci-reviewer steps, CodeRabbit thread rules, CI_PASS/CI_FAIL/CI_PENDING verdict
     blue-kc-flaky-triage.md # blue-kc-flaky-triage steps and report format
     blue-kc-renovate-triage.md # blue-kc-renovate-triage steps and report format

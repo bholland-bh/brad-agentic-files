@@ -1855,8 +1855,8 @@ done
 grep -qF -- '--untracked-files=no' "$PROMPT_DIR/blue-kc-dev.md" 2>/dev/null \
   || missing_quality+="$PROMPT_DIR/blue-kc-dev.md has no '--untracked-files=no' anchor"$'\n'
 for anchor in "Test Quality" "Mutation Check" 'not checked (cap)' 'not checked (no mutable code)' 'only when the round made 5 mutants'; do
-  jq -e --arg a "$anchor" '(.prompt // "") | contains($a)' "$AGENT_SRC_DIR/blue-kc-reviewer.json" >/dev/null 2>&1 \
-    || missing_quality+="$AGENT_SRC_DIR/blue-kc-reviewer.json prompt has no '$anchor' anchor"$'\n'
+  grep -qF -- "$anchor" "$PROMPT_DIR/blue-kc-reviewer.md" 2>/dev/null \
+    || missing_quality+="$PROMPT_DIR/blue-kc-reviewer.md has no '$anchor' anchor"$'\n'
 done
 grep -qF "mutation check table" "$PROMPT_DIR/blue-kc-pipeline.md" 2>/dev/null \
   || missing_quality+="$PROMPT_DIR/blue-kc-pipeline.md has no 'mutation check table' anchor"$'\n'
