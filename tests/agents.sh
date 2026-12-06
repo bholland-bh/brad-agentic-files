@@ -2684,7 +2684,8 @@ priority_anchor_problems() { # priority_anchor_problems <src dir> <prompt dir> <
   for anchor in 'blue-kc-priority' 'artifact=<artifact id>' 'status: running since' '100 minutes' 'stale since' \
     'releases:' 'mode: release-table' 'mode: priority' 'creates no cron' 'cron by hand' \
     'exactly `BLUE priority queue`' '| retries`' 'unverified (retry limit):' 'nothing is marked removed' \
-    'has no `ref` argument' 'no final verdict line' 'an `updated` without an offset fails'; do
+    'has no `ref` argument' 'no final verdict line' 'an `updated` without an offset fails' \
+    'short row count mismatch'; do
     grep -qF -- "$anchor" "$3" 2>/dev/null || echo "$3 has no '$anchor' anchor"
   done
   for anchor in 'runs the scope JQL once' 'isLast: true' 'never cap them' 'short rows: <checked> of <sent> checked'; do
