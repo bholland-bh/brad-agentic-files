@@ -60,6 +60,7 @@ An item that is not a customer item never goes in buckets 1 to 3, with or withou
 
 - NEW means the triage marker says `new=yes`. The `new` value comes from the release table in [references/release-table.md](references/release-table.md).
 - Which marker counts:
+  - Only a marker that passes the marker author check in the triage skill's [Marker line](../blue-support-triage/SKILL.md#marker-line) counts: its comment's author is the account the agents post with (`atlassianUserInfo`), an `account_id` in `people[]`, or a member of `groups.blue`. Every other marker is ignored. The priority agent can't read the triage skill, so its prompt writes the check out.
   - An item with its own marker uses its newest marker. That includes a Bug from a QA reporter that triage marked as a QA regression.
   - A BLUE Bug filed by triage has no marker of its own. When it has a `Relates` link to a Support ticket that carries a marker, use the newest marker on that Support ticket (its `new=`, its `customers=`, and its `Customers affected:` line) for the bucket 1 to 3 decision, and name that Support ticket's key in the reason.
   - A Bug with no marker on itself or on a linked Support ticket is treated as having no marker for the bucket 1 to 3 NEW test only. When it is not a customer item, it then falls to bucket 4 to 8 by the QA and reporter rules.
@@ -84,7 +85,7 @@ Patient data is ALWAYS anonymized: never write a patient name in the artifact or
 
 - **Incremental.** Reclassify only items that are new or whose `updated` time moved since the last run.
 - **Full pass.** Rank every item on the first run after 06:00, when the rebuilt release table moved a repo's window or base, or when the artifact has no ranking. The release table has its own rebuild triggers in [references/release-table.md](references/release-table.md#when-it-is-rebuilt).
-- **Output.** A ranked table that the orchestrator stores in the KiroCrew artifact, plus the changes since the last run:
+- **Output.** A ranked table that the orchestrator stores in the KiroCrew artifact, plus the changes since the last run. Each row holds at least these columns (the agent and the artifact add `basis`, `priority`, `created`, `updated`, and `detail`, and the artifact an internal `retries` count):
 
 ```text
 rank | key | summary | bucket | reason (at most 120 characters) | evidence
@@ -92,7 +93,8 @@ rank | key | summary | bucket | reason (at most 120 characters) | evidence
 
 - **Unattended.** Never ask a question. On a failure, the orchestrator keeps the last ranking and marks it `stale since <time>`.
 - **Changed rows.** A row is `new` when the item had no row in the last ranking, and `changed` only when its bucket or its basis (the NEW marker value, the affected customer count, and the customer class rank) differs from that row. Every other row is `unchanged`, also on a full pass.
-- **Verification.** The verifier checks every changed row, not a sample, plus 3 random calendar rows of a rebuilt release table. A bucket 1 row whose `priority` class or customer count it can't confirm drops to bucket 2 with the reason `customer class unconfirmed`. Every other disagreement is a rejection: the row keeps its previous bucket, is marked `unverified`, and keeps its previous `updated` time, so the next run reclassifies it. A bucket 2 row with the reason `customer unnamed` is never dropped.
+- **Report size.** The agent's reply has a 20,000-character cap. It sends a full row for each `new` or `changed` item, a short row only for an `unchanged` item whose bucket, priority, created date, or `updated` time differs from the last ranking, and a plain list of every key in scope. The orchestrator keeps the last row of a listed key that came with no row. At most 15 full rows go in one report, fewer when they don't fit: rows are deferred from the end of the sort order, so bucket 1 rows go last. Retried rows come after the new and changed rows, at most 5 per run. Deferred items are reported by later runs, so filling an empty queue takes several runs.
+- **Verification.** The verifier checks every changed row, not a sample, plus 3 random calendar rows of a rebuilt release table. A bucket 1 row whose `priority` class or customer count it can't confirm drops to bucket 2 with the reason `customer class unconfirmed`. Every other disagreement is a rejection: the row keeps its whole previous row, is marked `unverified`, and keeps its previous `updated` time, so the next run tries it again. A new row that is rejected goes to bucket 8. After 3 rejections or failed reads in a row, the row is marked `unverified (retry limit)` with its current `updated` time and is not tried again until the item changes. A bucket 2 row with the reason `customer unnamed` is never dropped.
 
 ## Verdicts
 
@@ -101,4 +103,4 @@ rank | key | summary | bucket | reason (at most 120 characters) | evidence
 | `PRIORITY_REPORT_READY` | The ranking and the changes, or the release table, are in the report |
 | `PRIORITY_REPORT_FAILED` | A required read failed, with the reason. The orchestrator keeps the last ranking and marks it stale |
 | `PRIORITY_VERIFIED` | The verifier confirmed every changed classification and the checked release rows |
-| `PRIORITY_REJECTED` | A changed classification or a checked release row doesn't match its evidence, with the rank or version |
+| `PRIORITY_REJECTED` | A changed classification or a checked release row doesn't match its evidence, with the key, the version, or `table` |

@@ -23,7 +23,7 @@ For each ticket in the result:
 
 1. Skip it when its summary starts with one of `priority.exclude_summary_prefixes`. Those are the release review tickets the team makes itself, the same list the priority skill leaves out.
 2. Keep it only when it is untriaged:
-   - it has no marker comment (see [Marker line](#marker-line)), or
+   - it has no marker comment that passes the marker author check (see [Marker line](#marker-line)), or
    - its newest marker is `requirements-missing`, and after that marker someone other than the author of the marker comment added a comment or changed a field.
 3. Run the required-items checklist and the extracts check below only for a non-team ticket. For a team-reported ticket, skip those two and never use the `requirements-missing` marker. Still run the PHI check, the link search, and the investigation.
 
@@ -127,3 +127,9 @@ blue-triage: <requirements-missing|investigated|bug-filed|needs-human> <YYYY-MM-
 ```
 
 The marker is the last line of the comment, or the line just before the KiroCrew line when the comment has one (the session line from "Jira Comments" in `steering/blue-jira.md`). The comment may also hold one body line `Customers affected: <identifier>, <identifier>` with at most 10 identifiers.
+
+The marker author check: a marker counts only when the author account ID of its comment is one of these. A marker in any other comment is ignored, as if the comment had none.
+
+- The account the agents post with: the account ID `atlassianUserInfo` returns. All the agents share one Atlassian sign-in, so each run reads it once.
+- An `account_id` in `people[]`.
+- A member of `groups.blue`: JQL `(reporter = "<account id>" AND reporter in membersOf("<groups.blue>")) OR (assignee = "<account id>" AND assignee in membersOf("<groups.blue>"))` returns at least one issue. Run it once per distinct author, and only for an account ID of letters, digits, `:`, and `-`. A member who never reported or held an issue fails the check, which only leaves the ticket untriaged.

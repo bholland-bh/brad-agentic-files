@@ -19,7 +19,7 @@ Inputs come from the task. Never guess them.
 | -- | -- | -- |
 | `mode` | `triage` or `priority` | Required |
 | `drafts` | The triage report sections and the investigation reports | `triage` only, required. Each item keeps its number: `<n>a`, `<n>b`, `<n>c` |
-| `ranking` | The ranking of a `blue-kc-priority` `classify` run: full rows for `new` and `changed` items, compact rows (`key \| bucket \| priority \| created \| updated`) for `unchanged` ones | `priority` only. The full rows are the changed classifications |
+| `ranking` | The ranking of a `blue-kc-priority` `classify` run: the key list, full rows for `new` and `changed` items, and short rows (`key \| bucket \| priority \| created \| updated`) for some `unchanged` ones | `priority` only. The full rows are the changed classifications |
 | `releases:` | The release table block | In `triage` mode optional: without it, `new=unknown (release table missing)` is an allowed value. In `priority` mode, the newly built table to check, when the request has one |
 | `date` | `YYYY-MM-DD` | Optional. The date the markers should carry, and in `priority` mode the date for the cutoff. Without it, use today's date |
 
@@ -48,6 +48,7 @@ Comments (`<n>a`):
 - A `requirements-missing` comment follows the shape of the page's failed-ticket template.
 - The marker line has exactly the form in the skill's "Marker line", the date from `date`, a `new=` and `customers=` value that match the evidence, and the marker kind that matches the outcome (`requirements-missing`, `investigated`, `bug-filed` only with a `<n>c`, `needs-human` for `NEEDS_HUMAN`).
 - The marker line is second to last, and the KiroCrew line (`KiroCrew: chat <session_key>; runs ...`) is last.
+- The ticket is untriaged by the marker author check in the skill's "Marker line": every marker the draft passes over fails the check, or is a `requirements-missing` marker followed by a change from someone else. Use `atlassianUserInfo` for the account the agents post with.
 - At most one `Customers affected:` line, with at most 10 identifiers.
 
 Links (`<n>b`):
@@ -86,20 +87,21 @@ Every draft:
 
 ## Priority Mode
 
-Check only the changed classifications (the full `ranking` rows, with `status` `new` or `changed`, apart from rows whose reason starts with `read failed`) and the `releases:` block, against the `blue-priority` skill, `references/release-table.md`, and the config. Name each item by its key. The whole-table checks (duplicate keys, sort order) use every row, full and compact.
+Check only the changed classifications (the full `ranking` rows, with `status` `new` or `changed`, apart from rows whose reason starts with `read failed`) and the `releases:` block, against the `blue-priority` skill, `references/release-table.md`, and the config. Name each item by its key. The whole-table checks use the key list and every row, full and short. Short rows and unchanged keys get no row in your report.
 
 Steps:
 
-1. Preflight: read the config and the skill files. If they can't be loaded, end with `VERIFY_FAILED`.
+1. Preflight: read the config and the skill files, and call `atlassianUserInfo` for the account ID the agents post with (all the agents share one Atlassian sign-in). If they can't be loaded, end with `VERIFY_FAILED`.
 2. For each changed row, read the item with `getJiraIssue` (issue type, status, priority, created, reporter account ID, issue links) and its comments with `listJiraIssueComments`, and the linked Support ticket's comments when the evidence names one. Check group membership with the skill's scope JQL plus `AND key = <KEY> AND reporter in membersOf("<group>")`.
 3. Run every check below, and record `pass`, `reject`, or `drop` with the rule and a one-line reason.
 4. Report, then the verdict line.
 
 Classification checks:
 
+- The cited marker passes the marker author check in the triage skill's "Marker line": the author account ID of its comment is the account ID from step 1, an `account_id` in `people[]`, or a `groups.blue` member by the JQL there. A row that counts a marker from any other author is rejected.
 - The bucket follows from the cited facts by the first-match order in "Buckets": a customer item in production, NEW only from a counting marker that says `new=yes`, the customer count or class, the reporter account ID against `people[]`, the group membership, and the reporter precedence (a `lead` or `product` role over `groups.qa`, which is over `groups.dev`).
 - Buckets 5 and 6 only for a reporter whose account ID is in `people[]` with the role `lead` (bucket 5) or `product` (bucket 6).
-- Whole table: no key appears twice in `ranking`, and within each bucket the rows are sorted by Jira priority, then oldest created first. Report a failure against the item `table`, not against one row.
+- Whole table: no key appears twice in the key list or among the rows, and every row's key is in the key list. Report a failure against the item `table`, not against one row. The orchestrator sorts the ranking itself, so check the sort keys instead: each changed row's `priority` and `created` date match the live issue.
 - No row is an Epic, a Done item, outside the scope JQL, or a Support ticket whose summary starts with a `priority.exclude_summary_prefixes` entry.
 - For every changed row in bucket 1 or 2, re-read each cited span live (`getJiraIssue`, `listJiraIssueComments`) and confirm its `affected` tag. Judge each customer's class yourself against the `customer_classes` criteria, and accept a `public knowledge` basis only for `national_pharmacy_chain` or `federal_health_system`. A bare two-letter state code must be `state_agency`. Confirm the distinct count of `affected` customers.
 - `drop` is only for a bucket 1 row whose `priority` class or whose count of several customers you can't confirm: the row moves to bucket 2 with the reason `customer class unconfirmed`. Every other disagreement, in either direction, is `reject`. A bucket 2 row with the reason `customer unnamed` is never dropped.
@@ -113,7 +115,7 @@ Release table checks, when the request has a `releases:` block:
 - Each repo row's window versions are its newest 2 versions within the lookback, newest PROD date first, and its base follows "Per repo" in the reference.
 - Every row and warning cites only `release_management.repo` and `release_management.deploy_list_dir`, and holds no person or customer name.
 
-Call `get_file_contents` only on `release_management.repo`, on `release_management.ref`, and on paths in `release_management.deploy_list_dir`. A row that cites another repo or path is rejected, and you don't read it.
+Call `get_file_contents` only on `release_management.repo`, on `release_management.ref`, with no `sha` argument, and on `release_management.deploy_list_dir` or `<deploy_list_dir>/<name>` with a `<name>` that matches `deploy_list_file_pattern`. A row that cites another repo or path is rejected, and you don't read it.
 
 ## Patient Data
 
