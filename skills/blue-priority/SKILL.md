@@ -19,24 +19,28 @@ Leave out the release review Support tickets: a Support ticket whose summary sta
 
 ## Buckets
 
-Each item goes in the first bucket that fits:
+The buckets are an ordered first-match list: check bucket 1 first, and put each item in the first bucket whose rule it meets. A lower bucket number always wins.
+
+A customer item is a customer support request (a Support ticket reported by someone outside `groups.blue`) or a customer production issue (a Bug whose counting marker, see below, sits on such a Support ticket). Buckets 1 to 3 hold customer items only.
 
 | Bucket | Items |
 | -- | -- |
-| 1 | A NEW production issue affecting several customers, or one affected customer of a `priority` class |
-| 2 | A NEW production issue affecting one smaller customer |
-| 3 | A customer support request. Also older production issues, and items with no marker or with `new=unknown`, with the reason `NEW unknown (not triaged)` |
-| 4 | A QA release regression reported by a member of `groups.qa` |
+| 1 | A customer item that is NEW and affects several customers, or one affected customer of a `priority` class |
+| 2 | A customer item that is NEW and affects one smaller customer |
+| 3 | Every other customer item: an older one (`new=no`), and one with no marker or with `new=unknown`, with the reason `NEW unknown (not triaged)` |
+| 4 | A QA release regression reported by a member of `groups.qa`, whatever its `new` value |
 | 5 | Reported by a lead |
 | 6 | Reported by a product team member |
 | 7 | Reported by a Blue developer (a member of `groups.dev`) |
 | 8 | Everything else |
 
+An item that is not a customer item never goes in buckets 1 to 3, with or without a marker. It falls to bucket 4, 5, 6, 7, or 8 by the QA and reporter rules.
+
 - NEW means the triage marker says `new=yes`. The `new` value comes from the release table in [references/release-table.md](references/release-table.md).
 - Which marker counts:
   - An item with its own marker uses its newest marker. That includes a Bug reported by a member of `groups.qa` that triage marked as a QA regression.
   - A BLUE Bug filed by triage has no marker of its own. When it has a `Relates` link to a Support ticket that carries a marker, use the newest marker on that Support ticket (its `new=`, its `customers=`, and its `Customers affected:` line) for the bucket 1 to 3 decision, and name that Support ticket's key in the reason.
-  - A Bug with no marker on itself or on a linked Support ticket is treated as having no marker.
+  - A Bug with no marker on itself or on a linked Support ticket is treated as having no marker for the bucket 1 to 3 NEW test only. When it is not a customer item, it then falls to bucket 4 to 8 by the QA and reporter rules.
 - People match on the reporter's account ID against `people[]`, by `role`. Never match on a display name.
 - Within a bucket, sort by Jira priority, then oldest created first.
 

@@ -2296,11 +2296,20 @@ triage_anchor_problems() { # triage_anchor_problems <triage skill dir> <priority
     grep -qF -- "$anchor" "$3/blue-jira.md" 2>/dev/null || echo "$3/blue-jira.md has no '$anchor' anchor"
   done
 }
-anchors="$(triage_anchor_problems "${TRIAGE_SKILL_DIRS[0]}" "${TRIAGE_SKILL_DIRS[1]}" "$STEERING_DIR")"
-mkdir -p "$TRIAGE_TMP/anchor"
-sed 's/Patient A/Patient X/g' "${TRIAGE_SKILL_DIRS[1]}/SKILL.md" >"$TRIAGE_TMP/anchor/SKILL.md"
-[ -n "$(triage_anchor_problems "${TRIAGE_SKILL_DIRS[0]}" "$TRIAGE_TMP/anchor" "$STEERING_DIR")" ] \
-  || anchors+=$'\n'"must fail: a priority skill without 'Patient A'"
+# triage_anchor_dirs_problem <dir>...: TRIAGE_SKILL_DIRS must hold exactly two folders, the triage skill then
+# the priority skill. Checked first, so a one-folder override fails with a message instead of stopping set -u.
+triage_anchor_dirs_problem() {
+  [ "$#" -eq 2 ] || echo "TRIAGE_SKILL_DIRS must name 2 folders (triage skill, then priority skill), got $#: $*"
+}
+anchors="$(triage_anchor_dirs_problem "${TRIAGE_SKILL_DIRS[@]}")"
+[ -n "$(triage_anchor_dirs_problem "${TRIAGE_SKILL_DIRS[0]}")" ] || anchors+=$'\n'"must fail: a one-folder TRIAGE_SKILL_DIRS"
+if [ "${#TRIAGE_SKILL_DIRS[@]}" -eq 2 ]; then
+  anchors+="$(triage_anchor_problems "${TRIAGE_SKILL_DIRS[0]}" "${TRIAGE_SKILL_DIRS[1]}" "$STEERING_DIR")"
+  mkdir -p "$TRIAGE_TMP/anchor"
+  sed 's/Patient A/Patient X/g' "${TRIAGE_SKILL_DIRS[1]}/SKILL.md" >"$TRIAGE_TMP/anchor/SKILL.md"
+  [ -n "$(triage_anchor_problems "${TRIAGE_SKILL_DIRS[0]}" "$TRIAGE_TMP/anchor" "$STEERING_DIR")" ] \
+    || anchors+=$'\n'"must fail: a priority skill without 'Patient A'"
+fi
 if [ -z "$anchors" ]; then
   pass "patient data and marker anchors stay in the triage skills and steering"
 else
