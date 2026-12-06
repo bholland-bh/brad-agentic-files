@@ -15,7 +15,13 @@ The job message is JSON, for example:
 
     {"repo": "o/r", "pr": 1, "sha": "<40 hex characters>", "armed_at": <unix seconds>}
 
-A pending approval gate (APPROVAL_GATES, a review bot status and not CI) doesn't hold the job.
+A pending approval gate (APPROVAL_GATES, a review bot status and not CI) doesn't hold the job. A gate is
+a check named exactly `policy-bot`, or `policy-bot: <branch>` (the name the upstream policy-bot app
+posts), never a name that only starts with `policy-bot`.
+
+The message holds counts only, never a check name: a name comes from outside this script and could
+read as instructions in the message that wakes the pipeline chat. The woken orchestrator runs
+blue-kc-ci-reviewer, which reads the live names.
 
 Needs `gh` signed in. Installed by install.sh into ~/.kiro/crew/crons. Keep the syntax Python 3.9
 compatible and use only the standard library plus kiro_crew.cron_script: the unit tests run on the
@@ -36,17 +42,18 @@ NO_CHECKS_SECS = 1800
 MIN_WAIT_SECS = 240
 APPROVAL_GATES = ("policy-bot",)
 ACT_LINE = "Act on this as CI Watch in blue-kc-pipeline.md says."
-MAX_NAMES = 10
-MAX_NAME_CHARS = 60
+CLOCK_SKEW_SECS = 300
+GH_TIMEOUT_SECS = 30
 
-_REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
-_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
-_UNSAFE_NAME_CHARS = re.compile(r"[^A-Za-z0-9 ._/:()-]")
+# Owner: no leading "-". Repo: no leading "-", and never "." or "..". Matched with fullmatch, because
+# "$" also matches before a trailing newline.
+_REPO_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*/(?!\.{1,2}\Z)[A-Za-z0-9_.][A-Za-z0-9_.-]*")
+_SHA_RE = re.compile(r"[0-9a-f]{40}")
 
 
 def _gh(args):
     """Run gh without a shell. Return (returncode, stdout, stderr)."""
-    result = subprocess.run(["gh", *args], capture_output=True, text=True, timeout=30)
+    result = subprocess.run(["gh", *args], capture_output=True, text=True, timeout=GH_TIMEOUT_SECS)
     return result.returncode, result.stdout, result.stderr
 
 
@@ -54,19 +61,12 @@ def _done(text):
     return Done("%s %s" % (text, ACT_LINE))
 
 
-def _clean_name(name):
-    return _UNSAFE_NAME_CHARS.sub("_", str(name))[:MAX_NAME_CHARS]
+def _is_gate(name):
+    name = str(name)
+    return any(name == gate or name.startswith(gate + ": ") for gate in APPROVAL_GATES)
 
 
-def _names(names):
-    cleaned = [_clean_name(name) for name in names[:MAX_NAMES]]
-    text = ", ".join(cleaned)
-    if len(names) > MAX_NAMES:
-        text += ", and %d more" % (len(names) - MAX_NAMES)
-    return text
-
-
-def _parse_args(message):
+def _parse_args(message, current):
     try:
         args = json.loads(message)
     except (TypeError, ValueError):
@@ -74,19 +74,21 @@ def _parse_args(message):
     if not isinstance(args, dict):
         return None
     repo, pr, sha, armed_at = (args.get(key) for key in ("repo", "pr", "sha", "armed_at"))
-    if not isinstance(repo, str) or not _REPO_RE.match(repo):
+    if not isinstance(repo, str) or not _REPO_RE.fullmatch(repo):
         return None
     if not isinstance(pr, int) or isinstance(pr, bool) or pr <= 0:
         return None
-    if not isinstance(sha, str) or not _SHA_RE.match(sha):
+    if not isinstance(sha, str) or not _SHA_RE.fullmatch(sha):
         return None
     if not isinstance(armed_at, int) or isinstance(armed_at, bool):
+        return None
+    if armed_at > current + CLOCK_SKEW_SECS:
         return None
     return repo, pr, sha, armed_at
 
 
 def _read_checks(gh, repo, pr):
-    rc, out, err = gh(["pr", "checks", str(pr), "-R", repo, "--json", "name,bucket"])
+    rc, out, err = gh(["pr", "checks", str(pr), "--repo=" + repo, "--json", "name,bucket"])
     if rc in (0, 8):
         try:
             checks = json.loads(out)
@@ -100,13 +102,13 @@ def _read_checks(gh, repo, pr):
 
 
 def check(message, gh, now):
-    args = _parse_args(message)
+    current = now()
+    args = _parse_args(message, current)
     if args is None:
         raise _done("CI watch: bad arguments; job removed.")
     repo, pr, sha, armed_at = args
     label = "CI watch %s#%d" % (repo, pr)
     short = sha[:7]
-    current = now()
 
     if current >= armed_at + TIMEOUT_SECS:
         raise _done(
@@ -114,7 +116,7 @@ def check(message, gh, now):
             % (label, short, TIMEOUT_SECS // 60)
         )
 
-    rc, out, err = gh(["pr", "view", str(pr), "-R", repo, "--json", "state,headRefOid"])
+    rc, out, err = gh(["pr", "view", str(pr), "--repo=" + repo, "--json", "state,headRefOid"])
     if rc != 0:
         raise RuntimeError("gh pr view failed (exit %s): %s" % (rc, err.strip()[:200]))
     view = json.loads(out)
@@ -125,8 +127,8 @@ def check(message, gh, now):
         raise _done("%s: the head moved from %s to %s." % (label, short, str(head)[:7]))
 
     checks = _read_checks(gh, repo, pr)
-    gates = [c for c in checks if str(c.get("name", "")).startswith(APPROVAL_GATES)]
-    ci = [c for c in checks if c not in gates]
+    gates = [c for c in checks if _is_gate(c.get("name", ""))]
+    ci = [c for c in checks if not _is_gate(c.get("name", ""))]
 
     if not ci:
         if current >= armed_at + NO_CHECKS_SECS:
@@ -136,15 +138,17 @@ def check(message, gh, now):
         raise Skip()
 
     passed = [c for c in ci if c.get("bucket") == "pass"]
-    failed = [c.get("name", "") for c in ci if c.get("bucket") == "fail"]
+    failed = [c for c in ci if c.get("bucket") == "fail"]
     other = [c for c in ci if c.get("bucket") in ("skipping", "cancel")]
-    text = "%s: checks finished on %s: %d passed, %d failed" % (label, short, len(passed), len(failed))
-    if failed:
-        text += " (%s)" % _names(failed)
-    text += ", %d skipped or cancelled." % len(other)
-    waiting = [c.get("name", "") for c in gates if c.get("bucket") == "pending"]
-    if waiting:
-        text += " Awaiting approval: %s." % _names(waiting)
+    text = "%s: checks finished on %s: %d passed, %d failed, %d skipped or cancelled." % (
+        label,
+        short,
+        len(passed),
+        len(failed),
+        len(other),
+    )
+    if any(c.get("bucket") == "pending" for c in gates):
+        text += " Awaiting approval: policy-bot."
     raise _done(text)
 
 

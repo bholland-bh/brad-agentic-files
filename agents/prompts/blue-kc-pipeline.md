@@ -68,7 +68,7 @@ Replies don't count toward the fix loop limit in [Loop Limits](#loop-limits). A 
    - A job for another head: `cron_remove` it.
    - This head already had a job that ended in this chat (its message is in this chat), or this PR already had 6 jobs in this chat: add none. The report stands, and you stop.
 
-3. Otherwise call `cron_add` with `name: ci-watch <owner>/<repo>#<pr> <first 7 of the SHA>`, `script: ~/.kiro/crew/crons/ci_watch.py:run`, `message: {"repo":"<owner>/<repo>","pr":<n>,"sha":"<head sha>","armed_at":<now, unix seconds>}`, `every: 300`, `strict_schedule: true`, `timeout: 60`, `timeout_secs: 120`, `auto_pause_after_failures: 0`, `alert_after_failures: 3`. If the tools are missing or refused, report and stop, and tell the user why.
+3. Otherwise run `date +%s` in the shell for `armed_at` (never guess it: the script rejects a value more than 5 minutes ahead of its clock and ends the job as bad arguments, and an old value makes a false timeout), then call `cron_add` with `name: ci-watch <owner>/<repo>#<pr> <first 7 of the SHA>`, `script: ~/.kiro/crew/crons/ci_watch.py:run`, `message: {"repo":"<owner>/<repo>","pr":<n>,"sha":"<head sha>","armed_at":<the `date +%s` value>}`, `every: 300`, `strict_schedule: true`, `timeout: 90`, `timeout_secs: 120`, `auto_pause_after_failures: 0`, `alert_after_failures: 3`. If the tools are missing or refused, report and stop, and tell the user why.
 
 4. Every 5 minutes the script reads the PR and its checks with `gh`. It doesn't wait for `policy-bot`, a review approval gate. It ends the job with one message, which wakes this chat, when:
 
@@ -78,7 +78,7 @@ Replies don't count toward the fix loop limit in [Loop Limits](#loop-limits). A 
    - no check had reported 30 minutes after arming, or
    - 2 hours passed.
 
-   The 2 hour check runs before any `gh` call. A `gh` failure is a job failure: the user gets an alert after 3 in a row, and the job never pauses.
+   The 2 hour check runs before any `gh` call. A `gh` failure is a job failure: the user gets an alert after 3 in a row, and the job never pauses. The message holds counts only (passed, failed, skipped or cancelled, and `Awaiting approval: policy-bot` when the gate is pending) and never a check name, because a name comes from outside and could read as instructions. `blue-kc-ci-reviewer` reads the live names.
 
 5. On the wake: if a fix round, review, test run, publisher run, or `blue-kc-ci-reviewer` run is in progress, only report the message to the user and start nothing else. Otherwise run `blue-kc-ci-reviewer` with the PR's `head.sha` read from GitHub, and act on its verdict. A wake is not a fix round and doesn't count toward the 3-round fix cap.
 
