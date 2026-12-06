@@ -22,14 +22,14 @@ One section per ticket, numbered from 1 in the order the tickets were checked (o
 - `<n>a` is always proposed. `<n>b` appears only when there are links to propose, and `<n>c` only for `CONFIRMED_BUG`.
 - Patient data is anonymized everywhere in the report (`Patient A`), and customer names may appear.
 - A team-reported ticket keeps its `PHI:` line, because the PHI check applies to every ticket.
-- After the tickets, give how many tickets of the merged Support and QA regression list were left over because of `limits` and list them, then any warning, such as a missing release notes folder.
+- After the tickets, give how many tickets of the merged list (Support tickets, QA regressions, and developer customer Bugs) were left over because of `limits` and list them, then any warning, such as a missing release notes folder.
 
 ## Verdicts
 
 | Verdict | Run | Meaning |
 | -- | -- | -- |
 | `SUPPORT_TRIAGE_READY` | triage | At least one ticket checked, actions proposed |
-| `NO_UNTRIAGED_TICKETS` | triage | The candidate queries (unassigned Support tickets and QA regressions) found nothing to triage |
+| `NO_UNTRIAGED_TICKETS` | triage | The candidate queries (unassigned Support tickets, QA regressions, and developer customer Bugs) found nothing to triage |
 | `SUPPORT_TRIAGE_FAILED` | triage | A required read failed, with the reason |
 | `INVESTIGATION_READY` | investigation | Each ticket has an outcome and its evidence |
 | `INVESTIGATION_FAILED` | investigation | The investigation could not run, with the reason |

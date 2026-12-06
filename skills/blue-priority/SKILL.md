@@ -21,18 +21,28 @@ Leave out the release review Support tickets: a Support ticket whose summary sta
 
 The buckets are an ordered first-match list: check bucket 1 first, and put each item in the first bucket whose rule it meets. A lower bucket number always wins.
 
-A customer item is a customer support request (a Support ticket reported by someone outside `groups.blue`) or a customer production issue (a Bug whose counting marker, see below, sits on such a Support ticket). Buckets 1 to 3 hold customer items only.
+A customer item is one of:
+
+- a customer support request: a Support ticket reported by someone outside `groups.blue`;
+- a customer production issue: a Bug whose counting marker (see below) sits on such a Support ticket;
+- any other BLUE Bug, whatever its reporter, whose summary, description, or comments name an affected customer in production, found with the same rules as in [Customers](#customers). One exception: a Bug reported by a member of `groups.qa` counts as a customer item only when its counting marker says `new=yes`.
+
+Buckets 1 to 3 hold customer items only.
 
 | Bucket | Items |
 | -- | -- |
 | 1 | A customer item that is NEW and affects several customers, or one affected customer of a `priority` class |
 | 2 | A customer item that is NEW and affects one smaller customer |
 | 3 | Every other customer item: an older one (`new=no`), and one with no marker or with `new=unknown`, with the reason `NEW unknown (not triaged)` |
-| 4 | A QA release regression reported by a member of `groups.qa`, whatever its `new` value |
+| 4 | Any open Bug reported by a member of `groups.qa` that is not a customer item, whatever its `new` value |
 | 5 | Reported by a lead |
 | 6 | Reported by a product team member |
 | 7 | Reported by a Blue developer (a member of `groups.dev`) |
 | 8 | Everything else |
+
+Because the order is first match, a Bug that names an affected customer in production is checked against buckets 1 to 3 before the reporter buckets 5 to 7. A Bug filed by a developer that hurts customers in production therefore lands in bucket 1 or 2 when it is NEW, and in bucket 3 (never 7) when it has no marker or `new=unknown`. A QA-group Bug that names an affected customer and has `new=yes` is a bucket 1 or 2 candidate before bucket 4. A QA-group Bug without `new=yes` stays in bucket 4, even when it names customers.
+
+Bucket 4 covers every open QA-group Bug, while the triage skill's QA regression candidate list only holds the ones created on or after the newest release's PREP date. Both rules exist on purpose: triage investigates each candidate, which is costly, so it takes only the new ones, and the priority queue only ranks, so it covers them all.
 
 An item that is not a customer item never goes in buckets 1 to 3, with or without a marker. It falls to bucket 4, 5, 6, 7, or 8 by the QA and reporter rules.
 

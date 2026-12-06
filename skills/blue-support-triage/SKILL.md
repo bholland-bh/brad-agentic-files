@@ -31,7 +31,15 @@ A ticket that is assigned is out of the candidate set, even when its newest mark
 
 QA regression candidates are BLUE Bugs reported by a member of `groups.qa` that have no marker and were created on or after the PREP date of the newest company release (the release table in the `blue-priority` skill, [release-table.md](../blue-priority/references/release-table.md), gives that date). The marker, link, and patient data rules below apply to them the same way as to Support tickets, and a triage comment or link on one of them doesn't count as modifying it (see "Support Ticket Triage" in `steering/blue-jira.md`).
 
-Merge the kept Support tickets and the QA regression candidates into one list and sort it by `created`, oldest first, so old tickets are not starved. Take the first `limits.max_tickets` of the merged list, and investigate at most `limits.max_investigations` of them. Report how many of the merged list were left over as not reached.
+Developer customer Bug candidates are unassigned BLUE Bugs reported by a member of `groups.dev` that have no marker and whose summary, description, or comments name an affected customer in production (the agent applies that text test with the rules under [Customers](#customers)). Read every page of:
+
+```text
+project = BLUE AND issuetype = Bug AND statusCategory != Done AND assignee is EMPTY AND reporter in membersOf("<groups.dev>") ORDER BY created DESC
+```
+
+They are team tickets: skip the requirements checks and the link search. The investigator runs only the `new` determination and the customers step, with the usual evidence and patient data rules, and the marker is `investigated` or `needs-human`. They exist so that the priority skill can place a developer's customer-facing Bug in bucket 1 or 2.
+
+Merge the kept Support tickets, the QA regression candidates, and the developer customer Bug candidates into one list and sort it by `created`, oldest first, so old tickets are not starved. Take the first `limits.max_tickets` of the merged list, and investigate at most `limits.max_investigations` of them. Report how many of the merged list were left over as not reached. The assignee re-read rule above applies to all three lists.
 
 ## Check the requirements
 
@@ -80,7 +88,7 @@ project = BLUE AND issuetype = Support AND statusCategory != "To Do" AND created
 
 ## Investigate
 
-For a ticket that passed the requirements check, skipped it (team reporter), or is a QA regression, find the cause. Never write an implementation plan. The outcome is one of:
+For a ticket that passed the requirements check, skipped it (team reporter), or is a QA regression, find the cause. A developer customer Bug gets only the `new` determination and the customers step. Never write an implementation plan. The outcome is one of:
 
 | Outcome | Needs |
 | -- | -- |
