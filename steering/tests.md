@@ -32,10 +32,10 @@ The agent that writes the tests proves they work before it finishes. A mutant is
 
 1. Commit your work first, so the tree is clean.
 2. If the repo already configures a mutation testing tool (see its AGENTS.md, README, build files, or CI), run it on the changed files only. Otherwise make the breaks by hand.
-3. Make one mutant per changed behavior, at most 5: negate a condition, move a boundary by one, return a different value, or remove a call that has a side effect. Each mutant must change a line this change added or edited, and must still compile and load. A syntax error or a load failure is not a mutant.
-4. For each mutant, run only the tests that cover it and note the test that failed and its message. Then run `git restore <file>` and confirm `git status --porcelain` prints nothing. Never commit a mutant.
-5. Every new test must kill at least one mutant. Fix or delete a test that kills none. For a survivor, add or fix a test, or explain why the mutant doesn't change behavior.
-6. Report a table: file:line, the break, the test that failed, and its message, or `survived` with the reason.
+3. Make one mutant per changed behavior, at most 5 per round: negate a condition, move a boundary by one, return a different value, or remove a call that has a side effect. Each mutant must change a line this change added or edited, and must still compile and load. A syntax error or a load failure is not a mutant. The cap limits how many mutants you make, not how many tests you keep. A new test that gets no mutant because of the cap is listed in the table as `not checked (cap)`, and is never deleted for that reason.
+4. For each mutant, run only the tests that cover it and note every test that failed and its message. Then run `git restore <file>` and confirm `git status --porcelain` prints nothing. Never commit a mutant.
+5. Every new test either kills at least one mutant or is listed as `not checked (cap)`. Fix or delete a checked test that kills none (a mutant on its behavior was made and the test still passed). For a survivor, add or fix a test, then run the same mutant again and record the final result (the failing tests and message) in the table. Then run `git restore <file>`, commit the test fix, and confirm `git status --porcelain` prints nothing. A survivor is closed only when the rerun fails, or the table states why the mutant doesn't change behavior.
+6. Report a table: file:line, the break, every test that failed and its message, or `survived` with the reason. Add one `not checked (cap)` row for each test the cap left out.
 
 When the change adds or edits no tests, report `Mutation check: not applicable (no tests changed)`. In a fix round, check only the tests added or changed in that round.
 
