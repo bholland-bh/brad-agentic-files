@@ -317,7 +317,7 @@ flowchart TD
     KC --> Lock{status: running since<br/>younger than 100 minutes?}
     Lock -- yes --> Skip([Skip the run])
     Lock -- no --> Set[Set status: running since now]
-    Set --> Need{Release table missing, older than 24 hours,<br/>first run after 06:00, a PROD date passed,<br/>or deploy lists pending?}
+    Set --> Need{Release table missing, older than 24 hours,<br/>first run after 06:00,<br/>or deploy lists pending?}
     Need -- yes --> RT[blue-kc-priority<br/>mode release-table]
     RT --> VRT[blue-kc-triage-verifier<br/>mode priority, the table]
     VRT -- PRIORITY_VERIFIED --> Store[Store the releases: block]
@@ -326,8 +326,10 @@ flowchart TD
     Store --> Classify[blue-kc-priority mode classify<br/>previous rows as untrusted data, full_pass yes or no]
     Keep --> Classify
     Classify -- PRIORITY_REPORT_FAILED --> Stale[Keep the last ranking, mark it stale since t,<br/>notify once per failure streak]
-    Classify -- PRIORITY_REPORT_READY --> VC[blue-kc-triage-verifier<br/>mode priority, the changed rows]
-    VC --> Merge[pass stays, drop moves down one bucket,<br/>a rejected row keeps its previous bucket as unverified]
+    Classify -- PRIORITY_REPORT_READY --> GH{GitHub reads only in the<br/>release management repo and folder?}
+    GH -- no --> Stale
+    GH -- yes --> VC[blue-kc-triage-verifier<br/>mode priority, the changed rows]
+    VC --> Merge[pass stays, drop moves bucket 1 to 2,<br/>a rejected row keeps its previous bucket as unverified]
     Merge --> Write[artifact_update: ranking, changes, footer]
     Write --> Notify{New bucket 1 key or<br/>top 5 changed?}
     Notify -- yes --> Send[send_notification with keys and buckets only]
@@ -336,6 +338,9 @@ flowchart TD
     Stale --> Clear
 ```
 
-- The artifact is the only store, so the cron needs no persistent chat session. When the user starts a run without `artifact=`, the orchestrator creates the artifact and reports its id.
+- The artifact is the only store, so the cron needs no persistent chat session. Its title is always `BLUE priority queue`. When the user starts a run without `artifact=`, the orchestrator finds it by that title, or creates it, and reports its id.
+- The GitHub read check runs after both priority runs. A `release-table` run that fails it is handled like `PRIORITY_REPORT_FAILED`: the old block is kept.
+- A rejected or `read failed` row keeps its previous `updated` time, so the next run reclassifies it.
+- A release that goes to PROD shifts the windows only at the next rebuild (the first run after 06:00, or a table older than 24 hours).
 - A `classify` run that didn't follow a rebuild makes the one deploy list folder listing of the run. When a fallback version now has a file, the orchestrator sets `deploy lists pending:`, and the next run rebuilds the table.
 - The "Support Triage" section reads the same `releases:` block from the priority queue artifact.
