@@ -346,7 +346,6 @@
           "*"
         ],
         "exclude": [
-          "CI=true mise exec -- bats tests/*",
           "./bin/shakapacker",
           "./bin/shakapacker *",
           "./bin/webpacker",
@@ -355,6 +354,7 @@
           "./gradlew *",
           "./mvnw",
           "./mvnw *",
+          "CI=true mise exec -- bats tests/*",
           "RAILS_ENV=test bundle exec parallel_rspec",
           "RAILS_ENV=test bundle exec parallel_rspec *",
           "RAILS_ENV=test bundle exec rails",
