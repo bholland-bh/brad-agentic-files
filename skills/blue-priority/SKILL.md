@@ -5,7 +5,7 @@ description: Rank open BLUE work into eight priority buckets and build the relea
 
 # BLUE Priority
 
-The procedure the priority and verifier agents follow. It reads Jira, Confluence, and GitHub, ranks the open BLUE items, and writes the ranking to a KiroCrew artifact. It never writes to Jira.
+The procedure the priority and verifier agents follow. It reads Jira, Confluence, and GitHub and ranks the open BLUE items. The priority agent writes nothing: it returns the ranking in its report, and the orchestrator stores it in a KiroCrew artifact, the priority queue artifact. Nothing in this procedure writes to Jira.
 
 All IDs, groups, people, and limits come from the triage config, [blue-triage.json](../blue-support-triage/config/blue-triage.json), described in [config.md](../blue-support-triage/references/config.md). Use `hbuco.atlassian.net` as the cloud ID for every Atlassian call.
 
@@ -37,7 +37,7 @@ Buckets 1 to 3 hold customer items only.
 | Bucket | Items |
 | -- | -- |
 | 1 | A customer item that is NEW and affects several customers, or one affected customer of a `priority` class |
-| 2 | A customer item that is NEW and affects one smaller customer |
+| 2 | A customer item that is NEW and affects one smaller customer, or names no affected customer (reason `customer unnamed`) |
 | 3 | Every other customer item: an older one (`new=no`), and one with no marker or with `new=unknown`, with the reason `NEW unknown (not triaged)` |
 | 4 | Any open Bug reported by a QA reporter that is not a customer item, whatever its `new` value |
 | 5 | Reported by a lead |
@@ -70,9 +70,12 @@ An item that is not a customer item never goes in buckets 1 to 3, with or withou
 
 Take the affected customers from the triage comment that counts (see "Which marker counts" under Buckets) first (`customers=` in the marker line and the `Customers affected:` line), then from the ticket's summary, description, and comments.
 
+- Tag each customer found in the text `affected` when the cited text says it is affected in production, and `mentioned` otherwise. Only `affected` customers count. Cite each one by where it is (`summary`, `description`, or `comment <id>`) and a short span of the text, with every patient name replaced.
+- Give each `affected` customer's class with its basis: `criteria` when the ticket text meets the class criteria, or `public knowledge` when the class comes from what is publicly known about the organization. A `public knowledge` basis is allowed only for `national_pharmacy_chain` and `federal_health_system`.
 - Any 2 distinct affected customers count as several.
 - A State field (`multi_customer_signals.state_field`) with 2 or more options, or a label in `multi_customer_signals.labels`, also counts as several.
 - A bare two-letter state code is always a state agency, never a federal health system.
+- A NEW customer item that names no `affected` customer counts as one customer of no known class: it goes to bucket 2 with the reason `customer unnamed`.
 - Customer names go only in the artifact, never in Jira and never in this repo. Examples use synthetic names such as Chain A and State Agency A.
 
 Patient data is ALWAYS anonymized: never write a patient name in the artifact or a reason. Use `Patient A`, `Patient B` in order of first appearance, and leave out every other patient field.
@@ -80,20 +83,21 @@ Patient data is ALWAYS anonymized: never write a patient name in the artifact or
 ## Runs
 
 - **Incremental.** Reclassify only items that are new or whose `updated` time moved since the last run.
-- **Full pass.** Rank every item and rebuild the release table on the first run after 06:00, or when a release PROD date passes.
-- **Output.** A ranked table in a KiroCrew artifact, plus the changes since the last run:
+- **Full pass.** Rank every item on the first run after 06:00, when the rebuilt release table moved a repo's window or base, or when the artifact has no ranking. The release table has its own rebuild triggers in [references/release-table.md](references/release-table.md#when-it-is-rebuilt).
+- **Output.** A ranked table that the orchestrator stores in the KiroCrew artifact, plus the changes since the last run:
 
 ```text
 rank | key | summary | bucket | reason (at most 120 characters) | evidence
 ```
 
-- **Unattended.** Never ask a question. On a failure, keep the last ranking and mark it `stale since <time>`.
+- **Unattended.** Never ask a question. On a failure, the orchestrator keeps the last ranking and marks it `stale since <time>`.
+- **Verification.** The verifier checks every changed classification (each new or reclassified row), not a sample, plus 3 random calendar rows of a rebuilt release table. A customer class it can't confirm drops the item one bucket with the reason `customer class unconfirmed`. A rejected row keeps its previous bucket and is marked `unverified`.
 
 ## Verdicts
 
 | Verdict | Meaning |
 | -- | -- |
-| `PRIORITY_REPORT_READY` | The ranking and the changes are written |
-| `PRIORITY_REPORT_FAILED` | A required read failed, with the reason. The last ranking is kept and marked stale |
-| `PRIORITY_VERIFIED` | The verifier confirmed the sampled rows and the release table |
-| `PRIORITY_REJECTED` | A sampled row or release row doesn't match its evidence, with the rank |
+| `PRIORITY_REPORT_READY` | The ranking and the changes, or the release table, are in the report |
+| `PRIORITY_REPORT_FAILED` | A required read failed, with the reason. The orchestrator keeps the last ranking and marks it stale |
+| `PRIORITY_VERIFIED` | The verifier confirmed every changed classification and the checked release rows |
+| `PRIORITY_REJECTED` | A changed classification or a checked release row doesn't match its evidence, with the rank or version |

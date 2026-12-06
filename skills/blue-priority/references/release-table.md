@@ -1,12 +1,13 @@
 # Release table
 
-The release table says which releases are new for each repo. The priority agent builds it, and the triage, investigator, and verifier runs read it from the priority artifact. All IDs and paths come from [config/blue-triage.json](../../blue-support-triage/config/blue-triage.json).
+The release table says which releases are new for each repo. The priority agent builds it in its `release-table` mode and returns it in its report, and the orchestrator stores it as the `releases:` block of the priority queue artifact. The priority agent writes nothing. The triage, investigator, and verifier runs get the block from the orchestrator. All IDs and paths come from [config/blue-triage.json](../../blue-support-triage/config/blue-triage.json).
 
 ## When it is rebuilt
 
+- When the artifact has no `releases:` block, or the block is older than 24 hours.
 - On the first priority run after 06:00.
 - When a release PROD date passes.
-- When the one folder listing per run shows a new deploy list file for a version that was on the fallback.
+- When the one folder listing per run shows a new deploy list file for a version that was on the fallback. A classify run makes that listing, so the rebuild happens on the next run.
 
 ## Sources, in order of authority
 
@@ -54,6 +55,8 @@ repo | window: [version, prod]... | base: version or cutoff | flags
 The table ends with a `warnings:` list. Person and customer names never appear in it.
 
 ## Flags
+
+The priority agent has no branch tools, so on repo rows it sets only `date-note` and `no-release-in-window`. The investigator sets `branch-missing` and `branch-only` in its NEW algorithm, from `list_branches`.
 
 | Flag | Meaning |
 | -- | -- |
