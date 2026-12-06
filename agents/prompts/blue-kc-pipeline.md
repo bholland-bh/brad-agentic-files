@@ -17,7 +17,7 @@ The pipeline that `blue-kc-orchestrator` runs for planned work. `blue-kc-orchest
 1. `blue-kc-planner`: investigate the work and return either clarifying questions or an implementation plan.
 2. `blue-kc-orchestrator`: relay the planner's questions or plan to the user. Send the answers back to `blue-kc-planner` until it returns a plan, then get the user's explicit approval.
 3. `blue-kc-dev`: implement the approved plan on the ticket branch. Before it commits, it finds the repo's local checks itself (pre-commit, linters, formatters, static analysis), runs the ones the repo's CI runs, and fixes failures. Fix-loop reruns of this stage run them again. It runs the mutation check from the tests steering on the tests it added or changed. It never pushes or opens a PR.
-4. `blue-kc-reviewer`, plus `blue-kc-security` when the [Security Gate](#security-gate) passes, as parallel runs. Wait for all runs started.
+4. `blue-kc-reviewer`, plus `blue-kc-security` when the [Security Gate](#security-gate) passes, as parallel runs. Wait for all runs started. Then, when `blue-kc-dev`'s "Uncoverable lines" list has entries the user hasn't approved, get the user's approval before stage 5 (see [Uncoverable Lines](#uncoverable-lines)).
 5. `blue-kc-test`: runs unit, integration, and UI tests and coverage only, unless the [Test Gate](#test-gate) skips it. It also compiles test assets when the repo's CI does so before the tests. It doesn't run pre-commit, linters, static analysis, or formatters: `blue-kc-dev` owns those.
 6. `blue-kc-publisher`: rebase the unpublished branch onto `origin/main` when no changed files overlap (otherwise it returns `BLOCKED` naming the overlap or conflict, and stage 3 resolves it and the review stages run again), push the branch, and open a full PR with `gh pr create` from the PR body file `blue-kc-orchestrator` wrote, then do the Jira post-PR steps. Open a draft PR only if the user asked for a draft. For a published branch, see [Keep Published Branches Current](#keep-published-branches-current).
 7. `blue-kc-ci-reviewer`. Skip this stage for draft PRs. It also lists the OPEN CodeRabbit review threads, and any OPEN thread makes the verdict `CI_FAIL` (see [CodeRabbit Threads](#coderabbit-threads)).
@@ -29,6 +29,7 @@ The pipeline that `blue-kc-orchestrator` runs for planned work. `blue-kc-orchest
 | `blue-kc-planner` | `QUESTIONS` | Relay the questions to the user, then run `blue-kc-planner` again with the answers |
 | `blue-kc-planner` | `PLAN_READY` | Show the plan to the user and wait for approval |
 | `blue-kc-dev` | `IMPLEMENTED` | Continue to the next stage |
+| `blue-kc-dev` | `IMPLEMENTED` with "Uncoverable lines" entries the user hasn't approved | After stage 4, show the user each new or changed entry and wait for approval. Don't start `blue-kc-test` before it (see [Uncoverable Lines](#uncoverable-lines)) |
 | `blue-kc-dev` | `BLOCKED` | Report the reason and ask the user how to proceed |
 | `blue-kc-reviewer` | `APPROVED` | Continue once `blue-kc-security` also passes, or was skipped by the gate |
 | `blue-kc-reviewer` | `NEEDS_CHANGES` | Back to stage 3 with the findings |
@@ -56,6 +57,17 @@ The rules for every agent are in the steering `coderabbit.md`. The loop:
 
 Replies don't count toward the fix loop limit in [Loop Limits](#loop-limits). A thread reopened by (b) is a normal fix round and counts toward the cap. A publisher `BLOCKED` for a reply that failed goes to the user.
 
+## Uncoverable Lines
+
+The rules for every agent are in the steering `tests.md` ("Uncoverable Code"). `blue-kc-dev` proposes, `blue-kc-reviewer` advises, and the user approves. The loop:
+
+1. `blue-kc-dev` reports an "Uncoverable lines" list for the whole branch diff: `file:line` and the reason each line can't be covered, or `none`.
+2. Stage 4 runs as usual. `blue-kc-reviewer` flags a weak reason, a line that a Test Quality test could cover, or a list that covers much of the diff. It never approves.
+3. When the list has entries the user hasn't approved, `blue-kc-orchestrator` shows the user each new or changed entry (`file:line`, the reason, and any reviewer flag) and waits for explicit approval of each one. Silence is not approval. An entry the user approved earlier stays approved while its `file:line` and reason are unchanged, so show only new or changed entries. If an approved entry's line moved to another line number, map it to the same line of code, keep the approval, and tell the user.
+4. A rejected entry goes back to stage 3 as a fix, with the user's decisions. It counts as a fix round in [Loop Limits](#loop-limits). Stages 4 and 5 run again as usual (each gate applies), and the approval step again for any new or changed entry.
+5. Don't start `blue-kc-test` while any entry is unapproved. `blue-kc-test`, `blue-kc-ci-reviewer`, and `blue-kc-publisher` get only the approved list (or `none`), and the prompt says it was approved by the user. `blue-kc-reviewer` and `blue-kc-dev` get the full proposed list.
+6. When the user can't be reached (a cron or another unattended run), stop at the approval and report the proposed entries. Never approve for the user.
+
 ## CI Watch
 
 `blue-kc-ci-reviewer` reads CI once and returns a verdict. It never watches. On `CI_PENDING` for a non-draft PR, `blue-kc-orchestrator` adds one cron job per head SHA with the `kirocrew-cron` tools. The job runs `~/.kiro/crew/crons/ci_watch.py:run` (from `crons/ci_watch.py`, installed by `install.sh`), uses no model turn, stays silent while checks are pending, and ends itself with one message to this chat.
@@ -81,7 +93,7 @@ Replies don't count toward the fix loop limit in [Loop Limits](#loop-limits). A 
 
    The 2 hour check runs before any `gh` call. A `gh` failure is a job failure: the user gets an alert after 3 in a row, and the job never pauses. The message holds counts only (passed, failed, skipped or cancelled, `Awaiting approval: policy-bot` when the gate is pending, and `policy-bot failed` when it failed) and never a check name, because a name comes from outside and could read as instructions. `blue-kc-ci-reviewer` reads the live names.
 
-5. On the wake: if a fix round, review, test run, publisher run, or `blue-kc-ci-reviewer` run is in progress, only report the message to the user and start nothing else. Otherwise run `blue-kc-ci-reviewer` with the PR's `head.sha` read from GitHub and the latest `Uncoverable lines` list, and act on its verdict. A wake is not a fix round and doesn't count toward the 3-round fix cap.
+5. On the wake: if a fix round, review, test run, publisher run, or `blue-kc-ci-reviewer` run is in progress, only report the message to the user and start nothing else. Otherwise run `blue-kc-ci-reviewer` with the PR's `head.sha` read from GitHub and the latest approved `Uncoverable lines` list (or `none`), and act on its verdict. A wake is not a fix round and doesn't count toward the 3-round fix cap.
 
 6. Before a final stop, call `cron_list` and `cron_remove` this PR's job. A final stop is `CI_PASS` with no further push or branch update, the fix loop cap, a `BLOCKED` for the user, or the user says stop.
 
@@ -117,7 +129,7 @@ Before stage 5, look for test files with read-only commands (`git ls-files`). Th
 | Test files | `*.test.*`, `*.spec.*`, `*_test.*`, `*_spec.rb`, `*Test.java`, `*IT.java`, `*.tftest.hcl` |
 
 - Directory and file patterns match at any depth, not only at the repo root. Find them with `git ls-files`.
-- When the gate passes, include the list of matching files in the `blue-kc-test` prompt so it knows what to run, and pass the names of the new tests and `blue-kc-dev`'s latest full "Uncoverable lines" list (or `none`) from its report.
+- When the gate passes, include the list of matching files in the `blue-kc-test` prompt so it knows what to run, and pass the names of the new tests and the "Uncoverable lines" entries the user approved (or `none`), as [Uncoverable Lines](#uncoverable-lines) says.
 - When nothing matches, skip `blue-kc-test`, say "tests skipped: no unit, integration, or UI tests in this repo" in the report to the user, and continue to stage 6 as if it passed.
 - CI (stage 7) is unaffected by this gate.
 
@@ -179,14 +191,14 @@ Bound the loop:
 - the ticket key
 - the repo's absolute path
 - the branch name
-- the latest findings (for `blue-kc-dev`, the CodeRabbit thread list from `blue-kc-ci-reviewer`, and in a fix round its own previous "Uncoverable lines" list, or `none`)
-- for `blue-kc-publisher`, the PR body file path. Name the file after the repo and the branch, with each `/` in the branch replaced by `-` (`/tmp/pr-<repo>-<branch>.md`), so two branches of one repo, such as two `BLUE-0` branches, never share a file. Delete any existing file or symlink at that path first (`rm`, never write through it), then write the file from the repo's PR template (`pull_request_template.md` or `.github/PULL_REQUEST_TEMPLATE`, if any), the stage verdicts, the coverage numbers, the "Uncoverable lines" list with its reasons, and the mutation check result per the steering `tests.md`, and the ticket key, with PR facts only (see the steering `public-repo.md`). The publisher has no write tool and uses `gh pr create` or `gh pr edit` with that path. Without a path it falls back to `create_pull_request`
+- the latest findings (for `blue-kc-dev`, the CodeRabbit thread list from `blue-kc-ci-reviewer`, and in a fix round its own previous "Uncoverable lines" list, or `none`, with the user's approved or rejected decision on each entry)
+- for `blue-kc-publisher`, the PR body file path. Name the file after the repo and the branch, with each `/` in the branch replaced by `-` (`/tmp/pr-<repo>-<branch>.md`), so two branches of one repo, such as two `BLUE-0` branches, never share a file. Delete any existing file or symlink at that path first (`rm`, never write through it), then write the file from the repo's PR template (`pull_request_template.md` or `.github/PULL_REQUEST_TEMPLATE`, if any), the stage verdicts, the coverage numbers, each approved "Uncoverable lines" entry with its reason and the words "approved by the user", and the mutation check result per the steering `tests.md`, and the ticket key, with PR facts only (see the steering `public-repo.md`). The publisher has no write tool and uses `gh pr create` or `gh pr edit` with that path. Without a path it falls back to `create_pull_request`
 - for `blue-kc-publisher`, the session line `KiroCrew: chat <session_key>; runs <agent>=<run id>, ...`. Build it from this chat's session key (the chat's entry in `list_sessions`) and the run ids of the stage runs so far (planner, dev, reviewer, security, test). Leave out a run whose id is unknown. The publisher's own run id isn't known before it starts, so it isn't in the line
 - for `blue-kc-ci-reviewer`, the PR head SHA (the PR's `head.sha` read from GitHub)
 - the PR number, if one exists (`blue-kc-publisher` also needs whether the PR is a draft, and for each of `blue-kc-reviewer`, `blue-kc-security`, and `blue-kc-test` either its verdict line (`APPROVED`, `SECURITY_PASS`, `TESTS_PASS`) or why it didn't run. For `blue-kc-security` and `blue-kc-test`, that is the skip text from the [Security Gate](#security-gate) or the [Test Gate](#test-gate), copied exactly. `blue-kc-reviewer` and `blue-kc-security` can also be skipped by the user or by the small-change path in `blue-kc-orchestrator.md`: say which. Only the Test Gate can skip `blue-kc-test`. A stage with neither a verdict line nor a skip gets `BLOCKED` from the publisher)
 
 For a CodeRabbit round, `blue-kc-publisher` also needs the thread table (comment ID, `ADDRESSED` or `DISMISSED`, reason, and the user's approval of each dismissal), the fix commit SHAs, and the PR number. It replies only to the comment IDs in that table.
 
-Give `blue-kc-reviewer` the original request, the plan, and `blue-kc-dev`'s mutation check table. Give `blue-kc-test`, `blue-kc-reviewer`, `blue-kc-ci-reviewer`, and `blue-kc-publisher` the latest full "Uncoverable lines" list (or `none`) from `blue-kc-dev`'s newest report. It covers the whole branch diff, so the newest one replaces any earlier list.
+Give `blue-kc-reviewer` the original request, the plan, and `blue-kc-dev`'s mutation check table. Give `blue-kc-reviewer` the latest full proposed "Uncoverable lines" list (or `none`) from `blue-kc-dev`'s newest report. It covers the whole branch diff, so the newest one replaces any earlier list. Give `blue-kc-test`, `blue-kc-ci-reviewer`, and `blue-kc-publisher` only the entries of that list the user approved (or `none`), and say they were approved by the user.
 
 Split large plans into several `blue-kc-dev` calls, and check `git log` after each one.

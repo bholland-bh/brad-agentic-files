@@ -1864,6 +1864,11 @@ for file in "$STEERING_DIR/tests.md" "$PROMPT_DIR/blue-kc-dev.md" "$PROMPT_DIR/b
   grep -qF -- "Uncoverable lines" "$file" 2>/dev/null \
     || missing_quality+="$file has no 'Uncoverable lines' anchor"$'\n'
 done
+# Only lines the user approved are left out of the coverage requirement: the stages that apply that rule must say so.
+for file in "$STEERING_DIR/tests.md" "$PROMPT_DIR/blue-kc-pipeline.md" "$PROMPT_DIR/blue-kc-test.md" "$PROMPT_DIR/blue-kc-ci-reviewer.md" "$PROMPT_DIR/blue-kc-publisher.md"; do
+  grep -qF -- "approved by the user" "$file" 2>/dev/null \
+    || missing_quality+="$file has no 'approved by the user' anchor"$'\n'
+done
 if [ -z "$missing_quality" ]; then
   pass "test quality rules are wired into steering, dev, reviewer, and pipeline"
 else

@@ -76,13 +76,28 @@ flowchart TD
     Dev -- BLOCKED --> Ask([Ask the user])
     Gate -- yes --> Both[reviewer + security<br/>run in parallel]
     Gate -- no --> Rev[reviewer only]
-    Both --> Ok([Go to Test])
-    Rev --> Ok
+    Both --> Lines{New or changed<br/>Uncoverable lines?}
+    Rev --> Lines
+    Lines -- no --> Ok([Go to Test])
+    Lines -- yes --> UserOk{User approves<br/>each entry?}
+    UserOk -- yes --> Ok
+    UserOk -- "rejected entry" --> Dev
+    UserOk -- "user unreachable" --> Stop([Stop and report the proposed entries])
 ```
 
 A `NEEDS_CHANGES` or `SECURITY_FINDINGS` verdict sends the work back to `blue-kc-dev` (see [Fix loops](#7-fix-loops)).
 
-`blue-kc-dev` runs the mutation check on the tests it added or changed and reports a mutation check table (see the steering `tests.md`). `blue-kc-orchestrator` passes the table to `blue-kc-reviewer`, which checks it against the steering instead of rerunning it. `blue-kc-orchestrator` also passes the latest full "Uncoverable lines" list from `blue-kc-dev` to `blue-kc-reviewer`, `blue-kc-test`, `blue-kc-ci-reviewer`, and `blue-kc-publisher`, and back to `blue-kc-dev` in a fix round, which updates it. `blue-kc-test` and `blue-kc-ci-reviewer` leave those lines out of their coverage comparison, and a coverage check that fails only because of them doesn't fail either verdict. The rules are unverified until the first pipeline run.
+`blue-kc-dev` runs the mutation check on the tests it added or changed and reports a mutation check table (see the steering `tests.md`). `blue-kc-orchestrator` passes the table to `blue-kc-reviewer`, which checks it against the steering instead of rerunning it.
+
+`blue-kc-dev` also proposes an "Uncoverable lines" list for the whole branch diff. A proposed line blocks until the user approves it:
+
+- `blue-kc-reviewer` only advises. It flags a weak reason, a line that a Test Quality test could cover, or a list that covers much of the diff.
+- After stage 4, `blue-kc-orchestrator` shows the user each new or changed entry and waits for approval of each one, like the CodeRabbit dismissals in [CodeRabbit loop](#7a-coderabbit-loop). An entry the user approved earlier stays approved while its `file:line` and reason are unchanged.
+- A rejected entry goes back to `blue-kc-dev` as a fix round, with the user's decisions. `blue-kc-dev` writes a test that checks the behavior, or changes the code. `blue-kc-dev` and `blue-kc-reviewer` get the full proposed list.
+- `blue-kc-test` doesn't start while an entry is unapproved. `blue-kc-test`, `blue-kc-ci-reviewer`, and `blue-kc-publisher` get only the approved list. `blue-kc-test` and `blue-kc-ci-reviewer` leave only those lines out of their coverage comparison, and a coverage check that fails only because of them doesn't fail either verdict. The PR description lists each approved line with its reason.
+- When the user can't be reached (a cron or another unattended run), the pipeline stops at the approval and reports. Nothing approves for the user.
+
+The rules are unverified until the first pipeline run.
 
 ## 5. Test and publish (stages 5-6)
 
@@ -134,6 +149,7 @@ Almost every problem goes back to `blue-kc-dev`. Each fix reruns the security ga
 | `blue-kc-reviewer` | `NEEDS_CHANGES` | `blue-kc-dev` |
 | `blue-kc-security` | `SECURITY_FINDINGS` | `blue-kc-dev` |
 | `blue-kc-test` | `TESTS_FAIL` | `blue-kc-dev` |
+| `blue-kc-orchestrator` | The user rejects an "Uncoverable lines" entry | `blue-kc-dev` |
 | `blue-kc-publisher` | `BLOCKED`: file overlap, conflict, or signing error | `blue-kc-dev` (signing error: ask the user) |
 | `blue-kc-publisher` | `BLOCKED`: anything else | Ask the user |
 | `blue-kc-dev` | `BLOCKED` | Ask the user |
@@ -146,7 +162,7 @@ On an unpublished branch, `blue-kc-dev` may rebase or amend. On a published bran
 flowchart LR
     Finding[Finding or failure] --> Dev[blue-kc-dev fixes]
     Dev --> Gates[Security and test gates rerun]
-    Gates --> Stages[Review, test, publish again<br/>user approves CodeRabbit dismissals first]
+    Gates --> Stages[Review, test, publish again<br/>user approves CodeRabbit dismissals<br/>and Uncoverable lines first]
     Stages -- loop limit, still open --> Ask([Ask the user])
 ```
 
@@ -177,7 +193,7 @@ flowchart LR
     Pub --> CI[blue-kc-ci-reviewer<br/>full PR only, lists open CodeRabbit threads]
 ```
 
-This path has no reviewer, so `blue-kc-orchestrator` checks `blue-kc-dev`'s report itself. When tests changed and the report has no mutation check table, it stops before `blue-kc-publisher` and sends the work back to `blue-kc-dev`. When the report's "Uncoverable lines" list is not `none`, it runs `blue-kc-reviewer` before `blue-kc-publisher` so the reviewer judges each reason.
+This path has no reviewer, so `blue-kc-orchestrator` checks `blue-kc-dev`'s report itself. When tests changed and the report has no mutation check table, it stops before `blue-kc-publisher` and sends the work back to `blue-kc-dev`. When the report's "Uncoverable lines" list is not `none`, it runs `blue-kc-reviewer` so it can flag weak reasons, then waits for the user's approval of each entry before `blue-kc-test`. `blue-kc-publisher` returns `BLOCKED` for a list that isn't approved by the user.
 
 ## 9. Gates
 

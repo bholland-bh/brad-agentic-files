@@ -4,9 +4,9 @@ These rules override the "Ask before writing tests" rule in the agent steering. 
 
 ## Coverage Requirement
 
-- New and changed lines in the diff must have 100% line and branch coverage, except lines listed per "Uncoverable Code".
-- Overall project coverage must not drop. A drop caused only by lines listed per "Uncoverable Code" doesn't count.
-- Exclusions are documented in each repo's `README.md` or `AGENTS.md`. Follow them, and don't add new exclusions or inline coverage-ignore comments without asking. "Uncoverable Code" below is the one exemption, and it needs no ask.
+- New and changed lines in the diff must have 100% line and branch coverage, except lines the user approves per "Uncoverable Code".
+- Overall project coverage must not drop. A drop caused only by lines the user approved per "Uncoverable Code" doesn't count.
+- Exclusions are documented in each repo's `README.md` or `AGENTS.md`. Follow them, and don't add new exclusions or inline coverage-ignore comments without asking. "Uncoverable Code" below is the one exemption, and only the user can approve it.
 
 ## Writing Tests
 
@@ -21,7 +21,7 @@ These rules apply in every repo, with or without coverage checks. Coverage shows
 - Assert on a result or a side effect. A test with no assertion, or one that only checks that no error was raised, doesn't count, unless not raising is the behavior.
 - Use literal expected values. Don't compute them with the code under test or a copy of its logic.
 - Mock only boundaries such as the network, the clock, and other services.
-- Don't write a test only to reach a line or branch. If a line can't be tested in a way that checks its behavior, leave it uncovered and list it under "Uncoverable lines" (see Uncoverable Code).
+- Don't write a test only to reach a line or branch. If a line can't be tested in a way that checks its behavior, leave it uncovered and propose it under "Uncoverable lines" (see Uncoverable Code).
 - Don't delete, skip, or weaken an existing test or assertion unless the plan changes that behavior. Report each one and why.
 - Check that the test runner and CI pick up each new test (file name, location, and any CI test list).
 - Plans name the behavior each new test checks and its expected result.
@@ -48,7 +48,7 @@ When the change adds or edits no tests, report `Mutation check: not applicable (
 
 ## Uncoverable Code
 
-If a line or branch can't reasonably be covered, don't block on it. The agent that writes the tests lists each such line in its "Uncoverable lines" report, with the reason no test can cover it, for the whole branch diff in every round. The test stage and the CI review leave those lines out of the 100% changed-line requirement, the project coverage rule, and any coverage threshold, and every other uncovered changed line still fails them. A coverage check that fails only because of those lines is reported but doesn't fail their verdict, and it stays red on the PR. The reviewer judges each reason, and the PR description lists each line with its reason, which explains the red check.
+An uncovered changed line blocks until the user approves it. If a line or branch can't be covered, the agent that writes the tests proposes it in its "Uncoverable lines" report: `file:line` and the reason no test can cover it, for the whole branch diff in every round. "Hard", "slow", or "no time" is not a reason. The line stays blocking until the user approves it, and silence is never approval. Only lines approved by the user are left out of the 100% changed-line requirement, the project coverage rule, and any coverage threshold, in the test stage and the CI review, and every other uncovered changed line still fails them. A coverage check that fails only because of approved lines is reported but doesn't fail their verdict, and it stays red on the PR. The reviewer only advises, and the user approves. An agent with no pipeline (such as a plain Kiro CLI agent that has no `blue-kc-orchestrator`) asks the user itself before it finishes. The PR description lists each approved line with its reason and says it was approved by the user, which explains the red check.
 
 ## Repos Without Coverage Checks
 
