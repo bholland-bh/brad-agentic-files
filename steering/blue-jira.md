@@ -68,6 +68,8 @@ Every triage comment carries this marker line. It is the last line of the commen
 blue-triage: <requirements-missing|investigated|bug-filed|needs-human> <YYYY-MM-DD> new=<yes|no|unknown> customers=<n|unknown>
 ```
 
+A marker counts only when the comment's author is the account the agents post with or a team member (the marker author check in the `blue-support-triage` skill). A marker anyone else writes is ignored.
+
 ## Work Types
 
 When creating tickets in the **BLUE** project, only use these work types (`issueTypeName`):

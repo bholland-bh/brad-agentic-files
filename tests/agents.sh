@@ -887,9 +887,11 @@ SECRET_SAMPLE_PATHS='[
 
 # check_skill_reads <spec> <skill names> <label> [<extra files>]: run the V3 and V2 read checks for one agent.
 # <skill names> is a space-separated list of folders under ~/.agents/skills/ that the agent reads whole, and
-# <extra files> a space-separated list of single files it may read in another skill folder. The V3 fs_read
-# allow matches, the `exclude` of the V3 catch-all deny, and V2 read.allowedPaths must each be exactly that
-# list. Every other known skill folder, and every other file next to an extra file, must stay unreadable.
+# <extra files> a space-separated list of single files it may read in another skill folder. An extra that ends
+# in `/**` is one subfolder of another skill, read whole. The V3 fs_read allow matches, the `exclude` of the
+# V3 catch-all deny, and V2 read.allowedPaths must each be exactly that list. Every other known skill folder,
+# every other file next to an extra file, and every file of a subfolder's skill outside the subfolder (its
+# SKILL.md, a references file, a sibling folder) must stay unreadable.
 check_skill_reads() {
   local spec="$1" skills="$2" label="$3" extras="${4:-}" skills_json extras_json allowed what
   local allow_cases deny_cases read_failures denied_failures
@@ -903,14 +905,18 @@ check_skill_reads() {
   fi
   allow_cases="$(jq -n --argjson s "$skills_json" --argjson e "$extras_json" '
     [$s[] | "~/.agents/skills/\(.)" as $b | ($b + "/SKILL.md"), ($b + "/references/example.md"), ($b + "/scripts/example.py")]
-    + $e')"
+    + [$e[] | if endswith("/**") then rtrimstr("/**") as $d | ($d + "/example.json"), ($d + "/sub/example.md") else . end]')"
   deny_cases="$(jq -n --argjson s "$skills_json" --argjson e "$extras_json" --argjson secrets "$SECRET_SAMPLE_PATHS" '
     ["flaky-tests", "renovate-pr-triage", "blue-support-triage", "blue-priority", "sumo", "other-skill"] as $known
     | $secrets
     + [$s[] | "~/.agents/skills/\(.)" as $b
         | ($b + "/../../../.zshenv"), ($b + "/references/../../../../.zshenv"), ($b + "/.."), ($b + "-copy/SKILL.md")]
-    + [$e[] | (. + "/../../../../../.zshenv"), (. + ".bak"), (. + "/x"), sub("/[^/]*$"; "/other.md"),
+    + [$e[] | select(endswith("/**") | not) | (. + "/../../../../../.zshenv"), (. + ".bak"), (. + "/x"), sub("/[^/]*$"; "/other.md"),
         (capture("^(?<d>~/\\.agents/skills/[^/]+)/") | .d + "/SKILL.md")]
+    + [$e[] | select(endswith("/**")) | rtrimstr("/**") as $d
+        | ($d + "/../../../../.zshenv"), ($d + "/../SKILL.md"), ($d + "-copy/example.json"), ($d + ".bak"),
+          ($d | sub("/[^/]*$"; "/SKILL.md")), ($d | sub("/[^/]*$"; "/references/example.md")),
+          ($d | sub("/[^/]*$"; "/other/example.json"))]
     + [$known[] | select(. as $k | $s | index($k) | not) | "~/.agents/skills/\(.)/SKILL.md"]
     + ["../../.zshenv", "..", "~/Projects/repo/README.md", "~/ws/repos/r1/README.md", "/etc/passwd",
        "/tmp/anything", "/home/someone/.zshenv"]')"
@@ -1964,10 +1970,12 @@ VERIFIER=agents/blue-kc-triage-verifier.json
 check_named_mcp "$SUPPORT_TRIAGE" "support triage agent"
 check_named_mcp "$INVESTIGATOR" "support investigator"
 check_named_mcp "$VERIFIER" "triage verifier"
+PRIORITY=agents/blue-kc-priority.json
+check_named_mcp "$PRIORITY" "priority agent"
 
-# (k) The read-only triage and release review agents deny the KiroCrew tools in V3 (KiroCrew may
+# (k) The read-only triage, priority, and release review agents deny the KiroCrew tools in V3 (KiroCrew may
 # still add its own tools to a spawn_run agent, so the smoke test in README.md is the real check).
-for spec in "$FLAKY" "$RENOVATE" "$RELEASE" "$SUPPORT_TRIAGE" "$INVESTIGATOR" "$VERIFIER"; do
+for spec in "$FLAKY" "$RENOVATE" "$RELEASE" "$SUPPORT_TRIAGE" "$INVESTIGATOR" "$VERIFIER" "$PRIORITY"; do
   if jq -e '[.permissions.rules[]? | select(.capability == "mcp" and .effect == "deny" and ((.match // []) | index("kirocrew-core/*")) and ((.match // []) | index("kirocrew-cron/*")) and ((.exclude // []) | length == 0))] | length == 1' "$spec" >/dev/null 2>&1; then
     pass "$spec denies kirocrew-core/* and kirocrew-cron/* in V3"
   else
@@ -2022,7 +2030,7 @@ check_skill_reads "$VERIFIER" "blue-support-triage blue-priority" "triage verifi
 ATLASSIAN_WRITE_TOOLS='["createJiraIssue", "editJiraIssue", "addOrEditJiraIssueComment", "addCommentToJiraIssue",
   "transitionJiraIssue", "createJiraIssueLink", "executeWrite", "executeDestructive", "createConfluenceContent",
   "updateConfluenceContent"]'
-for spec in "$SUPPORT_TRIAGE" "$INVESTIGATOR" "$VERIFIER"; do
+for spec in "$SUPPORT_TRIAGE" "$INVESTIGATOR" "$VERIFIER" "$PRIORITY"; do
   writes="$(jq -r --argjson w "$ATLASSIAN_WRITE_TOOLS" '
     [(.tools[]?, .allowedTools[]?, (.permissions.rules[]? | select(.capability == "mcp" and .effect == "allow") | .match[]?))
      | strings | select(startswith("@atlassian/") or startswith("atlassian/")) | sub("^@?atlassian/"; "")
@@ -2063,6 +2071,20 @@ SUPPORT_ATLASSIAN_TOOLS='["atlassianUserInfo", "getAccessibleAtlassianResources"
 for spec_label in "$SUPPORT_TRIAGE:support triage agent" "$INVESTIGATOR:support investigator" "$VERIFIER:triage verifier"; do
   check_server_tools "${spec_label%%:*}" "${spec_label#*:}" atlassian Atlassian "$SUPPORT_ATLASSIAN_TOOLS"
 done
+
+# (priority agent) The priority agent is read-only: no shell, no write, six Atlassian read tools (the support
+# triage agents' seven without getConfluenceContent), and one GitHub tool, get_file_contents, for the deploy list folder (V3 can't limit
+# its arguments, so the prompt and the verifier limit the repo and path). It reads only the blue-priority skill
+# folder and the config folder of the blue-support-triage skill, not that skill's SKILL.md or references.
+check_forbidden_tools "$PRIORITY" "priority agent"
+check_no_shell "$PRIORITY" "priority agent" "$SUPPORT_NO_SHELL_CASES"
+check_no_write "$PRIORITY" "priority agent"
+check_skill_reads "$PRIORITY" "blue-priority" "priority agent" "~/.agents/skills/blue-support-triage/config/**"
+check_server_tools "$PRIORITY" "priority agent" github GitHub '["get_file_contents"]'
+# The priority agent reads no page body, so it names the six without getConfluenceContent.
+PRIORITY_ATLASSIAN_TOOLS='["atlassianUserInfo", "getAccessibleAtlassianResources", "getJiraIssue", "listJiraIssueComments",
+  "searchConfluence", "searchJiraIssuesUsingJql"]'
+check_server_tools "$PRIORITY" "priority agent" atlassian Atlassian "$PRIORITY_ATLASSIAN_TOOLS"
 
 # The investigator's shell: the V2 regex is the real gate. It fixes every word, so it refuses every case in
 # INVESTIGATOR_DENY_CASES (the prod cases further down are V3 only).
@@ -2187,8 +2209,10 @@ check_prompt_verdicts blue-kc-support-triage '\b(?:SUPPORT_TRIAGE_[A-Z_]+|NO_UNT
   '["SUPPORT_TRIAGE_READY", "NO_UNTRIAGED_TICKETS", "SUPPORT_TRIAGE_FAILED"]' "support triage agent"
 check_prompt_verdicts blue-kc-support-investigator '\bINVESTIGATION_[A-Z_]+' \
   '["INVESTIGATION_READY", "INVESTIGATION_FAILED"]' "support investigator"
-check_prompt_verdicts blue-kc-triage-verifier '\b(?:TRIAGE|VERIFY)_[A-Z_]+' \
-  '["TRIAGE_VERIFIED", "TRIAGE_REJECTED", "VERIFY_FAILED"]' "triage verifier"
+check_prompt_verdicts blue-kc-triage-verifier '\b(?:TRIAGE|VERIFY|PRIORITY)_[A-Z_]+' \
+  '["TRIAGE_VERIFIED", "TRIAGE_REJECTED", "VERIFY_FAILED", "PRIORITY_VERIFIED", "PRIORITY_REJECTED"]' "triage verifier"
+check_prompt_verdicts blue-kc-priority '\bPRIORITY_[A-Z_]+' \
+  '["PRIORITY_REPORT_READY", "PRIORITY_REPORT_FAILED"]' "priority agent"
 
 # (m) No agent source has a prompt over PROMPT_MAX_CHARS characters, and every
 # file://~/.kiro/prompts/<name>.md resource has a matching agents/prompts/<name>.md file.
@@ -2577,14 +2601,16 @@ else
   fail "patient data and marker anchors stay in the triage skills and steering" "${anchors#$'\n'}"
 fi
 
-# (support triage agent files) The sources and prompt files of the three support triage agents hold no
-# public-data shape (the same scan as the triage skills, with the config's exact regression_env.context as the
-# only allowed profile shape) and no literal URL: a kubectl context in them is a placeholder such as <ctx>.
-# AGENT_SRC_DIR and PROMPT_DIR let the check run on a copy, and a fixture with a profile-shaped string must fail.
+# (support triage agent files) The sources and prompt files of the three support triage agents and the priority
+# agent hold no public-data shape (the same scan as the triage skills, with the config's exact
+# regression_env.context as the only allowed profile shape) and no literal URL: a kubectl context in them is a
+# placeholder such as <ctx>. AGENT_SRC_DIR and PROMPT_DIR let the check run on a copy, and fixtures with a
+# profile-shaped string must fail.
 SUPPORT_AGENTS='blue-kc-support-triage blue-kc-support-investigator blue-kc-triage-verifier'
-support_agent_files() { # support_agent_files <src dir> <prompt dir>: the six files, one per line.
+SHAPE_AGENTS="$SUPPORT_AGENTS blue-kc-priority"
+support_agent_files() { # support_agent_files <src dir> <prompt dir>: the eight files, one per line.
   local agent
-  for agent in $SUPPORT_AGENTS; do printf '%s\n%s\n' "$1/$agent.json" "$2/$agent.md"; done
+  for agent in $SHAPE_AGENTS; do printf '%s\n%s\n' "$1/$agent.json" "$2/$agent.md"; done
 }
 support_file_problems() { # support_file_problems <file>...: shape problems and literal URLs.
   local file
@@ -2606,10 +2632,14 @@ cp "$PROMPT_DIR/blue-kc-support-investigator.md" "$TRIAGE_TMP/support/prompt.md"
 printf 'see %s://wiki.example.invalid/x\n' https >>"$TRIAGE_TMP/support/prompt.md"
 [ -n "$(support_file_problems "$TRIAGE_TMP/support/prompt.md")" ] \
   || support_shape+=$'\n'"must fail: a prompt with a literal URL"
+cp "$PROMPT_DIR/blue-kc-priority.md" "$TRIAGE_TMP/support/priority.md"
+printf 'use profile ah-prod-x@%s\n' "hp-x-developer" >>"$TRIAGE_TMP/support/priority.md"
+[ -n "$(support_file_problems "$TRIAGE_TMP/support/priority.md")" ] \
+  || support_shape+=$'\n'"must fail: a priority prompt with a prod profile shape"
 if [ -z "$support_shape" ]; then
-  pass "support triage agent sources and prompts hold no email, profile, 12-digit number, hostname, state name, or URL"
+  pass "support triage and priority agent sources and prompts hold no email, profile, 12-digit number, hostname, state name, or URL"
 else
-  fail "support triage agent sources and prompts hold no email, profile, 12-digit number, hostname, state name, or URL" "${support_shape#$'\n'}"
+  fail "support triage and priority agent sources and prompts hold no email, profile, 12-digit number, hostname, state name, or URL" "${support_shape#$'\n'}"
 fi
 
 # (support triage anchors) Each support triage prompt file and prompt field names `Patient A` and the 3 log
@@ -2638,6 +2668,68 @@ if [ -z "$support_anchors" ]; then
   pass "support triage prompts keep the Patient A and log line anchors, and the orchestrator keeps the triage wiring anchors"
 else
   fail "support triage prompts keep the Patient A and log line anchors, and the orchestrator keeps the triage wiring anchors" "${support_anchors#$'\n'}"
+fi
+
+# (priority anchors) The priority prompt file and prompt field name `Patient A`. The orchestrator prompt keeps the
+# priority queue wiring: the artifact id in the cron message, the lock line and its 100 minute limit, the stale
+# mark, the releases block, the release-table mode, the verifier's priority mode, and that this repo creates no
+# cron (the user adds it by hand, as README.md says). README_FILE (default README.md) lets the check run on a
+# copy, and a fixture orchestrator prompt without the lock line must fail.
+README_FILE="${README_FILE:-README.md}"
+priority_anchor_problems() { # priority_anchor_problems <src dir> <prompt dir> <orchestrator prompt> <readme>
+  local anchor
+  grep -qF -- 'Patient A' "$2/blue-kc-priority.md" 2>/dev/null || echo "$2/blue-kc-priority.md has no 'Patient A' anchor"
+  jq -e '(.prompt // "") | contains("Patient A")' "$1/blue-kc-priority.json" >/dev/null 2>&1 \
+    || echo "$1/blue-kc-priority.json prompt field has no 'Patient A' anchor"
+  for anchor in 'blue-kc-priority' 'artifact=<artifact id>' 'status: running since' '100 minutes' 'stale since' \
+    'releases:' 'mode: release-table' 'mode: priority' 'creates no cron' 'cron by hand' \
+    'exactly `BLUE priority queue`' '| retries`' 'unverified (retry limit):' 'nothing is marked removed' \
+    'has no `ref` argument' 'no final verdict line' 'an `updated` without an offset fails' \
+    'short row count mismatch'; do
+    grep -qF -- "$anchor" "$3" 2>/dev/null || echo "$3 has no '$anchor' anchor"
+  done
+  for anchor in 'runs the scope JQL once' 'isLast: true' 'never cap them' 'short rows: <checked> of <sent> checked'; do
+    grep -qF -- "$anchor" "$2/blue-kc-triage-verifier.md" 2>/dev/null \
+      || echo "$2/blue-kc-triage-verifier.md has no '$anchor' anchor"
+  done
+  grep -qF -- 'never left out' "$2/blue-kc-priority.md" 2>/dev/null \
+    || echo "$2/blue-kc-priority.md has no 'never left out' anchor"
+  grep -qF -- 'cron by hand' "$4" 2>/dev/null || echo "$4 has no 'cron by hand' anchor"
+}
+priority_anchors="$(priority_anchor_problems "$AGENT_SRC_DIR" "$PROMPT_DIR" "$PROMPT_DIR/blue-kc-orchestrator.md" "$README_FILE")"
+grep -vF 'status: running since' "$PROMPT_DIR/blue-kc-orchestrator.md" >"$TRIAGE_TMP/orchestrator-no-lock.md"
+[ -n "$(priority_anchor_problems "$AGENT_SRC_DIR" "$PROMPT_DIR" "$TRIAGE_TMP/orchestrator-no-lock.md" "$README_FILE")" ] \
+  || priority_anchors+=$'\n'"must fail: an orchestrator prompt without 'status: running since'"
+if [ -z "$priority_anchors" ]; then
+  pass "priority prompts keep the Patient A anchor, and the orchestrator and README keep the priority queue anchors"
+else
+  fail "priority prompts keep the Patient A anchor, and the orchestrator and README keep the priority queue anchors" "${priority_anchors#$'\n'}"
+fi
+
+# (marker author check) A blue-triage: marker counts only when its comment's author is the posting account or a team
+# member. The rule is named in both skills, the steering, and the triage, priority, and verifier prompts. A fixture
+# steering file without it must fail.
+marker_author_problems() { # marker_author_problems <triage skill dir> <priority skill dir> <steering dir> <prompt dir>
+  local file
+  for file in "$1/SKILL.md" "$2/SKILL.md" "$3/blue-jira.md" "$4/blue-kc-support-triage.md" "$4/blue-kc-priority.md" \
+    "$4/blue-kc-triage-verifier.md"; do
+    grep -qF -- 'marker author check' "$file" 2>/dev/null || echo "$file has no 'marker author check' anchor"
+  done
+  # The check also covers the comment's updateAuthor (an edited marker). The steering keeps the short rule only.
+  for file in "$1/SKILL.md" "$2/SKILL.md" "$4/blue-kc-support-triage.md" "$4/blue-kc-priority.md" \
+    "$4/blue-kc-triage-verifier.md"; do
+    grep -qF -- 'updateAuthor' "$file" 2>/dev/null || echo "$file has no 'updateAuthor' anchor"
+  done
+}
+marker_author="$(marker_author_problems "${TRIAGE_SKILL_DIRS[0]}" "${TRIAGE_SKILL_DIRS[1]}" "${STEERING_DIR:-steering}" "$PROMPT_DIR")"
+mkdir -p "$TRIAGE_TMP/marker-steering"
+sed 's/marker author check/marker check/g' "${STEERING_DIR:-steering}/blue-jira.md" >"$TRIAGE_TMP/marker-steering/blue-jira.md"
+[ -n "$(marker_author_problems "${TRIAGE_SKILL_DIRS[0]}" "${TRIAGE_SKILL_DIRS[1]}" "$TRIAGE_TMP/marker-steering" "$PROMPT_DIR")" ] \
+  || marker_author+=$'\n'"must fail: a steering file without 'marker author check'"
+if [ -z "$marker_author" ]; then
+  pass "the skills, the steering, and the triage, priority, and verifier prompts keep the marker author check and updateAuthor anchors"
+else
+  fail "the skills, the steering, and the triage, priority, and verifier prompts keep the marker author check and updateAuthor anchors" "${marker_author#$'\n'}"
 fi
 
 if [ "$failures" -gt 0 ]; then
