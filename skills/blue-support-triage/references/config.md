@@ -16,23 +16,23 @@
 | `release_management.deploy_list_dir` | relative path | Folder of the deploy list files |
 | `release_management.deploy_list_file_pattern` | regex | Deploy list file name, group 1 is the release version |
 | `branch_pattern` | regex | Release branch name, group 1 is the version, group 2 a hotfix suffix |
-| `groups.blue`, `.qa`, `.dev` | Jira group names | `membersOf()` in the candidate query, QA regressions, and the developer bucket |
+| `groups.blue`, `.qa`, `.dev` | Jira group names | Which reporters get the requirements checks (not in `groups.blue`), QA regressions, and the developer bucket |
 | `people[]` | `alias`, `role`, `account_id` | Matches a reporter's account ID to a lead or product team member |
 | `customer_classes[]` | `id`, `rank`, `criteria[]` | Classes a customer is matched to, and whether a single one is a priority |
 | `multi_customer_signals` | `state_field`, `labels[]` | Field and labels that mean several customers |
 | `product_repos` | option ID to repo list | Repos per Product and Feature option, empty when unknown |
 | `regression_env` | `context`, `namespaces[]`, `flux_repo`, `tf_repo`, `config_repo` | The nonprod QA environment checked for an `ENVIRONMENT_ISSUE` |
-| `priority.exclude_summary_prefixes` | non-empty strings | Summary prefixes of the release review Support tickets that the priority queue leaves out. Generic review names only, never a person, customer, or ticket-specific text |
+| `priority.exclude_summary_prefixes` | non-empty strings | Summary prefixes of the release review Support tickets that the triage candidates and the priority queue leave out. Generic review names only, never a person, customer, or ticket-specific text |
 | `limits.max_tickets`, `.max_investigations` | integers | Per-run caps |
 
 What each use matches on:
 
 - People match on the reporter's `account_id` only, never on a display name.
-- Groups match through JQL `membersOf("<group>")`.
+- Groups match through JQL `membersOf("<group>")`. The triage candidate query itself names no group: it is the team's Support dashboard JQL plus `assignee is EMPTY` (written out in the skill), and `groups.blue` only decides which reporters get the requirements checks.
 - Products match on the option ID of `customfield_10311`. The five IDs are the ones in `steering/blue-jira.md`.
 - Releases match on the version that `deploy_list_file_pattern` or `branch_pattern` captures.
 - Customer classes match on the criteria text, which describes a kind of organization.
-- Excluded release review tickets match when the Support ticket's summary starts with one of `priority.exclude_summary_prefixes`, compared on the returned summary text.
+- Excluded release review tickets match when the Support ticket's summary starts with one of `priority.exclude_summary_prefixes`, compared on the returned summary text. Both the triage candidates and the priority queue leave them out.
 
 ## Anonymized
 

@@ -11,24 +11,29 @@ All IDs, groups, people, and limits come from [config/blue-triage.json](config/b
 
 ## Find the candidates
 
-Run this JQL, with `<groups.blue>` read from the config:
+Run this JQL. It is the same JQL as the team's Support dashboard, plus the unassigned condition `assignee is EMPTY`:
 
 ```text
-project = BLUE AND issuetype = Support AND status in (Open, "To Do") AND reporter not in membersOf("<groups.blue>")
+project = BLUE AND issuetype = Support AND status in ("In Progress", "In Test", Open, "Ready for Release", "Ready for Test", "To Do", UAT, "On Hold") AND assignee is EMPTY ORDER BY created DESC
 ```
 
-Keep a ticket only when it is untriaged:
+The result holds tickets from any reporter, Blue team members included. For each ticket in it:
 
-- it has no marker comment (see [Marker line](#marker-line)), or
-- its newest marker is `requirements-missing`, and after that marker someone other than the author of the marker comment added a comment or changed a field.
+1. Skip it when its summary starts with one of `priority.exclude_summary_prefixes`. Those are the release review tickets the team makes itself, the same list the priority skill leaves out.
+2. Keep it only when it is untriaged:
+   - it has no marker comment (see [Marker line](#marker-line)), or
+   - its newest marker is `requirements-missing`, and after that marker someone other than the author of the marker comment added a comment or changed a field.
+3. Run the requirements checks below only when its reporter is not in `groups.blue`. For a team-reported ticket, skip both requirements checks and never use the `requirements-missing` marker. Still run the link search and the investigation.
 
-A ticket reported by a member of `groups.blue` is triaged only when the user names it by key.
+A ticket that is assigned is out of the candidate set, even when its newest marker is `requirements-missing`. That is accepted: the assignee owns it from then on. A ticket that gets assigned while a triage runs is not touched again.
 
 QA regression candidates are BLUE Bugs reported by a member of `groups.qa` that have no marker and were created on or after the PREP date of the newest company release (the release table in the `blue-priority` skill, [release-table.md](../blue-priority/references/release-table.md), gives that date). The marker, link, and patient data rules below apply to them the same way as to Support tickets, and a triage comment or link on one of them doesn't count as modifying it (see "Support Ticket Triage" in `steering/blue-jira.md`).
 
-Stop after `limits.max_tickets` tickets, and investigate at most `limits.max_investigations` of them. Report the rest as not reached.
+The JQL returns the newest tickets first. Process the kept tickets oldest `created` first, so old tickets are not starved. Stop after `limits.max_tickets` tickets, and investigate at most `limits.max_investigations` of them. Report how many were left over as not reached.
 
 ## Check the requirements
+
+This section and the extracts check apply only to tickets whose reporter is not in `groups.blue`.
 
 Read the requirements page LIVE by its page ID (`pages.requirements`) with `getConfluenceContent`. Never copy its content into this repo, a report, or a comment. Only follow it. The page holds a checklist of required items, a rule about protected health information (PHI), and a comment template for a ticket that fails the check.
 

@@ -4,11 +4,11 @@ The triage, investigation, and verification runs each return a report and end wi
 
 ## Report
 
-One section per ticket, numbered from 1 in the order the tickets were checked:
+One section per ticket, numbered from 1 in the order the tickets were checked (oldest created first). For a ticket reported by a member of `groups.blue`, the requirements line reads `Requirements: skipped (team reporter)`:
 
 ```text
 <n>. <KEY> <summary>
-   Requirements: passed | missing <item>, <item>
+   Requirements: passed | missing <item>, <item> | skipped (team reporter)
    PHI: none | found in <where> (value not repeated)
    Customers: <n|unknown> (<class ids>)
    Outcome: CONFIRMED_BUG | NOT_A_BUG | ENVIRONMENT_ISSUE (<flux|cluster pods|tf|config>) | NEEDS_HUMAN
@@ -21,14 +21,14 @@ One section per ticket, numbered from 1 in the order the tickets were checked:
 
 - `<n>a` is always proposed. `<n>b` appears only when there are links to propose, and `<n>c` only for `CONFIRMED_BUG`.
 - Patient data is anonymized everywhere in the report (`Patient A`), and customer names may appear.
-- After the tickets, list the tickets not reached because of `limits` and any warning, such as a missing release notes folder.
+- After the tickets, give how many tickets were left over because of `limits` and list them, then any warning, such as a missing release notes folder.
 
 ## Verdicts
 
 | Verdict | Run | Meaning |
 | -- | -- | -- |
 | `SUPPORT_TRIAGE_READY` | triage | At least one ticket checked, actions proposed |
-| `NO_UNTRIAGED_TICKETS` | triage | The candidate queries found nothing to triage |
+| `NO_UNTRIAGED_TICKETS` | triage | The candidate queries (unassigned Support tickets and QA regressions) found nothing to triage |
 | `SUPPORT_TRIAGE_FAILED` | triage | A required read failed, with the reason |
 | `INVESTIGATION_READY` | investigation | Each ticket has an outcome and its evidence |
 | `INVESTIGATION_FAILED` | investigation | The investigation could not run, with the reason |
