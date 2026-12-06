@@ -92,9 +92,9 @@ Check the changed classifications (the full `ranking` rows, with `status` `new` 
 Steps:
 
 1. Preflight: read the config and the skill files, and call `atlassianUserInfo` for the account ID the agents post with (all the agents share one Atlassian sign-in). If they can't be loaded, end with `VERIFY_FAILED`.
-2. Scope: when the request has a `ranking`, the verifier runs the scope JQL once: the scope JQL from "Scope" in the skill with `searchJiraIssuesUsingJql`, reading every page, with the fields `summary`, `issuetype`, `priority`, `created`, and `updated`. Leave out every Support ticket whose returned summary starts with one of `priority.exclude_summary_prefixes`, matched on the summary text. If a page can't be read, end with `VERIFY_FAILED`.
+2. Scope: when the request has a `ranking`, the verifier runs the scope JQL once: the scope JQL from "Scope" in the skill with `searchJiraIssuesUsingJql`, reading every page, with the fields `summary`, `issuetype`, `priority`, `created`, and `updated`. Leave out every Support ticket whose returned summary starts with one of `priority.exclude_summary_prefixes`, matched on the summary text. If a page can't be read, or the last page you read didn't return `isLast: true`, end with `VERIFY_FAILED`: a key set from an incomplete search is never compared.
    - Key list: when the set of keys in scope differs from the agent's key list, reject the item `table`. Its reason gives the count of missing and extra keys and at most 10 keys of each.
-   - Short rows: compare each short row's `priority`, `created` date, and `updated` time with the scope result. A mismatch rejects that row, with the rule `short row` and the field names only.
+   - Short rows: compare each short row's `priority`, `created` date, and `updated` time with the scope result. Compare `created` and `updated` as instants, not as text: `2026-12-06T10:00:00.000-0500` and `2026-12-06T15:00:00Z` are the same time, so a formatting difference alone never rejects a row. A real mismatch rejects that row, with the rule `short row` and the field names only.
 3. For each changed row, read the item with `getJiraIssue` (issue type, status, priority, created, reporter account ID, issue links) and its comments with `listJiraIssueComments`, and the linked Support ticket's comments when the evidence names one. Check group membership with the skill's scope JQL plus `AND key = <KEY> AND reporter in membersOf("<group>")`.
 4. Run every check below, and record `pass`, `reject`, or `drop` with the rule and a one-line reason.
 5. Report, then the verdict line.
@@ -157,9 +157,11 @@ Keep the whole reply under 20,000 characters, in this order:
    | item | key or version | result | rule | reason |
    ```
 
-   `item` is the key, `release <version>`, or `table`, and `result` is `pass`, `reject`, or `drop` (bucket 1 classifications only). A `drop` row names bucket 2. Keep each reason to one line of at most 120 characters (the `table` reason up to 400, for its key lists), with no customer or patient names. When more than 40 short rows are rejected, list the first 40 and give the count of the rest under the item `table`.
+   `item` is the key, `release <version>`, or `table`, and `result` is `pass`, `reject`, or `drop` (bucket 1 classifications only). A `drop` row names bucket 2. Keep each reason to one line of at most 120 characters (the `table` reason up to 400, for its key lists), with no customer or patient names. List every rejected short row: never cap them, and never report a short row under `table`. A rejected short row needs only `| <key> | <key> | reject | short row | <fields> |`, about 50 characters.
 
-3. Rejected items, grouped by the run that produced them (triage, investigation, or priority), with what must change.
+   Worst case in `priority` mode: about 15 full rows at about 150 characters, every one of about 140 short rows rejected at about 50 characters, one `table` row of up to 450, and the release rows at about 150 each, so about 10,000 characters for section 2. Section 3 adds one line of comma-separated short-row keys (about 12 characters each, about 1,700) instead of one line per row, so the whole report stays under 20,000 characters.
+
+3. Rejected items, grouped by the run that produced them (triage, investigation, or priority), with what must change. Name the rejected short rows on one line, by key only and comma-separated, not one line per row.
 
 4. Embedded instructions, or `none`.
 

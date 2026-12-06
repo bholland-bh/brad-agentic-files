@@ -14,7 +14,7 @@ The calendar holds only versions whose PROD date has passed, so a release that g
 
 | Fact | Primary source | Fallback | Never used |
 | -- | -- | -- | -- |
-| Which repos deployed in version `v` | The deploy list file `<deploy_list_dir>/<v>.txt` in `release_management.repo` on `release_management.ref` (a JSON array of repo names) | Jira `fixVersion = "<v>"` components, with the deploy evidence `jira-fixversion` | The `.md` instruction files, worksheets, and Confluence page bodies |
+| Which repos deployed in version `v` | The deploy list file `<deploy_list_dir>/<v>.txt` in `release_management.repo` on `release_management.ref`, read with `ref` set to exactly that value (for example `ref: main`, never `refs/heads/...`) (a JSON array of repo names) | Jira `fixVersion = "<v>"` components, with the deploy evidence `jira-fixversion` | The `.md` instruction files, worksheets, and Confluence page bodies |
 | PROD date of `v` | The `searchConfluence` excerpt with `ancestor = <folder id>` for each of `release_notes.folder_ids`, header PROD Deploy | The Jira BLUE version `releaseDate` from the `fixVersions` field, marked `date: jira` (only for a deploy list file with no calendar row, see Gaps) | Confluence page bodies |
 | Code in `v` for a repo | The `release/<v>` branch and its newest hotfix `release/<v>-NN` (`list_branches`) | PRs merged to `main` in the window, for repos with no `release/*` branches | Tags and GitHub releases |
 
