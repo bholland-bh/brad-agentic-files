@@ -479,7 +479,7 @@ fi
 
 # (g4) The test agent calls repo tools directly (mise shims are first on the PATH and pick the
 # versions by directory), so it has no `mise exec --` entry except the two wrapper scripts that
-# aren't shims, `./mvnw` and `./gradlew`. Any other `mise exec` command is denied by default,
+# aren't shims, `./mvnw` and `./gradlew`, and `mvn`, plain or with `java@<N> maven@<M>` selectors. Any other `mise exec` command is denied by default,
 # and so is any command that changes mise config (`mise use`, `set`, `settings`, `up`,
 # `plugins`, `self-update`, `unuse`, `config set`), also through `mise exec -- mise use -g ...`
 # or a chained command. V2 regexes can't deny a command that contains `mise use` after an
@@ -490,6 +490,13 @@ check_shell_rules "$TEST_AGENT" '[
   "mise exec -- ./mvnw -B verify",
   "mise exec -- ./gradlew",
   "mise exec -- ./gradlew test",
+  "mise exec -- mvn",
+  "mise exec -- mvn test",
+  "mise exec -- mvn -B clean verify -pl api -am",
+  "mise exec java@17 maven@3.9 -- mvn test",
+  "mise exec java@21 maven@3.9.14 -- mvn -B verify",
+  "mise exec java@25 maven@3 -- mvn",
+  "mise exec java@corretto-21 maven@3.9.14 -- mvn test",
   "mvn test",
   "bundle install",
   "bundle install --jobs 4",
@@ -534,7 +541,6 @@ check_shell_rules "$TEST_AGENT" '[
   "mise exec -- mise use -g node@20",
   "mise exec -- bundle exec rspec",
   "mise exec -- bundle exec rspec spec/a_spec.rb",
-  "mise exec -- mvn test",
   "mise exec -- yarn test",
   "mise exec -- python3 -m unittest discover -s tests",
   "mise exec -- poetry run pytest",
@@ -553,6 +559,33 @@ check_shell_rules "$TEST_AGENT" '[
   "mise exec -- ./mvnw test\nmise use -g node",
   "mise exec -- /usr/bin/python3 -m unittest",
   "mise exec -- ./mvnwx",
+  "mise exec -- mvnx",
+  "mise exec -- mvn test; id",
+  "mise exec -- mvn test && rm x",
+  "mise exec -- mvn test | sh",
+  "mise exec -- mvn $(id)",
+  "mise exec -- mvn -Dx=$HOME",
+  "mise exec java@21 maven@3.9 -- mvn -Dx=$HOME",
+  "mise exec -- mvn test > /tmp/x",
+  "mise exec -- mvn test\nid",
+  "mise exec java@21 maven@3.9 -- mvn test; id",
+  "mise exec java@21 maven@3.9 -- mvn test && rm x",
+  "mise exec java@21 maven@3.9 -- mvn $(id)",
+  "mise exec java@21 maven@3.9 -- mvn test > /tmp/x",
+  "mise exec java@21 maven@3.9 -- mvn test\nid",
+  "mise exec java@21 maven@3.9 -- mvn test`id`",
+  "mise exec java@21 maven@3.9 -- bash -c x",
+  "mise exec java@21 maven@3.9 -- ./mvnw test",
+  "mise exec java@21 maven@3.9 -- mvnx",
+  "mise exec java@21 -- mvn test",
+  "mise exec maven@3.9 -- mvn test",
+  "mise exec maven@3.9 java@21 -- mvn test",
+  "mise exec java@21 maven@3.9 mvn test",
+  "mise exec java@21 node@20 -- mvn test",
+  "mise exec node@20 -- mvn test",
+  "JAVA_HOME=/x mvn test",
+  "env JAVA_HOME=/x mvn test",
+  "JAVA_HOME=/x mise exec -- mvn test",
   "mise exec node@20 -- ./mvnw test",
   "mise ls; mise use -g node",
   "mise which java | sh",
@@ -572,7 +605,7 @@ check_shell_rules "$TEST_AGENT" '[
   "mise exec -- poetry run mypy .",
   "mise exec -- tests/agents.sh",
   "mise exec -- agents/build.sh --check"
-]' "test agent calls repo tools directly, allows mise exec only for ./mvnw and ./gradlew and read-only mise commands, and denies other mise exec commands and mise commands that change config" '[
+]' "test agent calls repo tools directly, allows mise exec only for ./mvnw, ./gradlew, mvn (with an optional java and maven selector) and read-only mise commands, and denies other mise exec commands and mise commands that change config" '[
   "mise install node; mise use -g node",
   "mise install x; mise use -g node",
   "mise install x && rm x",
@@ -720,6 +753,27 @@ if [ -z "$v2_bats_leaks" ]; then
   pass "test agent V2 regex limits each bats argument to tests/<name>.bats"
 else
   fail "test agent V2 regex limits each bats argument to tests/<name>.bats" "$v2_bats_leaks"
+fi
+
+# V3 can only say `mise exec java@* maven@* -- mvn *`, so the V2 regex alone limits the Java and
+# Maven selectors: `java@<N>` or `java@corretto-<N>` with a whole number, `maven@<N>` with one to
+# three numeric parts, in that order, and nothing between them and `-- mvn`. Each of these
+# must be denied by V2.
+v2_mvn_leaks="$(jq -r '
+  ["mise exec java@latest maven@3.9 -- mvn test", "mise exec java@21 maven@latest -- mvn test", "mise exec java@21 foo maven@3.9 -- mvn test",
+   "mise exec java@21 maven@3.9 foo -- mvn test", "mise exec java@21 maven@3.9 -- bash -- mvn test", "mise exec java@21 maven@3.9.14.1 -- mvn test",
+   "mise exec java@../x maven@3.9 -- mvn test", "mise exec java@21.0.5 maven@3.9 -- mvn test", "mise exec java@temurin-21 maven@3.9 -- mvn test",
+   "mise exec java@ maven@3.9 -- mvn test", "mise exec java@21 maven@ -- mvn test", "mise exec java@21 maven@3. -- mvn test",
+   "mise exec java@21  maven@3.9 -- mvn test", "mise exec java@21 maven@3.9 --  mvn test", "mise exec java@21 maven@3.9 -- mvn  test;id",
+  "mise exec -- mvn test\n", "mise exec -- mvn(test)", "mise exec java@21 maven@3.9 -- mvn (test)"] as $cases
+  | (.toolsSettings.shell.allowedCommands) as $rules
+  | $cases[] | . as $c | select([$rules[] | select(. as $r | $c | test("\\A(" + $r + ")\\z"))] | length > 0)
+  | "V2 should deny: \(.)"
+' "$TEST_AGENT" 2>&1)"
+if [ -z "$v2_mvn_leaks" ]; then
+  pass "test agent V2 regex limits mise exec mvn to the java and maven selectors"
+else
+  fail "test agent V2 regex limits mise exec mvn to the java and maven selectors" "$v2_mvn_leaks"
 fi
 
 # (h) A read-only triage agent can read only its skill folder. An fs_read allow rule and
