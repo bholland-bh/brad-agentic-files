@@ -31,11 +31,21 @@ Before starting any implementation task, search Jira for an existing ticket that
   - Set `customfield_10311` following the Product and Feature rules below.
 - Use the ticket key for branch names and commit messages.
 
+## Jira Comments
+
+This applies to every comment an agent adds to a Jira ticket: the post-PR comment, triage and review comments, closing comments, and any other.
+
+- When the comment is written in a KiroCrew run, end it with one extra line, the last line of the comment: `KiroCrew: chat <session_key>; runs <agent>=<run id>, <agent>=<run id>`
+- `<session_key>` is the key of the KiroCrew chat that started the work (form `dashboard_chat-<n>-<n>`).
+- The `runs` list names the `spawn_run` runs that produced the work the comment describes, each as the agent name and its run id. Leave out a run whose id you don't have. Never invent an id. If no run id is known, write only `KiroCrew: chat <session_key>`.
+- Outside KiroCrew (plain Kiro CLI, `blue`, `blue-planner`), add no such line.
+- The line holds identifiers only: no transcript text, paths, or other session content.
+
 ## After a PR Is Submitted
 
 When a PR is opened against a ticket, do all of the following:
 
-1. **Comment.** Add a comment to the ticket (`addCommentToJiraIssue`) with the PR link, the PR title, and a one-line summary of the change.
+1. **Comment.** Add a comment to the ticket (`addCommentToJiraIssue`) with the PR link, the PR title, and a one-line summary of the change. Follow "Jira Comments" above for the KiroCrew session line.
 2. **Assign.** Assign the ticket to Brad Holland with `editJiraIssue`: `{"assignee": {"accountId": "5f4e4300e11542004602a7b0"}}`. This edit counts as modifying the ticket, so set `customfield_10311` here too if it's empty.
 3. **Move to In Progress.** Act based on the ticket's current status:
    - **Open** or **To Do**: call `getTransitionsForJiraIssue`, pick the transition whose target status (`to.name`) is `In Progress` (named "Start Progress" in the BLUE workflow), and apply it with `transitionJiraIssue`.

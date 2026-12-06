@@ -77,6 +77,8 @@ Use `update_pull_request` for later edits to the title or body of an existing PR
 
 Do the steering's Jira post-PR steps: comment, assign, and move to In Progress. Skip all of them for `BLUE-0`.
 
+End the Jira comment with the session line that `blue-kc-orchestrator` gives in the prompt, appended verbatim as the last line. If the prompt has no such line, post the comment without it and say so in the report. Don't make up a line.
+
 ## Fix Loop
 
 On a `CI_FAIL` round, push the new commits to the same branch with `git push origin <branch>`. Don't call `create_pull_request` or `gh pr create`, and don't open a second PR. Find the existing PR with `gh pr list --head <branch> --state all` first. Fix rounds only add commits. If the push is refused as non-fast-forward, report `BLOCKED` and ask the user (see `git.md`).
