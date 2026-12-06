@@ -101,31 +101,25 @@ On a CodeRabbit round, the publisher pushes first and then replies on each threa
 ```mermaid
 flowchart TD
     CI[blue-kc-ci-reviewer<br/>lists open CodeRabbit threads] -- CI_PASS --> Follow{Further push or<br/>branch update follows?}
-    Follow -- no --> Final[Final report to the user]
-    Final --> StopWatch["monitor_stop, if a watch is armed"]
-    StopWatch --> Done([Done])
-    Follow -- yes --> Keep["Keep the watch. After the push or update, run stage 7 again"]
-    Keep --> CI
+    Follow -- no --> Final[Final report, then cron_remove the PR's job]
+    Final --> Done([Done])
+    Follow -- yes --> CI2([Push or update, then stage 7 again])
     CI -- CI_PENDING --> Report[Report CI_PENDING to the user]
-    Report --> Inspect{"monitor_inspect:<br/>watch on this PR?"}
-    Inspect -- "armed on another PR" --> Stop([Report why and stop])
-    Inspect -- "armed on this PR" --> Wait["Keep it, don't call monitor_watch"]
-    Inspect -- "already ended on this PR<br/>in this chat" --> Stand([No new watch. CI_PENDING report stands])
-    Inspect -- "never armed on this PR<br/>in this chat" --> Arm{monitor_watch<br/>available?}
-    Arm -- no --> Stop
-    Arm -- yes --> Watch["Watch: probe every 5 minutes, at most 6 wakes, 2 hour cap"]
-    Wait --> Watch
-    Watch -- wake --> Guard{"Any stage run in progress?<br/>Fix round, review, test run,<br/>publisher, or blue-kc-ci-reviewer"}
-    Guard -- yes --> News["Report the news to the user, start nothing else"]
-    News --> Watch
+    Report --> List{"cron_list: ci-watch job<br/>for this PR?"}
+    List -- "for this head" --> Keep([Keep it, wait])
+    List -- "this head's job ended,<br/>or 6 jobs on this PR" --> Stand([No new job. Report stands])
+    List -- "none, or another head<br/>(cron_remove it)" --> Add["cron_add ci_watch.py:run<br/>every 5 minutes"]
+    Add --> Probe["Script checks with gh, no model turn,<br/>silent while pending"]
+    Probe -- "settled, head moved, closed,<br/>no checks in 30 min, 2 hours, or bad arguments" --> Wake["Done: one message wakes this chat"]
+    Wake --> Guard{"Any stage run in progress?"}
+    Guard -- yes --> News([Report the message, start nothing])
     Guard -- no --> CI
-    Watch -- "6 wakes, 2 hour cap,<br/>or user says stop" --> Stand
-    CI -- "CI_FAIL (also for an open CodeRabbit thread)" --> Dev(["Keep the watch. Back to blue-kc-dev"])
+    CI -- "CI_FAIL (also for an open CodeRabbit thread)" --> Dev(["cron_remove a job left on this head. Back to blue-kc-dev"])
 ```
 
-On `CI_PENDING`, `blue-kc-orchestrator` first reports to the user, then calls `monitor_inspect` (see [CI Watcher](../agents/prompts/blue-kc-pipeline.md#ci-watcher)). With a watch armed on this PR, it keeps that watch, doesn't call `monitor_watch`, and goes back to waiting. With a watch on this PR that already ended in this chat (6 wakes used, the 2 hour cap, or stopped), it arms no other: the `CI_PENDING` report stands and it stops. An ended monitor can still show in `monitor_inspect`. If it shows no monitor at all, the PR counts as never armed, unless `blue-kc-orchestrator` armed a watch on it earlier in this chat. Only a PR that has never had a watch in this chat gets one, once, with `monitor_watch`. This holds for every later `CI_PENDING`, including the stage 7 run after a `CI_FAIL` fix push or a branch update. If the tool is missing or refused, or a monitor is already armed on another PR, it reports and stops.
+On `CI_PENDING`, `blue-kc-orchestrator` first reports to the user, then calls `cron_list` (see [CI Watch](../agents/prompts/blue-kc-pipeline.md#ci-watch)). A job for this head is kept. A job for another head is removed with `cron_remove`. If this head already had a job that ended in this chat, or this PR already had 6 jobs in this chat, it adds none: the `CI_PENDING` report stands and it stops. Otherwise it adds one `ci-watch` job for this head with `cron_add`. If the `kirocrew-cron` tools are missing or refused, it reports and stops.
 
-Probes cost no model turn, and only wakes do. Each wake runs `blue-kc-ci-reviewer` on the PR's current `head.sha`, read from GitHub, and a check on an older commit counts as pending. While a fix round, a review, a test run, a publisher run, or a `blue-kc-ci-reviewer` run is in progress, a wake only reports its news to the user and starts nothing else. That prevents a second `blue-kc-ci-reviewer` run, which could return a second `CI_FAIL`, start a second `blue-kc-dev` run on the same branch, and count two fix rounds. The watch stays across fix pushes and branch updates. It is revised with `monitor_update` only when its wake instructions or limits change, never on every push, and never stopped and started again. On `CI_FAIL` it keeps the watch and takes the normal fix path from the orchestrator's turn, because `monitor_stop` from a woken turn may leave nothing watching the fix push. The watch ends on `CI_PASS` with no further push or branch update, after 6 wakes, at the 2 hour cap, or when the user says stop, and an ended watch is not re-armed. `monitor_stop` is called only after the final report. Whether checks that finish red wake the session is unverified. A wake is not a fix round. The behind-count check and any second branch update wait until the watch has delivered a verdict other than `CI_PENDING`, or has ended.
+The job is a no-LLM script (`crons/ci_watch.py`, installed by `install.sh`). Every 5 minutes it reads the PR and its checks with `gh` and stays silent while checks are pending, so a check costs no model turn. It ends itself with one message to the chat that created it, holding counts only and no check names, on every exit path: all checks finished (never sooner than 4 minutes after arming), the head moved, the PR closed or merged, no check in 30 minutes, 2 hours, or bad arguments. That message wakes `blue-kc-orchestrator`, which runs `blue-kc-ci-reviewer` on the PR's current `head.sha`, read from GitHub, and acts on the verdict. A pending `policy-bot` status is an approval gate and doesn't hold the job. While a fix round, a review, a test run, a publisher run, or a `blue-kc-ci-reviewer` run is in progress, a wake only reports its message to the user and starts nothing else. That prevents a second `blue-kc-ci-reviewer` run, which could return a second `CI_FAIL`, start a second `blue-kc-dev` run on the same branch, and count two fix rounds. A wake is not a fix round. Each head gets its own job, so a fix push or a branch update gets a new job on the next `CI_PENDING`, and the jobs are bounded by the fix rounds and branch updates. Before a final stop (`CI_PASS` with no push or update following, the fix cap, a `BLOCKED`, or the user says stop), `blue-kc-orchestrator` removes the PR's job. The message starts a turn only in a dashboard chat whose tab is open. Otherwise it arrives as a notification and the pipeline waits for the user. The behind-count check and any second branch update wait until stage 7 gives a verdict other than `CI_PENDING`, or the job has ended.
 
 An OPEN CodeRabbit review thread gives `CI_FAIL` even when every check is green. What makes a thread OPEN, including one reopened by (b), is in [steering/coderabbit.md](../steering/coderabbit.md#find-the-threads) (see also [CodeRabbit loop](#7a-coderabbit-loop)).
 
@@ -141,8 +135,8 @@ Almost every problem goes back to `blue-kc-dev`. Each fix reruns the security ga
 | `blue-kc-publisher` | `BLOCKED`: file overlap, conflict, or signing error | `blue-kc-dev` (signing error: ask the user) |
 | `blue-kc-publisher` | `BLOCKED`: anything else | Ask the user |
 | `blue-kc-dev` | `BLOCKED` | Ask the user |
-| `blue-kc-ci-reviewer` | `CI_FAIL` (also for an open CodeRabbit thread) | `blue-kc-dev` (the watch stays armed) |
-| `blue-kc-ci-reviewer` | `CI_PENDING` | Report, then arm the CI watch only if this PR never had one in this chat (6 wakes, 2 hour cap). An armed or ended watch gets no new one |
+| `blue-kc-ci-reviewer` | `CI_FAIL` (also for an open CodeRabbit thread) | `blue-kc-dev` (a `ci-watch` job left on this head is removed first) |
+| `blue-kc-ci-reviewer` | `CI_PENDING` | Report, then add a `ci-watch` cron job for this head (one per head, at most 6 per PR in this chat). A head with a job, or whose job ended, gets no new one |
 
 On an unpublished branch, `blue-kc-dev` may rebase or amend. On a published branch it adds new commits.
 

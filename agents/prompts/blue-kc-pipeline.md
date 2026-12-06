@@ -40,9 +40,9 @@ The pipeline that `blue-kc-orchestrator` runs for planned work. `blue-kc-orchest
 | `blue-kc-publisher` | `BLOCKED` naming overlapping or conflicting files from the pre-push rebase, or a rebase signing error | Back to stage 3 with the files (or ask the user about the signing error). After the fix, run stages 4 and 5 again (each gate applies), then stage 6 |
 | `blue-kc-publisher` | `BLOCKED` because `update_pull_request_branch` failed on a merge conflict | Show the user the overlapping files and offer the rebase plus force-push: the user approves and runs the force-push, and `blue-kc-dev` does the local rebase |
 | `blue-kc-publisher` | `BLOCKED` for any other reason | Report the reason and ask the user how to proceed |
-| `blue-kc-ci-reviewer` | `CI_PASS` | Report done, then end the watch as [CI Watcher](#ci-watcher) says, if one is armed |
-| `blue-kc-ci-reviewer` | `CI_PENDING` | Send the user the pending report, then call `monitor_inspect`. A watch armed on this PR: keep it, don't call `monitor_watch`, and go back to waiting. A watch on this PR that already ended in this chat: don't arm another, and stop with the report sent. Never armed on this PR in this chat: arm one as in [CI Watcher](#ci-watcher). If the tool is missing or refused, or a monitor is armed on another PR, report and stop, and tell the user why |
-| `blue-kc-ci-reviewer` | `CI_FAIL` | Keep the watch. Back to stage 3 (with the CodeRabbit thread list, if it has one), then stages 4 and 5 (each gate applies), then `blue-kc-publisher` pushes to the same PR (and, if the branch is behind `main`, updates it in that same run after the push), then stage 7 |
+| `blue-kc-ci-reviewer` | `CI_PASS` | Report done. If no push or branch update follows, remove this PR's `ci-watch` job as [CI Watch](#ci-watch) says |
+| `blue-kc-ci-reviewer` | `CI_PENDING` | Send the user the pending report, then follow [CI Watch](#ci-watch) |
+| `blue-kc-ci-reviewer` | `CI_FAIL` | Remove a `ci-watch` job left on this head ([CI Watch](#ci-watch)). Back to stage 3 (with the CodeRabbit thread list, if it has one), then stages 4 and 5 (each gate applies), then `blue-kc-publisher` pushes to the same PR (and, if the branch is behind `main`, updates it in that same run after the push), then stage 7 |
 
 ## CodeRabbit Threads
 
@@ -56,19 +56,38 @@ The rules for every agent are in the steering `coderabbit.md`. The loop:
 
 Replies don't count toward the fix loop limit in [Loop Limits](#loop-limits). A thread reopened by (b) is a normal fix round and counts toward the cap. A publisher `BLOCKED` for a reply that failed goes to the user.
 
-## CI Watcher
+## CI Watch
 
-`blue-kc-ci-reviewer` reads CI once and returns a verdict. It never uses a watcher. On `CI_PENDING` for a non-draft PR, `blue-kc-orchestrator` arms one watch per PR, once, with the `monitor_watch` tool of `kirocrew-core`. The tool exists only in dashboard, Slack, and Discord sessions.
+`blue-kc-ci-reviewer` reads CI once and returns a verdict. It never watches. On `CI_PENDING` for a non-draft PR, `blue-kc-orchestrator` adds one cron job per head SHA with the `kirocrew-cron` tools. The job runs `~/.kiro/crew/crons/ci_watch.py:run` (from `crons/ci_watch.py`, installed by `install.sh`), uses no model turn, stays silent while checks are pending, and ends itself with one message to this chat.
 
-1. Send the user the `CI_PENDING` report first. It stands if the watch ends without waking the session.
-2. Call `monitor_inspect`. It is the one check for every case. If `monitor_watch` is missing or refused (for example in a CLI session), or a monitor is armed on another PR, report and stop, and tell the user why. If a watch is armed on this PR, keep it, don't call `monitor_watch`, and send only the `CI_PENDING` report. If a watch on this PR already ended in this chat (it used its 6 wakes, hit the 2 hour cap, or was stopped), don't arm another: the `CI_PENDING` report stands, and you stop. A monitor that has ended can still show in `monitor_inspect` with its outcome. If it shows no monitor at all, treat the PR as never armed in this chat, unless you armed a watch on it earlier in this chat (you know that from this chat), and then treat that watch as ended. That holds for every later `CI_PENDING`: a pending wake, and the stage 7 run after a `CI_FAIL` fix push or a branch update. Call `monitor_watch` only when this PR has never had a watch in this chat.
-3. Arm it with `kind: github_pull_request`, `target: <PR URL>`, `objective: review_ready`, `interval_secs: 300`, `max_agent_turns: 6`, `max_runtime_secs: 7200`, and these `wake_instructions`: "Run `git fetch origin` and read the PR's `head.sha` from GitHub (not a local ref). If a fix round, review, test run, publisher run, or `blue-kc-ci-reviewer` run is in progress, only report this wake's news to the user and start nothing else. Otherwise run `blue-kc-ci-reviewer` with that SHA and act on its verdict per `blue-kc-pipeline.md`. Never call `monitor_watch` from a wake, and call `monitor_stop` only after the final report. Report to the user."
-4. The watch probes every 5 minutes, wakes the session at most 6 times, and ends after 2 hours. A probe costs no model turn. A wake does. It wakes the session when a new revision needs action, once when the checks finish green outside draft, and when another person comments or reviews. Whether checks that finish red wake it is unverified. If a wake finds the checks still pending or failed and no later wake comes, the `CI_PENDING` report stands.
-5. On each wake, run `blue-kc-ci-reviewer` with the PR's `head.sha`, read from GitHub (not a local ref), in the stage prompt. A check counts as a pass only when it ran on that commit. A check for an older commit is pending. A wake is not a fix round and doesn't count toward the 3-round fix cap. While a fix round, a review, a test run, a publisher run, or a `blue-kc-ci-reviewer` run is in progress, a wake only reports its news to the user and starts nothing else. That prevents a second `blue-kc-ci-reviewer` run, which could return a second `CI_FAIL`, start a second `blue-kc-dev` run on the same branch, and count two fix rounds.
-6. One watch per PR. Keep it across fix pushes and branch updates, and re-read the PR's `head.sha` from GitHub on each wake. The target (the PR URL) doesn't change on a push, so revise the watch with `monitor_update` only when its wake instructions or limits need to change, not on every push. Never stop it and start another from a woken turn: nothing may be watching afterwards. A new head SHA doesn't reset the 6 wakes.
-7. On `CI_FAIL`, keep the watch and take the normal fix path from the orchestrator's turn. The watch isn't stopped here because `monitor_stop` from a woken turn may leave nothing watching the fix push.
-8. The watch ends on `CI_PASS` with no further push or branch update, after 6 wakes, at the 2 hour cap, or when the user says stop. An ended watch is not re-armed on that PR in this chat: a later `CI_PENDING` gets the report only (item 2). On `CI_PASS`, call `monitor_stop` only when no further push or branch update follows. The second `update_pull_request_branch` in [Keep Published Branches Current](#keep-published-branches-current) is such a follow-on: if one follows, keep the watch for that stage 7 run. Always call `monitor_stop` as a later step, after the final report to the user.
-9. A repo whose PRs never get checks keeps the watch until the 2 hour cap. Each report to the user then says "no checks yet". A draft PR skips stage 7, so it has no watch. The CodeRabbit loop is unchanged. Branch updates wait for the watch as described in [Keep Published Branches Current](#keep-published-branches-current).
+1. Send the user the `CI_PENDING` report first.
+
+2. Read the PR's `head.sha` from GitHub (not a local ref), then call `cron_list` and find the jobs named `ci-watch <owner>/<repo>#<pr> …`.
+
+   - A job for this head: keep it, and stop with the report.
+   - A job for another head: `cron_remove` it.
+   - This head already had a job that ended in this chat (its message is in this chat), or this PR already had 6 jobs in this chat: add none. The report stands, and you stop.
+
+3. Otherwise run `date +%s` in the shell for `armed_at` (never guess it: the script rejects a value more than 5 minutes ahead of its clock and ends the job as bad arguments, and an old value makes a false timeout), then call `cron_add` with `name: ci-watch <owner>/<repo>#<pr> <first 7 of the SHA>`, `script: ~/.kiro/crew/crons/ci_watch.py:run`, `message: {"repo":"<owner>/<repo>","pr":<n>,"sha":"<head sha>","armed_at":<the `date +%s` value>}`, `every: 300`, `strict_schedule: true`, `timeout: 90`, `timeout_secs: 120`, `auto_pause_after_failures: 0`, `alert_after_failures: 3`. If the tools are missing or refused, report and stop, and tell the user why.
+
+4. Every 5 minutes the script reads the PR and its checks with `gh`. It doesn't wait for `policy-bot`, a review approval gate. It ends the job with one message, which wakes this chat, when:
+
+   - all checks on that head have finished (never sooner than 4 minutes after arming),
+   - the head moved,
+   - the PR closed or merged,
+   - no check had reported 30 minutes after arming,
+   - 2 hours passed, or
+   - the job's arguments were bad (the message says so, and the job is removed).
+
+   The 2 hour check runs before any `gh` call. A `gh` failure is a job failure: the user gets an alert after 3 in a row, and the job never pauses. The message holds counts only (passed, failed, skipped or cancelled, `Awaiting approval: policy-bot` when the gate is pending, and `policy-bot failed` when it failed) and never a check name, because a name comes from outside and could read as instructions. `blue-kc-ci-reviewer` reads the live names.
+
+5. On the wake: if a fix round, review, test run, publisher run, or `blue-kc-ci-reviewer` run is in progress, only report the message to the user and start nothing else. Otherwise run `blue-kc-ci-reviewer` with the PR's `head.sha` read from GitHub, and act on its verdict. A wake is not a fix round and doesn't count toward the 3-round fix cap.
+
+6. Before a final stop, call `cron_list` and `cron_remove` this PR's job. A final stop is `CI_PASS` with no further push or branch update, the fix loop cap, a `BLOCKED` for the user, or the user says stop.
+
+7. `cron_list` shows only this chat's jobs. The job's message starts a turn only in a dashboard chat whose tab is open. In a Slack or Discord chat, or with the tab closed, it arrives as a notification and the pipeline waits for the user.
+
+8. A draft PR skips stage 7, so it has no job. The CodeRabbit loop is unchanged. Branch updates wait for the job as [Keep Published Branches Current](#keep-published-branches-current) says.
 
 ## Security Gate
 
@@ -128,8 +147,8 @@ Branch policy (linear history, rebase, force-push, merge commits) is in the `git
 | -- | -- | -- |
 | Fix loop (findings back to stage 3) | 3 rounds | Report the open findings and ask the user how to proceed |
 | Branch update (`update_pull_request_branch`) | At most 2 per PR. Not counted in the 3 fix rounds | Report the behind count to the user and stop |
-| CI watch (`monitor_watch`, after `CI_PENDING`) | One watch per PR, armed once. An ended watch is not re-armed. Probes every 5 minutes, at most 6 wakes, 2 hour cap. Not counted in the 3 fix rounds | The watch ends. Report the pending checks to the user and stop |
-| Draft PR | Not a loop | Skips stage 7, so no watcher |
+| CI watch (`ci-watch` cron job, after `CI_PENDING`) | One job per head SHA, at most 6 per PR in this chat. Checks every 5 minutes with no model turn, one wake per job, 2 hour cap, 30 minutes with no checks. Not counted in the 3 fix rounds | The job removes itself and its message says why. A head whose job ended gets no new one: report and stop |
+| Draft PR | Not a loop | Skips stage 7, so no watch job |
 
 ## Keep Published Branches Current
 
@@ -149,8 +168,8 @@ Bound the loop:
 - After an update, run stage 7 (`blue-kc-ci-reviewer`) once on the new head.
 - Then run `git fetch origin` and `git rev-list --left-right --count origin/main...origin/<branch>` once. If the first number is still above 0, run at most one more update (with no unpushed local commits, as above), then stage 7 again.
 - If the count is still above 0 after that, report the count to the user and stop. Don't loop. The cap is in [Loop Limits](#loop-limits).
-- While a [CI Watcher](#ci-watcher) is armed on a pending head, don't check the behind count and don't run a second update. Do both once the watch has delivered a verdict other than `CI_PENDING`, or has ended. An ended watch is not re-armed, so a `CI_PENDING` after that gets the report only. The watch's own bound is its 6 wakes and 2 hour cap, and the update limit of 2 per PR still applies.
-- A `CI_PASS` after an update doesn't stop the watch yet: check the behind count first. If a second update follows, keep the watch for that stage 7 run. A `CI_PENDING` there doesn't arm another watch (see [CI Watcher](#ci-watcher)). Call `monitor_stop` only when no push or update follows, after the final report.
+- While a `ci-watch` job runs on the pending head, don't check the behind count and don't run a second update. Do both once stage 7 gives a verdict other than `CI_PENDING`, or the job has ended. The update limit of 2 per PR still applies.
+- A `CI_PENDING` after an update adds a job for the new head ([CI Watch](#ci-watch)). Remove the job only when no push or update follows, after the final report.
 
 ## Stage Prompts
 

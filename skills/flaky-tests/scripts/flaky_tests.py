@@ -1,13 +1,17 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --no-config --script
+# /// script
+# requires-python = ">=3.12"
+# dependencies = []
+# ///
 """Find flaky and always-failing tests from the Codecov test analytics REST API.
 
-Standard library only, written for Python 3.9 and run as `/usr/bin/python3 -I` (isolated mode, no
-local imports). Reads CODECOV_API_TOKEN from the environment, never prints it, and writes nothing to
-disk. Progress lines (repository name cut to 40 characters and failure count, never a test name) go
-to stderr: one for each of the first 40 repositories, then one for every 25th, at most 60 in all,
-and a final `scanned <n> repositories`. The report is printed only at the end. A run was measured
-once against the live API at about 3 minutes for the largest repository and about 9 minutes for the
-whole scan; expect it to vary.
+Standard library only, run as `uv run --no-config --script` (PEP 723 metadata above: Python 3.12 or
+later, no dependencies to install). Reads CODECOV_API_TOKEN from the environment, never prints it,
+and writes nothing to disk. Progress lines (repository name cut to 40 characters and failure count,
+never a test name) go to stderr: one for each of the first 40 repositories, then one for every 25th,
+at most 60 in all, and a final `scanned <n> repositories`. The report is printed only at the end. A
+run was measured once against the live API at about 3 minutes for the largest repository and about
+9 minutes for the whole scan; expect it to vary.
 
 The agent's shell tool cannot read output past 30,000 characters, and it sees stdout and stderr
 together. The report (stdout) stays under OUTPUT_LIMIT characters and stderr under about 5,000, so
@@ -94,7 +98,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 # ---------------------------------------------------------------------------
 
 def parse_ts(value):
-    """Parse an ISO-8601 UTC timestamp such as 2026-11-25T22:48:27.062298Z (Python 3.9 safe)."""
+    """Parse an ISO-8601 UTC timestamp such as 2026-11-25T22:48:27.062298Z."""
     text = str(value).strip()
     if text.endswith("Z"):
         text = text[:-1]
@@ -213,6 +217,9 @@ class Client(object):
                     if close:
                         close()
             except urllib.error.HTTPError as err:
+                # The error is also the response: close it so its connection is released now,
+                # not at garbage collection. The code and headers stay readable after close.
+                err.close()
                 if (err.code == 429 or err.code >= 500) and attempt < MAX_RETRIES:
                     attempt += 1
                     self._sleep(self._retry_wait(err, attempt))

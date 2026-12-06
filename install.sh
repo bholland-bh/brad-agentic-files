@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copy steering/*.md, agents/*.json, and agents/prompts/*.md into the Kiro global directories.
+# Copy steering/*.md, agents/*.json, agents/prompts/*.md, and crons/*.py into the Kiro global directories.
 #
 # These are copies, not symlinks. KiroCrew refuses a symlinked agent spec ("a link stands at the
 # spec's name"), so `kirocrew doctor` reports the default agent as having no installed spec, and
@@ -96,6 +96,7 @@ install_dir() {
 install_dir "$SCRIPT_DIR/steering" .md "${KIRO_STEERING_DIR:-$HOME/.kiro/steering}" steering
 install_dir "$SCRIPT_DIR/agents" .json "${KIRO_AGENTS_DIR:-$HOME/.kiro/agents}" agent
 install_dir "$SCRIPT_DIR/agents/prompts" .md "${KIRO_PROMPTS_DIR:-$HOME/.kiro/prompts}" prompt
+install_dir "$SCRIPT_DIR/crons" .py "${KIROCREW_CRONS_DIR:-$HOME/.kiro/crew/crons}" cron
 
 echo
 echo "note: these are copies. Re-run ./install.sh after changing files in this repo."

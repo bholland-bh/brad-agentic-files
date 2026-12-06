@@ -243,7 +243,7 @@ check_named_mcp() {
 # (g) The flaky triage agent runs only the flaky-tests script, with a restricted argument charset.
 # The same V2 and V3 evaluation as (f) applies.
 FLAKY=agents/blue-kc-flaky-triage.json
-FLAKY_SCRIPT="/usr/bin/python3 -I ~/.agents/skills/flaky-tests/scripts/flaky_tests.py"
+FLAKY_SCRIPT="uv run --no-config --script ~/.agents/skills/flaky-tests/scripts/flaky_tests.py"
 FLAKY_ALLOW_CASES="$(jq -n --arg s "$FLAKY_SCRIPT" '[
   $s,
   ($s + " --owner o --days 14 --top 10 --format json"),
@@ -251,17 +251,24 @@ FLAKY_ALLOW_CASES="$(jq -n --arg s "$FLAKY_SCRIPT" '[
   ($s + " --owner o --repos a,b-c.d --max-commits 50 --min-always-fail 3 --format markdown")
 ]')"
 FLAKY_DENY_CASES="$(jq -n --arg s "$FLAKY_SCRIPT" '[
+  "/usr/bin/python3 -I ~/.agents/skills/flaky-tests/scripts/flaky_tests.py --owner o",
   "python3 -I ~/.agents/skills/flaky-tests/scripts/flaky_tests.py --owner o",
-  "/usr/bin/python3 ~/.agents/skills/flaky-tests/scripts/flaky_tests.py --owner o",
-  "/usr/bin/python3 -E ~/.agents/skills/flaky-tests/scripts/flaky_tests.py --owner o",
-  "/usr/bin/python3 -I -c x",
-  "/usr/bin/python3 -I -m http.server",
-  "/usr/bin/python3 -c x",
-  "/usr/bin/python3 /tmp/x.py",
-  "/usr/bin/python3 -m http.server",
-  "/usr/bin/python3 -I ~/.agents/skills/flaky-tests/scripts/other.py --owner o",
-  "/usr/bin/python3 -I ~/.agents/skills/flaky-tests/scripts/flaky_tests.py.bak --owner o",
+  "uv run --script ~/.agents/skills/flaky-tests/scripts/flaky_tests.py --owner o",
+  "uv run --no-config --script /tmp/x.py",
+  "uv run --no-config --with x --script ~/.agents/skills/flaky-tests/scripts/flaky_tests.py --owner o",
+  "uv run --no-config python -c x",
+  "uv run --no-config -m http.server",
+  "uv run --no-config --script ~/.agents/skills/flaky-tests/scripts/other.py --owner o",
+  "uv run --no-config --script ~/.agents/skills/flaky-tests/scripts/flaky_tests.py.bak --owner o",
+  "uvx x",
+  "uv tool run x",
+  "uv run --no-config --python /tmp/p --script ~/.agents/skills/flaky-tests/scripts/flaky_tests.py --owner o",
+  "uv run --no-config --directory /tmp --script ~/.agents/skills/flaky-tests/scripts/flaky_tests.py --owner o",
+  "uv run --no-config --env-file x --script ~/.agents/skills/flaky-tests/scripts/flaky_tests.py --owner o",
+  "uv --directory /tmp run --no-config --script ~/.agents/skills/flaky-tests/scripts/flaky_tests.py --owner o",
+  "UV_PYTHON=/tmp/p uv run --no-config --script ~/.agents/skills/flaky-tests/scripts/flaky_tests.py --owner o",
   ($s + " --owner o; ls"),
+  ($s + " --owner o; id"),
   ($s + " --owner o | cat"),
   ($s + " --owner $(id)"),
   ($s + " --owner `id`"),
@@ -1788,6 +1795,47 @@ if [ -z "$missing_prompt_files" ]; then
   pass "every file://~/.kiro/prompts/<name>.md resource has a matching $PROMPT_DIR/<name>.md"
 else
   fail "every file://~/.kiro/prompts/<name>.md resource has a matching $PROMPT_DIR/<name>.md" "${missing_prompt_files%$'\n'}"
+fi
+
+# (n) The CI watch stays wired together: the pipeline prompt names the cron script and the three cron tools,
+# no prompt or doc names a removed monitor tool, install.sh installs crons, and the script exists.
+# PROMPT_DIR, DOCS_DIR, CRON_DIR and INSTALL_SCRIPT (defaults agents/prompts, docs, crons, install.sh) let the
+# check run on a mutated copy.
+DOCS_DIR="${DOCS_DIR:-docs}"
+CRON_DIR="${CRON_DIR:-crons}"
+INSTALL_SCRIPT="${INSTALL_SCRIPT:-install.sh}"
+ci_watch_problems=""
+for anchor in 'ci_watch.py:run' 'cron_add' 'cron_list' 'cron_remove'; do
+  grep -qF -- "$anchor" "$PROMPT_DIR/blue-kc-pipeline.md" 2>/dev/null \
+    || ci_watch_problems+="$PROMPT_DIR/blue-kc-pipeline.md does not name $anchor"$'\n'
+done
+removed_tools="$(grep -rnE 'monitor_(watch|inspect|update|stop)' "$PROMPT_DIR" "$DOCS_DIR" 2>/dev/null || true)"
+[ -z "$removed_tools" ] || ci_watch_problems+="removed monitor tool still named:"$'\n'"$removed_tools"$'\n'
+grep -qF -- 'crew/crons' "$INSTALL_SCRIPT" 2>/dev/null || ci_watch_problems+="$INSTALL_SCRIPT does not name crew/crons"$'\n'
+[ -f "$CRON_DIR/ci_watch.py" ] || ci_watch_problems+="$CRON_DIR/ci_watch.py is missing"$'\n'
+if [ -z "$ci_watch_problems" ]; then
+  pass "the CI watch cron is wired: pipeline anchors, no monitor_* tool names, install.sh, and $CRON_DIR/ci_watch.py"
+else
+  fail "the CI watch cron is wired: pipeline anchors, no monitor_* tool names, install.sh, and $CRON_DIR/ci_watch.py" "${ci_watch_problems%$'\n'}"
+fi
+
+# (o) Nothing that runs Python names the system interpreter /usr/bin/python3: the project's Python comes from
+# mise and .python-version. The check covers mise.toml, .pre-commit-config.yaml and the agent sources, and
+# requires .python-version. A deny example in this script or in a prompt doesn't count. MISE_TOML,
+# PRECOMMIT_CONFIG, PYTHON_VERSION_FILE and AGENT_SRC_DIR (defaults mise.toml, .pre-commit-config.yaml,
+# .python-version and agents/src) let the check run on a mutated copy.
+MISE_TOML="${MISE_TOML:-mise.toml}"
+PRECOMMIT_CONFIG="${PRECOMMIT_CONFIG:-.pre-commit-config.yaml}"
+PYTHON_VERSION_FILE="${PYTHON_VERSION_FILE:-.python-version}"
+AGENT_SRC_DIR="${AGENT_SRC_DIR:-agents/src}"
+system_python_problems=""
+[ -s "$PYTHON_VERSION_FILE" ] || system_python_problems+="$PYTHON_VERSION_FILE is missing or empty"$'\n'
+system_python_hits="$(grep -n -F -- '/usr/bin/python3' "$MISE_TOML" "$PRECOMMIT_CONFIG" "$AGENT_SRC_DIR"/*.json 2>/dev/null || true)"
+[ -z "$system_python_hits" ] || system_python_problems+="/usr/bin/python3 is named:"$'\n'"$system_python_hits"$'\n'
+if [ -z "$system_python_problems" ]; then
+  pass "no /usr/bin/python3 in $MISE_TOML, $PRECOMMIT_CONFIG or $AGENT_SRC_DIR, and $PYTHON_VERSION_FILE exists"
+else
+  fail "no /usr/bin/python3 in $MISE_TOML, $PRECOMMIT_CONFIG or $AGENT_SRC_DIR, and $PYTHON_VERSION_FILE exists" "${system_python_problems%$'\n'}"
 fi
 
 if [ "$failures" -gt 0 ]; then

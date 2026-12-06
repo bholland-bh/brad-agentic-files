@@ -2,7 +2,18 @@
 "pipx:yamlfix" = "latest"
 yamllint = "latest"
 "pipx:mdformat" = "latest"
+uv = "latest"
+
+[settings]
+idiomatic_version_file_enable_tools = ["python"]
+
+[env]
+UV_PYTHON_PREFERENCE = "only-system"
+
+[tasks.unit]
+description = "Run the Python unit tests (flaky-tests script and CI watch cron script) on the Python in .python-version"
+run = "uv run --no-project python -m unittest discover -s tests -p 'test_*.py'"
 
 [tasks.test]
-description = "Check agents/*.json against agents/src/, run the agent spec tests and the flaky-tests unit tests"
-run = ["tests/agents.sh", "/usr/bin/python3 -m unittest discover -s tests -p 'test_*.py'"]
+description = "Check agents/*.json against agents/src/, run the agent spec tests, the flaky-tests unit tests, and the CI watch cron script unit tests"
+run = ["tests/agents.sh", "mise run unit"]
