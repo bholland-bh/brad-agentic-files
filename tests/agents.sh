@@ -1838,6 +1838,47 @@ else
   fail "no /usr/bin/python3 in $MISE_TOML, $PRECOMMIT_CONFIG or $AGENT_SRC_DIR, and $PYTHON_VERSION_FILE exists" "${system_python_problems%$'\n'}"
 fi
 
+# The test quality rules must stay wired together: the steering sections, and the dev, reviewer, and pipeline anchors that point at them.
+# STEERING_DIR (default steering) lets the check run on a mutated copy, like AGENT_SRC_DIR and PROMPT_DIR.
+STEERING_DIR="${STEERING_DIR:-steering}"
+missing_quality=""
+for heading in "## Test Quality" "## Mutation Check"; do
+  grep -qxF "$heading" "$STEERING_DIR/tests.md" 2>/dev/null \
+    || missing_quality+="$STEERING_DIR/tests.md has no '$heading' heading"$'\n'
+done
+grep -qF "Mutation Check" "$PROMPT_DIR/blue-kc-dev.md" 2>/dev/null \
+  || missing_quality+="$PROMPT_DIR/blue-kc-dev.md has no 'Mutation Check' anchor"$'\n'
+for anchor in 'not checked (cap)' 'not checked (no mutable code)' 'only when the round made 5 mutants' '--untracked-files=no'; do
+  grep -qF -- "$anchor" "$STEERING_DIR/tests.md" 2>/dev/null \
+    || missing_quality+="$STEERING_DIR/tests.md has no '$anchor' anchor"$'\n'
+done
+grep -qF -- '--untracked-files=no' "$PROMPT_DIR/blue-kc-dev.md" 2>/dev/null \
+  || missing_quality+="$PROMPT_DIR/blue-kc-dev.md has no '--untracked-files=no' anchor"$'\n'
+for anchor in "Test Quality" "Mutation Check" 'not checked (cap)' 'not checked (no mutable code)' 'only when the round made 5 mutants'; do
+  grep -qF -- "$anchor" "$PROMPT_DIR/blue-kc-reviewer.md" 2>/dev/null \
+    || missing_quality+="$PROMPT_DIR/blue-kc-reviewer.md has no '$anchor' anchor"$'\n'
+done
+grep -qF "mutation check table" "$PROMPT_DIR/blue-kc-pipeline.md" 2>/dev/null \
+  || missing_quality+="$PROMPT_DIR/blue-kc-pipeline.md has no 'mutation check table' anchor"$'\n'
+# An entry is file:line, the line's code text, and the reason, and approval attaches to the code text, not the number, so the
+# 'code text' anchor must stay in every file that writes, checks, matches, or publishes an entry.
+for file in "$STEERING_DIR/tests.md" "$PROMPT_DIR/blue-kc-dev.md" "$PROMPT_DIR/blue-kc-test.md" "$PROMPT_DIR/blue-kc-pipeline.md" "$PROMPT_DIR/blue-kc-reviewer.md" "$PROMPT_DIR/blue-kc-publisher.md" "$PROMPT_DIR/blue-kc-ci-reviewer.md"; do
+  for anchor in "Uncoverable lines" "code text"; do
+    grep -qF -- "$anchor" "$file" 2>/dev/null \
+      || missing_quality+="$file has no '$anchor' anchor"$'\n'
+  done
+done
+# Only lines the user approved are left out of the coverage requirement: the stages that apply that rule must say so.
+for file in "$STEERING_DIR/tests.md" "$PROMPT_DIR/blue-kc-pipeline.md" "$PROMPT_DIR/blue-kc-test.md" "$PROMPT_DIR/blue-kc-ci-reviewer.md" "$PROMPT_DIR/blue-kc-publisher.md"; do
+  grep -qF -- "approved by the user" "$file" 2>/dev/null \
+    || missing_quality+="$file has no 'approved by the user' anchor"$'\n'
+done
+if [ -z "$missing_quality" ]; then
+  pass "test quality rules are wired into steering, dev, reviewer, and pipeline"
+else
+  fail "test quality rules are wired into steering, dev, reviewer, and pipeline" "${missing_quality%$'\n'}"
+fi
+
 if [ "$failures" -gt 0 ]; then
   echo "$failures check(s) failed"
   exit 1

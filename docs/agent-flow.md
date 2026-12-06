@@ -76,11 +76,28 @@ flowchart TD
     Dev -- BLOCKED --> Ask([Ask the user])
     Gate -- yes --> Both[reviewer + security<br/>run in parallel]
     Gate -- no --> Rev[reviewer only]
-    Both --> Ok([Go to Test])
-    Rev --> Ok
+    Both --> Lines{New or changed<br/>Uncoverable lines?}
+    Rev --> Lines
+    Lines -- no --> Ok([Go to Test])
+    Lines -- yes --> UserOk{User approves<br/>each entry?}
+    UserOk -- yes --> Ok
+    UserOk -- "rejected entry" --> Dev
+    UserOk -- "user unreachable" --> Stop([Stop and report the proposed entries])
 ```
 
 A `NEEDS_CHANGES` or `SECURITY_FINDINGS` verdict sends the work back to `blue-kc-dev` (see [Fix loops](#7-fix-loops)).
+
+`blue-kc-dev` runs the mutation check on the tests it added or changed and reports a mutation check table (see the steering `tests.md`). `blue-kc-orchestrator` passes the table to `blue-kc-reviewer`, which checks it against the steering instead of rerunning it.
+
+`blue-kc-dev` also proposes an "Uncoverable lines" list for the whole branch diff. A proposed line blocks until the user approves it:
+
+- Each entry is `file:line`, the line's code text, and the reason. `blue-kc-reviewer` only advises. It flags a weak reason, a code text that isn't that line, a line that a Test Quality test could cover, or a list that covers much of the diff, under a `For the user` heading, and those flags alone don't make its verdict `NEEDS_CHANGES`.
+- After stage 4, `blue-kc-orchestrator` shows the user each new or changed entry with the reviewer's flags, and waits for approval of each one, like the CodeRabbit dismissals in [CodeRabbit loop](#7a-coderabbit-loop). Approval attaches to the file, the code text, and the reason. An entry the user approved earlier stays approved while those three are unchanged. A change to only the line number is not a change: the orchestrator keeps the approval, uses the new number, and tells the user.
+- A rejected entry goes back to `blue-kc-dev` as a fix round, with the user's decisions. `blue-kc-dev` writes a test that checks the behavior, or changes the code. `blue-kc-dev` and `blue-kc-reviewer` get the full proposed list.
+- `blue-kc-test` doesn't start while an entry is unapproved. `blue-kc-test`, `blue-kc-ci-reviewer`, and `blue-kc-publisher` get only the approved list. `blue-kc-test` and `blue-kc-ci-reviewer` find each approved line by its file and code text (the number is only a hint) and leave only those lines out of their coverage comparison. An entry whose code text no longer exists in that file is reported as stale and exempts nothing. A coverage check that fails only because of the matched lines doesn't fail either verdict. The PR description lists each approved entry with its code text and reason.
+- When the user can't be reached (a cron or another unattended run), the pipeline stops at the approval and reports. Nothing approves for the user.
+
+The rules are unverified until the first pipeline run.
 
 ## 5. Test and publish (stages 5-6)
 
@@ -119,7 +136,7 @@ flowchart TD
 
 On `CI_PENDING`, `blue-kc-orchestrator` first reports to the user, then calls `cron_list` (see [CI Watch](../agents/prompts/blue-kc-pipeline.md#ci-watch)). A job for this head is kept. A job for another head is removed with `cron_remove`. If this head already had a job that ended in this chat, or this PR already had 6 jobs in this chat, it adds none: the `CI_PENDING` report stands and it stops. Otherwise it adds one `ci-watch` job for this head with `cron_add`. If the `kirocrew-cron` tools are missing or refused, it reports and stops.
 
-The job is a no-LLM script (`crons/ci_watch.py`, installed by `install.sh`). Every 5 minutes it reads the PR and its checks with `gh` and stays silent while checks are pending, so a check costs no model turn. It ends itself with one message to the chat that created it, holding counts only and no check names, on every exit path: all checks finished (never sooner than 4 minutes after arming), the head moved, the PR closed or merged, no check in 30 minutes, 2 hours, or bad arguments. That message wakes `blue-kc-orchestrator`, which runs `blue-kc-ci-reviewer` on the PR's current `head.sha`, read from GitHub, and acts on the verdict. A pending `policy-bot` status is an approval gate and doesn't hold the job. While a fix round, a review, a test run, a publisher run, or a `blue-kc-ci-reviewer` run is in progress, a wake only reports its message to the user and starts nothing else. That prevents a second `blue-kc-ci-reviewer` run, which could return a second `CI_FAIL`, start a second `blue-kc-dev` run on the same branch, and count two fix rounds. A wake is not a fix round. Each head gets its own job, so a fix push or a branch update gets a new job on the next `CI_PENDING`, and the jobs are bounded by the fix rounds and branch updates. Before a final stop (`CI_PASS` with no push or update following, the fix cap, a `BLOCKED`, or the user says stop), `blue-kc-orchestrator` removes the PR's job. The message starts a turn only in a dashboard chat whose tab is open. Otherwise it arrives as a notification and the pipeline waits for the user. The behind-count check and any second branch update wait until stage 7 gives a verdict other than `CI_PENDING`, or the job has ended.
+The job is a no-LLM script (`crons/ci_watch.py`, installed by `install.sh`). Every 5 minutes it reads the PR and its checks with `gh` and stays silent while checks are pending, so a check costs no model turn. It ends itself with one message to the chat that created it, holding counts only and no check names, on every exit path: all checks finished (never sooner than 4 minutes after arming), the head moved, the PR closed or merged, no check in 30 minutes, 2 hours, or bad arguments. That message wakes `blue-kc-orchestrator`, which runs `blue-kc-ci-reviewer` on the PR's current `head.sha`, read from GitHub, with the latest approved "Uncoverable lines" list as it is, and acts on the verdict. The head may hold line numbers that `blue-kc-dev` never saw, so the list isn't re-mapped: the reviewer matches each approved entry by file and code text. A pending `policy-bot` status is an approval gate and doesn't hold the job. While a fix round, a review, a test run, a publisher run, or a `blue-kc-ci-reviewer` run is in progress, a wake only reports its message to the user and starts nothing else. That prevents a second `blue-kc-ci-reviewer` run, which could return a second `CI_FAIL`, start a second `blue-kc-dev` run on the same branch, and count two fix rounds. A wake is not a fix round. Each head gets its own job, so a fix push or a branch update gets a new job on the next `CI_PENDING`, and the jobs are bounded by the fix rounds and branch updates. Before a final stop (`CI_PASS` with no push or update following, the fix cap, a `BLOCKED`, or the user says stop), `blue-kc-orchestrator` removes the PR's job. The message starts a turn only in a dashboard chat whose tab is open. Otherwise it arrives as a notification and the pipeline waits for the user. The behind-count check and any second branch update wait until stage 7 gives a verdict other than `CI_PENDING`, or the job has ended.
 
 An OPEN CodeRabbit review thread gives `CI_FAIL` even when every check is green. What makes a thread OPEN, including one reopened by (b), is in [steering/coderabbit.md](../steering/coderabbit.md#find-the-threads) (see also [CodeRabbit loop](#7a-coderabbit-loop)).
 
@@ -132,6 +149,7 @@ Almost every problem goes back to `blue-kc-dev`. Each fix reruns the security ga
 | `blue-kc-reviewer` | `NEEDS_CHANGES` | `blue-kc-dev` |
 | `blue-kc-security` | `SECURITY_FINDINGS` | `blue-kc-dev` |
 | `blue-kc-test` | `TESTS_FAIL` | `blue-kc-dev` |
+| `blue-kc-orchestrator` | The user rejects an "Uncoverable lines" entry | `blue-kc-dev` |
 | `blue-kc-publisher` | `BLOCKED`: file overlap, conflict, or signing error | `blue-kc-dev` (signing error: ask the user) |
 | `blue-kc-publisher` | `BLOCKED`: anything else | Ask the user |
 | `blue-kc-dev` | `BLOCKED` | Ask the user |
@@ -144,7 +162,7 @@ On an unpublished branch, `blue-kc-dev` may rebase or amend. On a published bran
 flowchart LR
     Finding[Finding or failure] --> Dev[blue-kc-dev fixes]
     Dev --> Gates[Security and test gates rerun]
-    Gates --> Stages[Review, test, publish again<br/>user approves CodeRabbit dismissals first]
+    Gates --> Stages[Review, test, publish again<br/>user approves CodeRabbit dismissals<br/>and Uncoverable lines first]
     Stages -- loop limit, still open --> Ask([Ask the user])
 ```
 
@@ -174,6 +192,8 @@ flowchart LR
     Test --> Pub
     Pub --> CI[blue-kc-ci-reviewer<br/>full PR only, lists open CodeRabbit threads]
 ```
+
+This path has no reviewer, so `blue-kc-orchestrator` checks `blue-kc-dev`'s report itself. When tests changed and the report has no mutation check table, it stops before `blue-kc-publisher` and sends the work back to `blue-kc-dev`. When the report's "Uncoverable lines" list is not `none`, it runs `blue-kc-reviewer` so it can flag weak reasons, then waits for the user's approval of each entry before `blue-kc-test`. `blue-kc-publisher` returns `BLOCKED` for a list that isn't approved by the user.
 
 ## 9. Gates
 
