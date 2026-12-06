@@ -15,7 +15,9 @@ Before every commit, push, or PR, check the diff, the commit message, and the PR
 - Content copied from Jira tickets, Confluence pages, Slack, or CAB tickets. Ticket keys alone are fine.
 - Customer, state, or partner names, and contract details.
 - Code, config, or skill content copied from private `bamboohealth` repos.
-- Names, emails, or account IDs of anyone other than Brad Holland.
+- Names, emails, or account IDs of anyone other than Brad Holland, except the account IDs allowed under Accepted.
+- The mapping from an alias to a real person or customer, anywhere in the repo or its history.
+- A customer criterion that names or uniquely describes one customer.
 - Vulnerabilities, security findings, or incident details.
 - Literal internal URLs or hostnames in `agents/*.json` or their sources in `agents/src/`. Agent configs must read them from env vars such as `${JENKINS_URL}`.
 
@@ -26,6 +28,10 @@ Before every commit, push, or PR, check the diff, the commit message, and the PR
 - Public Bamboo Health product names (Gateway, PMP InterConnect, NarxCare, SafeScripts+, Justice Involved, Customer Connect)
 - The private repo name `bamboohealth/blue-precommit-hooks` in `.pre-commit-config.yaml`
 - The commit author email `bholland@bamboohealth.com`
+- Confluence page and folder IDs on `hbuco.atlassian.net`, Jira group names, and Jira field, option, and label IDs, in `steering/` and in `skills/blue-support-triage/config/`.
+- Jira account IDs in `skills/blue-support-triage/config/blue-triage.json`, each paired only with a synthetic alias (`<Role> <Letter>`, for example `Lead A`) and a role, never with a name, email, initials, or job title.
+- Names of `bamboohealth` repos that the BLUE team owns, in `skills/blue-support-triage/config/blue-triage.json`.
+- The AWS profile names already in `README.md`, and the one nonprod QA kube context in `regression_env.context` of `skills/blue-support-triage/config/blue-triage.json`. Never a prod context.
 
 ### When unsure
 
