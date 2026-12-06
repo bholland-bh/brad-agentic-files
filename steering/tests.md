@@ -30,12 +30,12 @@ These rules apply in every repo, with or without coverage checks. Coverage shows
 
 The agent that writes the tests proves they work before it finishes. A mutant is a small deliberate break in the changed code. A test kills it by failing. A mutant that every test passes on has survived.
 
-1. Commit your work first, so the tree is clean.
+1. Commit your work first, so the tracked tree is clean: `git status --porcelain --untracked-files=no` prints nothing. Leave untracked files alone and never delete them to make it print nothing.
 2. If the repo already configures a mutation testing tool (see its AGENTS.md, README, build files, or CI), run it on the changed files only. Otherwise make the breaks by hand.
-3. Make one mutant per changed behavior, at most 5 per round: negate a condition, move a boundary by one, return a different value, or remove a call that has a side effect. Each mutant must change a line this change added or edited, and must still compile and load. A syntax error or a load failure is not a mutant. The cap limits how many mutants you make, not how many tests you keep. A new test that gets no mutant because of the cap is listed in the table as `not checked (cap)`, and is never deleted for that reason.
-4. For each mutant, run only the tests that cover it and note every test that failed and its message. Then run `git restore <file>` and confirm `git status --porcelain` prints nothing. Never commit a mutant.
-5. Every new test either kills at least one mutant or is listed as `not checked (cap)`. Fix or delete a checked test that kills none (a mutant on its behavior was made and the test still passed). For a survivor, add or fix a test, then run the same mutant again and record the final result (the failing tests and message) in the table. Then run `git restore <file>`, commit the test fix, and confirm `git status --porcelain` prints nothing. A survivor is closed only when the rerun fails, or the table states why the mutant doesn't change behavior.
-6. Report a table: file:line, the break, every test that failed and its message, or `survived` with the reason. Add one `not checked (cap)` row for each test the cap left out.
+3. Make one mutant per changed behavior, at most 5 per round: negate a condition, move a boundary by one, return a different value, or remove a call that has a side effect. Choose mutants first for the behaviors the plan names, and prefer tests that no other mutant already checks. Each mutant must change a line this change added or edited, and must still compile and load. A syntax error or a load failure is not a mutant. The cap limits how many mutants you make, not how many tests you keep. A new or changed test may be listed as `not checked (cap)` only when the round made 5 mutants, and is never deleted for that reason.
+4. For each mutant, run only the tests that cover it and note every test that failed and its message. Then run `git restore <file>` and confirm `git status --porcelain --untracked-files=no` prints nothing. Never commit a mutant. Never delete untracked files to make the command print nothing.
+5. Every new or changed test either kills at least one mutant or is listed as `not checked (cap)`. A mutant closed as "doesn't change behavior" is not a check of any test, so make another mutant for each test left with no kill. Fix or delete a new or changed test only when a mutant that changes its behavior was made and the test still passed. For a survivor, add or fix a test and commit the test fix first. Then apply the same mutant again, rerun the tests, record the final result (the failing tests and message) in the table, and run `git restore <file>`. Confirm `git status --porcelain --untracked-files=no` prints nothing. A survivor is closed only when the rerun fails, or the table states why the mutant doesn't change behavior.
+6. Report a table: file:line, the break, every test that failed and its message, or `survived` with the reason. Add one `not checked (cap)` row for each new or changed test the cap left out.
 
 When the change adds or edits no tests, report `Mutation check: not applicable (no tests changed)`. In a fix round, check only the tests added or changed in that round.
 
@@ -43,7 +43,7 @@ When the change adds or edits no tests, report `Mutation check: not applicable (
 
 - Run the project's test and coverage task locally before opening a PR.
 - In the PR description, cite the line and branch coverage for the changed code.
-- In the PR description, give the mutation check result: mutants made, mutants killed, and each survivor with its reason.
+- In the PR description, give the mutation check result: mutants made, mutants killed, each survivor with its reason, and the number of tests listed `not checked (cap)`.
 - Treat every PR as a full PR unless the user asks for a draft. Draft PRs skip the coverage checks.
 
 ## Uncoverable Code

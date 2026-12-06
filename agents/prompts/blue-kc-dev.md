@@ -46,7 +46,7 @@ Do this before you edit or commit anything, on every run, including fix rounds. 
 ## Before You Finish
 
 - Run the repo's formatters, linters, tests, and coverage task. Fix what fails.
-- After your last commit, run the mutation check in the tests steering ("Mutation Check") and commit any test fixes. Before you finish, confirm `git status --porcelain` prints nothing.
+- After your last commit, run the mutation check in the tests steering ("Mutation Check") and commit any test fixes. Before you finish, confirm `git status --porcelain --untracked-files=no` prints nothing. Never delete untracked files to make it print nothing.
 - Read your full diff once more against the plan.
 - Leave all work committed. You can't push or open a PR: `git push`, `gh pr create`, `gh pr merge`, and the GitHub tools that write branches, files, or PRs are denied for you. If the task needs one of them, stop and report `BLOCKED`. `blue-kc-publisher` pushes and opens the PR.
 
