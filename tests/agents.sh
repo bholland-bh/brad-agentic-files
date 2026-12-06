@@ -2682,7 +2682,8 @@ priority_anchor_problems() { # priority_anchor_problems <src dir> <prompt dir> <
   jq -e '(.prompt // "") | contains("Patient A")' "$1/blue-kc-priority.json" >/dev/null 2>&1 \
     || echo "$1/blue-kc-priority.json prompt field has no 'Patient A' anchor"
   for anchor in 'blue-kc-priority' 'artifact=<artifact id>' 'status: running since' '100 minutes' 'stale since' \
-    'releases:' 'mode: release-table' 'mode: priority' 'creates no cron' 'cron by hand'; do
+    'releases:' 'mode: release-table' 'mode: priority' 'creates no cron' 'cron by hand' \
+    'exactly `BLUE priority queue`' '| retries`' 'unverified (retry limit):'; do
     grep -qF -- "$anchor" "$3" 2>/dev/null || echo "$3 has no '$anchor' anchor"
   done
   grep -qF -- 'cron by hand' "$4" 2>/dev/null || echo "$4 has no 'cron by hand' anchor"
@@ -2695,6 +2696,27 @@ if [ -z "$priority_anchors" ]; then
   pass "priority prompts keep the Patient A anchor, and the orchestrator and README keep the priority queue anchors"
 else
   fail "priority prompts keep the Patient A anchor, and the orchestrator and README keep the priority queue anchors" "${priority_anchors#$'\n'}"
+fi
+
+# (marker author check) A blue-triage: marker counts only when its comment's author is the posting account or a team
+# member. The rule is named in both skills, the steering, and the triage, priority, and verifier prompts. A fixture
+# steering file without it must fail.
+marker_author_problems() { # marker_author_problems <triage skill dir> <priority skill dir> <steering dir> <prompt dir>
+  local file
+  for file in "$1/SKILL.md" "$2/SKILL.md" "$3/blue-jira.md" "$4/blue-kc-support-triage.md" "$4/blue-kc-priority.md" \
+    "$4/blue-kc-triage-verifier.md"; do
+    grep -qF -- 'marker author check' "$file" 2>/dev/null || echo "$file has no 'marker author check' anchor"
+  done
+}
+marker_author="$(marker_author_problems "${TRIAGE_SKILL_DIRS[0]}" "${TRIAGE_SKILL_DIRS[1]}" "${STEERING_DIR:-steering}" "$PROMPT_DIR")"
+mkdir -p "$TRIAGE_TMP/marker-steering"
+sed 's/marker author check/marker check/g' "${STEERING_DIR:-steering}/blue-jira.md" >"$TRIAGE_TMP/marker-steering/blue-jira.md"
+[ -n "$(marker_author_problems "${TRIAGE_SKILL_DIRS[0]}" "${TRIAGE_SKILL_DIRS[1]}" "$TRIAGE_TMP/marker-steering" "$PROMPT_DIR")" ] \
+  || marker_author+=$'\n'"must fail: a steering file without 'marker author check'"
+if [ -z "$marker_author" ]; then
+  pass "the skills, the steering, and the triage, priority, and verifier prompts keep the marker author check anchor"
+else
+  fail "the skills, the steering, and the triage, priority, and verifier prompts keep the marker author check anchor" "${marker_author#$'\n'}"
 fi
 
 if [ "$failures" -gt 0 ]; then
