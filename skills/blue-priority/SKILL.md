@@ -45,7 +45,7 @@ Buckets 1 to 3 hold customer items only.
 | 7 | Reported by a Blue developer (a member of `groups.dev`) |
 | 8 | Everything else |
 
-Because the order is first match, each customer item is checked against buckets 1 to 3 before buckets 4 to 7. Each case, traced:
+Each case, traced in first-match order (buckets 1 to 3 before 4 to 7):
 
 - A customer Support ticket, or a Bug linked to one with a marker: bucket 1 or 2 when NEW, otherwise bucket 3.
 - A developer customer Bug: bucket 1 or 2 when NEW, and bucket 3 (never 7) otherwise. A `new=no` one stays in bucket 3, because it still affects customers in production, only not as a new issue.
@@ -54,7 +54,7 @@ Because the order is first match, each customer item is checked against buckets 
 - A lead's or product team member's Bug or request: bucket 5 or 6.
 - A developer's Bug that names no affected customer: bucket 7.
 
-Bucket 4 covers every open QA-group Bug, while the triage skill's QA regression candidate list only holds the ones created on or after the newest release's PREP date. Both rules exist on purpose: triage investigates each candidate, which is costly, so it takes only the new ones, and the priority queue only ranks, so it covers them all.
+Bucket 4 covers every open QA-group Bug, also those older than the triage skill's QA regression candidates (created on or after the newest release's PREP date).
 
 An item that is not a customer item never goes in buckets 1 to 3, with or without a marker. It falls to bucket 4, 5, 6, 7, or 8 by the QA and reporter rules.
 
@@ -93,7 +93,7 @@ rank | key | summary | bucket | reason (at most 120 characters) | evidence
 
 - **Unattended.** Never ask a question. On a failure, the orchestrator keeps the last ranking and marks it `stale since <time>`.
 - **Changed rows.** A row is `new` when the item had no row in the last ranking, and `changed` only when its bucket or its basis (the NEW marker value, the affected customer count, and the customer class rank) differs from that row. Every other row is `unchanged`, also on a full pass.
-- **Report size.** The agent's reply has a 20,000-character cap. It sends a full row for each `new` or `changed` item, a short row only for an `unchanged` item whose bucket, priority, created date, or `updated` time differs from the last ranking, and a plain list of every key in scope. The orchestrator keeps the last row of a listed key that came with no row. At most 15 full rows go in one report, fewer when they don't fit: rows are deferred from the end of the sort order, so bucket 1 rows go last. Retried rows come after the new and changed rows, at most 5 per run. Deferred items are reported by later runs, so filling an empty queue takes several runs.
+- **Report size.** The agent's reply has a 20,000-character cap. It holds a list of every key in scope, full rows for `new` and `changed` items, and short rows for some `unchanged` ones: step 8 "Size" of the priority agent's prompt says which rows it sends and which it defers. The orchestrator keeps the last row of a listed key that came with no row. Deferred items are reported by later runs, so filling an empty queue takes several runs.
 - **Verification.** The verifier checks every changed row, not a sample, plus 3 random calendar rows of a rebuilt release table. It also runs the scope JQL once and checks the agent's key list and every short row's priority, created date, and `updated` time against it. A key list that differs from the scope is rejected, and then nothing is marked removed: the orchestrator keeps every previous row whose key is missing. The search counts only when its last page returned `isLast: true`. `updated` is compared as an instant, so a formatting difference alone never rejects a row, and an `updated` without a `Z` or `±hhmm` offset rejects it. A short row's `created` is a `YYYY-MM-DD` date, compared with the date of Jira's `created` in that timestamp's own offset. The verifier names every rejected short row by key, with no cap. A bucket 1 row whose `priority` class or customer count it can't confirm drops to bucket 2 with the reason `customer class unconfirmed`. Every other disagreement is a rejection: the row keeps its whole previous row, is marked `unverified`, and keeps its previous `updated` time, so the next run tries it again. A new row that is rejected goes to bucket 8. After 3 rejections or failed reads in a row, the row is marked `unverified (retry limit)` with its current `updated` time and is not tried again on incremental runs until the item changes; the daily full pass may try it once a day. A bucket 2 row with the reason `customer unnamed` is never dropped.
 
 ## Jira Priority
