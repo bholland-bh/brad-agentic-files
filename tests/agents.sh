@@ -2709,6 +2709,43 @@ else
   fail "patient data and marker anchors stay in the triage skills and steering" "${anchors#$'\n'}"
 fi
 
+# (late comment marker) The steering states the `blue-priority:` marker line with its bucket alternatives
+# (`bucket=<1|2|3|none>`: `none` marks a late comment). The check builds an ERE from the alternatives it finds in the
+# steering and applies it to marker lines that must match and lines that must not, so a steering line that drops `none`
+# or allows another bucket fails. Fixtures: no `none`, an extra `4`, and an empty alternative must each fail.
+late_marker_problems() { # late_marker_problems <steering dir>
+  local alt re line
+  alt="$(grep -E '^blue-priority: <priority id> bucket=<[^>]*> ' "$1/blue-jira.md" 2>/dev/null | head -n 1 \
+    | sed -e 's/^[^=]*bucket=<//' -e 's/>.*$//')"
+  if [ -z "$alt" ]; then
+    echo "$1/blue-jira.md has no blue-priority marker line with bucket alternatives"
+    return 0
+  fi
+  re="^blue-priority: [0-9]+ bucket=($alt) [0-9]{4}-[0-9]{2}-[0-9]{2} was=[0-9]+\$"
+  for line in 'blue-priority: 3 bucket=2 2026-12-06 was=10007' 'blue-priority: 3 bucket=none 2026-12-06 was=10007'; do
+    printf '%s\n' "$line" | grep -Eq -- "$re" || echo "marker regex rejects '$line'"
+  done
+  for line in 'blue-priority: 3 bucket=4 2026-12-06 was=10007' 'blue-priority: 3 bucket= 2026-12-06 was=10007' \
+    'blue-priority: 3 bucket=none2 2026-12-06 was=10007'; do
+    printf '%s\n' "$line" | grep -Eq -- "$re" && echo "marker regex accepts '$line'"
+  done
+  return 0
+}
+late_marker="$(late_marker_problems "$STEERING_DIR")"
+mkdir -p "$TRIAGE_TMP/late-marker"
+for fixture in 's/<1|2|3|none>/<1|2|3>/' 's/<1|2|3|none>/<1|2|3|none|4>/' 's/<1|2|3|none>/<1|2|3|none|>/'; do
+  sed "$fixture" "$STEERING_DIR/blue-jira.md" >"$TRIAGE_TMP/late-marker/blue-jira.md"
+  cmp -s "$STEERING_DIR/blue-jira.md" "$TRIAGE_TMP/late-marker/blue-jira.md" \
+    && late_marker+=$'\n'"fixture setup: '$fixture' did not change the steering file"
+  [ -n "$(late_marker_problems "$TRIAGE_TMP/late-marker")" ] \
+    || late_marker+=$'\n'"must fail: a steering marker line changed by '$fixture'"
+done
+if [ -z "$late_marker" ]; then
+  pass "the steering marker line accepts bucket 1, 2, 3, and none, and rejects every other bucket value"
+else
+  fail "the steering marker line accepts bucket 1, 2, 3, and none, and rejects every other bucket value" "${late_marker#$'\n'}"
+fi
+
 # (support triage agent files) The sources and prompt files of the three support triage agents and the priority
 # agent hold no public-data shape (the same scan as the triage skills, with the config's exact
 # regression_env.context as the only allowed profile shape) and no literal URL: a kubectl context in them is a
@@ -2787,13 +2824,20 @@ README_FILE="${README_FILE:-README.md}"
 # The step 7b rules added in the second fix round, one phrase each, each written once in the orchestrator prompt: a
 # `set <id> <date> was <prev> comment <n>` row is a comment retry whatever its `priority` cell holds (the candidate
 # rule would otherwise skip it), a failed confirm read after a landed edit stores `comment 1`, a dry run `held` needs
-# a config name and leaves `set`, `human`, and `failed` cells alone, and a failed read is never "no marker".
+# a config name and leaves `set`, `human`, and `failed` cells alone, and a failed read is never "no marker". The third
+# round added three more: a failed `atlassianUserInfo` makes the owner check's marker path unavailable (the warning
+# `<key>: owner check unavailable` and the footer `jira owner lookup failed`), a comment retry whose bucket changed posts
+# a late comment instead of dropping it, and the `failed` count is stored as `failed <min(n+1, 3)>`, never 4.
 PRIORITY_RETRY_ANCHORS=(
   'comment retry whatever its'
   'after the edit succeeded, store `set <t.id> <today> was <live id> comment 1`'
   'held, priority name not in config'
   'every `set`, `human`, and `failed` cell stays unchanged'
   'a failed Jira call when a read fails, and never treat a failed read as no marker'
+  'owner check unavailable'
+  'jira owner lookup failed'
+  "The ticket's bucket changed before this comment could be posted"
+  'failed <min(n+1, 3)>'
 )
 priority_anchor_problems() { # priority_anchor_problems <src dir> <prompt dir> <orchestrator prompt> <readme>
   local anchor

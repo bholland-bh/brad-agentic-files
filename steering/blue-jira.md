@@ -77,8 +77,10 @@ A priority change by the BLUE priority queue, and its comment, don't count as mo
 The comment follows "Jira Comments". Its marker line comes just before the KiroCrew line:
 
 ```text
-blue-priority: <priority id> bucket=<1|2|3> <YYYY-MM-DD> was=<priority id>
+blue-priority: <priority id> bucket=<1|2|3|none> <YYYY-MM-DD> was=<priority id>
 ```
+
+`bucket=none` marks a late comment, which the queue posts when the ticket's bucket changed before the comment for an earlier priority change could be posted. The owner check reads only the first priority ID of the line, so `none` doesn't change it.
 
 The comment holds no customer names, and patient names are anonymized (`Patient A`). The queue changes a priority only when it is Undefined or the value the queue set last. Every other value is a person's choice.
 

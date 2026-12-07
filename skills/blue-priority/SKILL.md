@@ -114,6 +114,9 @@ The orchestrator, not the priority agent, sets the Jira priority of verified row
 - Modes, from `priority.jira_writes`: `off` writes nothing. `dry-run` makes no Jira call and records what `on` would do. `on` writes the priority with `editJiraIssue` (the `priority` field only), posts one comment per change, and confirms by reading the ticket again. A priority change doesn't count as modifying the ticket: the queue never fills `customfield_10311` and reads no ticket text for it.
 - A dry run rewrites only `none`, `planned`, and `held` cells. A `set`, `human`, or `failed` cell stays unchanged, also when a chat `dry-run` word forces the dry run on an `on` config. A `held` needs an ID from the config for the row's priority name, so a name the config doesn't list keeps the row's cell and adds a footer warning.
 - In `on` mode, a read that fails before an edit skips the key, keeps its state, and counts as a failed Jira call, and a failed read is never treated as "no marker". When the edit lands but the confirm read fails, the row records `set <id> <date> was <prev> comment 1`, so the queue keeps ownership and retries the comment. A comment retry runs whatever the row's `priority` cell holds and doesn't compare `updated`: it checks only that the live priority ID is still the written one. Posting the comment moves the ticket's `updated`, so the next incremental run reclassifies each written ticket once more (accepted).
+- When the comment retry finds that the row's bucket changed (its target is another priority or none) while the live priority is still the written one, the comment is not dropped: a short late comment documents the change and leaves the bucket rule out (see below). When the live priority is another value, a person changed it: no comment, and the row becomes `human <id>`.
+- When `atlassianUserInfo` fails or returns no account id, the agents' own account is unknown, so the `blue-priority:` marker path of the owner check is unavailable for the run (footer warning `jira owner lookup failed`). A row whose priority is Undefined, a row whose own record shows the live value as its write, and a comment retry are handled as usual. Any other row is skipped with the warning `<key>: owner check unavailable`, keeps its state, and counts as a failed Jira call. A `blue-priority:` line from an unknown account is never matched.
+- A failed write stores `failed <min(n+1, 3)> <id>`: the count stops at 3, and the row is parked until its `updated` moves or its target changes.
 - After a lost artifact, the next run is a full pass with no memory of its writes: an Undefined value is written normally, and any other value is checked for the newest `blue-priority:` marker line written by the agents' own account.
 
 The comment is plain text, one per change, built only from validated fields. It never names a customer, and patient names stay anonymized (`Patient A`).
@@ -125,6 +128,16 @@ Customer count: <n|unknown>. Highest customer class: <priority|standard|none>.
 Triage marker: <BLUE-key> <YYYY-MM-DD>, NEW: <yes|no>.
 The queue changes only a priority that is Undefined or that the queue set itself. To keep a different priority, set it by hand.
 blue-priority: <priority id> bucket=<n> <YYYY-MM-DD> was=<previous priority id>
+KiroCrew: chat <session_key>; runs blue-kc-priority=<id>, blue-kc-triage-verifier=<id>
+```
+
+A comment retry whose row's bucket changed before the comment could be posted (the live priority is still the written one) posts a late comment instead. It has no bucket, customer, or triage marker lines, and its `blue-priority:` line reads `bucket=none` with the date of the write. `bucket=none` is allowed only in a late comment. The owner check reads only the first ID of the marker line, so it is unaffected.
+
+```text
+The BLUE priority queue set the priority to <priority name> (it was <previous name>).
+The ticket's bucket changed before this comment could be posted, so the bucket rule is left out.
+The queue changes only a priority that is Undefined or that the queue set itself. To keep a different priority, set it by hand.
+blue-priority: <priority id> bucket=none <YYYY-MM-DD> was=<previous priority id>
 KiroCrew: chat <session_key>; runs blue-kc-priority=<id>, blue-kc-triage-verifier=<id>
 ```
 
