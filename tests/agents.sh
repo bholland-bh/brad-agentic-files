@@ -2813,6 +2813,57 @@ else
   fail "the skills, the steering, and the triage, priority, and verifier prompts keep the marker author check and updateAuthor anchors" "${marker_author#$'\n'}"
 fi
 
+# (jira batch comment) One Jira comment per ticket per batch: the steering names the rule and keeps the Product and Feature fill
+# independent of the assignment, the pipeline names the blocked-publisher rule, and the publisher, pipeline, and orchestrator
+# prompts keep the `jira_comment: skip` line. A fixture without an anchor must fail and its output must name the changed file.
+jira_batch_problems() { # jira_batch_problems <steering dir> <prompt dir>
+  local file
+  grep -qF -- 'one comment per ticket per batch' "$1/blue-jira.md" 2>/dev/null \
+    || echo "$1/blue-jira.md has no 'one comment per ticket per batch' anchor"
+  grep -qF -- 'even when the assignment is skipped' "$1/blue-jira.md" 2>/dev/null \
+    || echo "$1/blue-jira.md has no 'even when the assignment is skipped' anchor"
+  grep -qF -- 'Post nothing while a publisher in the batch is `BLOCKED`' "$2/blue-kc-pipeline.md" 2>/dev/null \
+    || echo "$2/blue-kc-pipeline.md has no 'Post nothing while a publisher in the batch is BLOCKED' anchor"
+  for file in "$2/blue-kc-publisher.md" "$2/blue-kc-pipeline.md" "$2/blue-kc-orchestrator.md"; do
+    grep -qF -- 'jira_comment: skip' "$file" 2>/dev/null || echo "$file has no 'jira_comment: skip' anchor"
+  done
+}
+jira_batch="$(jira_batch_problems "${STEERING_DIR:-steering}" "$PROMPT_DIR")"
+mkdir -p "$TRIAGE_TMP/batch-steering" "$TRIAGE_TMP/batch-prompts"
+sed 's/one comment per ticket per batch/one comment per ticket/g' "${STEERING_DIR:-steering}/blue-jira.md" >"$TRIAGE_TMP/batch-steering/blue-jira.md"
+batch_out="$(jira_batch_problems "$TRIAGE_TMP/batch-steering" "$PROMPT_DIR")"
+case "$batch_out" in
+  *"batch-steering/blue-jira.md"*) ;;
+  *) jira_batch+=$'\n'"must fail: a steering file without 'one comment per ticket per batch' (output must name blue-jira.md)" ;;
+esac
+sed 's/even when the assignment is skipped/when the assignment runs/g' "${STEERING_DIR:-steering}/blue-jira.md" >"$TRIAGE_TMP/batch-steering/blue-jira.md"
+batch_out="$(jira_batch_problems "$TRIAGE_TMP/batch-steering" "$PROMPT_DIR")"
+case "$batch_out" in
+  *"batch-steering/blue-jira.md"*) ;;
+  *) jira_batch+=$'\n'"must fail: a steering file without 'even when the assignment is skipped' (output must name blue-jira.md)" ;;
+esac
+for batch_prompt in blue-kc-publisher blue-kc-pipeline blue-kc-orchestrator; do
+  cp "$PROMPT_DIR"/blue-kc-publisher.md "$PROMPT_DIR"/blue-kc-pipeline.md "$PROMPT_DIR"/blue-kc-orchestrator.md "$TRIAGE_TMP/batch-prompts/" 2>/dev/null
+  sed 's/jira_comment: skip/jira_comment: none/g' "$PROMPT_DIR/$batch_prompt.md" >"$TRIAGE_TMP/batch-prompts/$batch_prompt.md"
+  batch_out="$(jira_batch_problems "${STEERING_DIR:-steering}" "$TRIAGE_TMP/batch-prompts")"
+  case "$batch_out" in
+    *"batch-prompts/$batch_prompt.md"*) ;;
+    *) jira_batch+=$'\n'"must fail: $batch_prompt.md without 'jira_comment: skip' (output must name $batch_prompt.md)" ;;
+  esac
+done
+cp "$PROMPT_DIR"/blue-kc-publisher.md "$PROMPT_DIR"/blue-kc-pipeline.md "$PROMPT_DIR"/blue-kc-orchestrator.md "$TRIAGE_TMP/batch-prompts/" 2>/dev/null
+sed 's/Post nothing while a publisher in the batch is `BLOCKED`/Post while a publisher in the batch is `BLOCKED`/' "$PROMPT_DIR/blue-kc-pipeline.md" >"$TRIAGE_TMP/batch-prompts/blue-kc-pipeline.md"
+batch_out="$(jira_batch_problems "${STEERING_DIR:-steering}" "$TRIAGE_TMP/batch-prompts")"
+case "$batch_out" in
+  *"batch-prompts/blue-kc-pipeline.md"*) ;;
+  *) jira_batch+=$'\n'"must fail: blue-kc-pipeline.md without the blocked-publisher anchor (output must name blue-kc-pipeline.md)" ;;
+esac
+if [ -z "$jira_batch" ]; then
+  pass "the steering keeps the one-comment-per-batch and Product and Feature rules, the pipeline keeps the blocked-publisher rule, and the publisher, pipeline, and orchestrator prompts keep jira_comment: skip"
+else
+  fail "the steering keeps the one-comment-per-batch and Product and Feature rules, the pipeline keeps the blocked-publisher rule, and the publisher, pipeline, and orchestrator prompts keep jira_comment: skip" "${jira_batch#$'\n'}"
+fi
+
 if [ "$failures" -gt 0 ]; then
   echo "$failures check(s) failed"
   exit 1

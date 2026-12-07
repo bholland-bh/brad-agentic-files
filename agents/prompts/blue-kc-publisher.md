@@ -78,6 +78,8 @@ Use `update_pull_request` for later edits to the title or body of an existing PR
 
 Do the steering's Jira post-PR steps: comment, assign, and move to In Progress. Skip all of them for `BLUE-0`.
 
+When the prompt has the line `jira_comment: skip`, `blue-kc-orchestrator` is batching several PRs for this ticket into one comment. Skip only the comment, and still do the assign, Product and Feature, and In Progress steps. In the report, say that you skipped the comment, and give the PR URL, the PR title, and a one-line summary of the change, so `blue-kc-orchestrator` can build the batch comment. Without that line, post the comment as above.
+
 End the Jira comment with the session line that `blue-kc-orchestrator` gives in the prompt, appended verbatim as the last line. If the prompt has no such line, post the comment without it and say so in the report. Don't make up a line.
 
 ## Fix Loop
