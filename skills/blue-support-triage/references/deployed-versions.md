@@ -71,14 +71,10 @@ max(app_version_total{_account="<account>", _source="<source>", environment="<en
    - `error`: unknown.
 4. Cite the query, the time range, and the returned `app`, `environment`, `git_branch`, and the short commit (its first 7 characters), and nothing more.
 
-### The `new` value
+### The `new` value and the release table
 
-This metric is evidence of the current nonprod deployment only. It never proves a production deploy. The release management deploy list stays the authority for which repos deployed, and Confluence for the PROD dates. The hard rules in [release-table.md](../../blue-priority/references/release-table.md) are unchanged.
-
-### Release table cross-check
-
-The investigator may confirm that a `release/<version>` branch is running in nonprod and report it as evidence `nonprod-running`, next to the deploy-list evidence. It never changes the `new` value and never adds a deploy-list row. The priority agent has no Grafana tools: the investigator reports the result in its triage output, which the orchestrator stores with the triage comment or report, so the priority agent can read it only from a later run's triage result, or not at all when no triage ran.
+This metric is evidence of the current nonprod deployment only and never proves a production deploy. The deploy list stays the authority for which repos deployed, and Confluence for the PROD dates. The investigator may report a running `release/<version>` branch as evidence `nonprod-running`, next to the deploy-list evidence: it never changes the `new` value and never adds a deploy-list row (see "Nonprod cross-check" and "Hard rules" in [release-table.md](../../blue-priority/references/release-table.md)).
 
 ### Verifier
 
-The verifier has no Grafana tools. The investigator's output must therefore carry the query, the time range, and the returned labels. The verifier checks only that they are present and that each cited release branch matches `branch_pattern`.
+The verifier has no Grafana tools, so the investigator's output must carry the query, the time range, and the returned labels. The verifier checks only that they are present and that each cited release branch matches `branch_pattern`.
