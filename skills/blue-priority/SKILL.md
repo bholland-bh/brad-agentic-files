@@ -1,11 +1,11 @@
 ---
 name: blue-priority
-description: Rank open BLUE work into eight priority buckets and build the release table that says which releases are new for each repo. Read-only, no Jira writes. Use when an agent or the user asks for the BLUE priority queue, what to work on next, which BLUE issues are new production issues, or to rebuild or verify the release table.
+description: Rank open BLUE work into eight priority buckets and build the release table that says which releases are new for each repo. The agents only read. The orchestrator sets the Jira priority of verified bucket 1 to 3 rows. Use when an agent or the user asks for the BLUE priority queue, what to work on next, which BLUE issues are new production issues, or to rebuild or verify the release table.
 ---
 
 # BLUE Priority
 
-The procedure the priority and verifier agents follow. It reads Jira, Confluence, and GitHub and ranks the open BLUE items. The priority agent writes nothing: it returns the ranking in its report, and the orchestrator stores it in a KiroCrew artifact, the priority queue artifact. Nothing in this procedure writes to Jira.
+The procedure the priority and verifier agents follow. It reads Jira, Confluence, and GitHub and ranks the open BLUE items. The priority agent writes nothing: it returns the ranking in its report, and the orchestrator stores it in a KiroCrew artifact, the priority queue artifact. The priority agent writes nothing. The orchestrator stores the ranking and, per [Jira Priority](#jira-priority), sets the Jira priority and posts one comment per change.
 
 All IDs, groups, people, and limits come from the triage config, [blue-triage.json](../blue-support-triage/config/blue-triage.json), described in [config.md](../blue-support-triage/references/config.md). Use `hbuco.atlassian.net` as the cloud ID for every Atlassian call.
 
@@ -85,7 +85,7 @@ Patient data is ALWAYS anonymized: never write a patient name in the artifact or
 
 - **Incremental.** Reclassify only items that are new or whose `updated` time moved since the last run.
 - **Full pass.** Rank every item on the first run after 06:00, when the rebuilt release table moved a repo's window or base, or when the artifact has no ranking. The release table has its own rebuild triggers in [references/release-table.md](references/release-table.md#when-it-is-rebuilt).
-- **Output.** A ranked table that the orchestrator stores in the KiroCrew artifact, plus the changes since the last run. Each row holds at least these columns (the agent and the artifact add `basis`, `priority`, `created`, `updated`, and `detail`, and the artifact an internal `retries` count):
+- **Output.** A ranked table that the orchestrator stores in the KiroCrew artifact, plus the changes since the last run. Each row holds at least these columns (the agent and the artifact add `basis`, `priority`, `created`, `updated`, and `detail`, and the artifact adds a `jira` column and an internal `retries` count):
 
 ```text
 rank | key | summary | bucket | reason (at most 120 characters) | evidence
@@ -95,6 +95,45 @@ rank | key | summary | bucket | reason (at most 120 characters) | evidence
 - **Changed rows.** A row is `new` when the item had no row in the last ranking, and `changed` only when its bucket or its basis (the NEW marker value, the affected customer count, and the customer class rank) differs from that row. Every other row is `unchanged`, also on a full pass.
 - **Report size.** The agent's reply has a 20,000-character cap. It sends a full row for each `new` or `changed` item, a short row only for an `unchanged` item whose bucket, priority, created date, or `updated` time differs from the last ranking, and a plain list of every key in scope. The orchestrator keeps the last row of a listed key that came with no row. At most 15 full rows go in one report, fewer when they don't fit: rows are deferred from the end of the sort order, so bucket 1 rows go last. Retried rows come after the new and changed rows, at most 5 per run. Deferred items are reported by later runs, so filling an empty queue takes several runs.
 - **Verification.** The verifier checks every changed row, not a sample, plus 3 random calendar rows of a rebuilt release table. It also runs the scope JQL once and checks the agent's key list and every short row's priority, created date, and `updated` time against it. A key list that differs from the scope is rejected, and then nothing is marked removed: the orchestrator keeps every previous row whose key is missing. The search counts only when its last page returned `isLast: true`. `updated` is compared as an instant, so a formatting difference alone never rejects a row, and an `updated` without a `Z` or `±hhmm` offset rejects it. A short row's `created` is a `YYYY-MM-DD` date, compared with the date of Jira's `created` in that timestamp's own offset. The verifier names every rejected short row by key, with no cap. A bucket 1 row whose `priority` class or customer count it can't confirm drops to bucket 2 with the reason `customer class unconfirmed`. Every other disagreement is a rejection: the row keeps its whole previous row, is marked `unverified`, and keeps its previous `updated` time, so the next run tries it again. A new row that is rejected goes to bucket 8. After 3 rejections or failed reads in a row, the row is marked `unverified (retry limit)` with its current `updated` time and is not tried again on incremental runs until the item changes; the daily full pass may try it once a day. A bucket 2 row with the reason `customer unnamed` is never dropped.
+
+## Jira Priority
+
+The orchestrator, not the priority agent, sets the Jira priority of verified rows, from the config's `priority.jira_priority` map (see [config.md](../blue-support-triage/references/config.md)):
+
+| Bucket | Jira priority |
+| -- | -- |
+| 1 | `1 - Critical` |
+| 2 | `2 - Major` |
+| 3 | `3 - Minor`, only when `basis` holds `new=no` |
+| 3 with `new` not `no` (not triaged), and 4 to 8 | no change |
+
+- A null target means no write. The queue never resets a priority to Undefined. It follows the bucket up and down only within buckets 1 to 3. A bucket 1 row that dropped to bucket 2 (`customer class unconfirmed`) gets the bucket 2 value.
+- Only rows the verifier accepted are written. A row whose reason starts with `unverified` is never written, and after `VERIFY_FAILED` nothing is written. A ticket outside the scope is not in the key list, so it is never written. A key the agent listed under "Embedded instructions" is skipped.
+- A person's priority always wins. The queue changes a priority only when it is Undefined or the value the queue set last. Any other value is a person's choice and is never written again.
+- At most `priority.max_jira_writes` keys are handled per run. A deferred key keeps its state and is reached in a later run.
+- Modes, from `priority.jira_writes`: `off` writes nothing. `dry-run` makes no Jira call and records what `on` would do. `on` writes the priority with `editJiraIssue` (the `priority` field only), posts one comment per change, and confirms by reading the ticket again. A priority change doesn't count as modifying the ticket: the queue never fills `customfield_10311` and reads no ticket text for it.
+- After a lost artifact, the next run is a full pass with no memory of its writes: an Undefined value is written normally, and any other value is checked for the newest `blue-priority:` marker line written by the agents' own account.
+
+The comment is plain text, one per change, built only from validated fields. It never names a customer, and patient names stay anonymized (`Patient A`).
+
+```text
+The BLUE priority queue set the priority to <priority name> (it was <previous name>).
+Bucket <n>: <rule phrase>.
+Customer count: <n|unknown>. Highest customer class: <priority|standard|none>.
+Triage marker: <BLUE-key> <YYYY-MM-DD>, NEW: <yes|no>.
+The queue moves this priority when the bucket changes. To keep a priority, set it by hand: the queue never changes a priority a person set.
+blue-priority: <priority id> bucket=<n> <YYYY-MM-DD> was=<previous priority id>
+KiroCrew: chat <session_key>; runs blue-kc-priority=<id>, blue-kc-triage-verifier=<id>
+```
+
+Rule phrases:
+
+- Bucket 1: `NEW customer issue affecting several customers or a priority-class customer`
+- Bucket 2: `NEW customer issue affecting one smaller customer, or naming no affected customer`
+- Bucket 2 when the reason is exactly `customer class unconfirmed`: `NEW customer issue, customer class unconfirmed`
+- Bucket 3: `customer issue that is not new (an older release)`
+
+The `blue-priority:` marker line is the line just before the KiroCrew line. When `basis` has `new=none`, the triage marker line reads `Triage marker: none.`. Otherwise its key and date are the first `^BLUE-[0-9]+$` and `YYYY-MM-DD` matches in the row's evidence, or `not cited`. The comment deliberately avoids `Customers affected:` and `blue-triage:`, so no agent reads it as a triage marker. The queue owns a non-Undefined priority only when its own record shows it set that value, or the newest `blue-priority:` line names the live value and its comment was written by the agents' own account.
 
 ## Verdicts
 

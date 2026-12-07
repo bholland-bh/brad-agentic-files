@@ -23,7 +23,13 @@
 | `product_repos` | option ID to repo list | Repos per Product and Feature option, empty when unknown. Every list is empty today, so the cause search for a Bug with no components can use only its text and links. Filling `product_repos` improves the `new` value for those Bugs |
 | `regression_env` | `context`, `namespaces[]`, `flux_repo`, `tf_repo`, `config_repo` | The nonprod QA environment checked for an `ENVIRONMENT_ISSUE` |
 | `priority.exclude_summary_prefixes` | non-empty strings | Summary prefixes of the release review Support tickets that the triage candidates and the priority queue leave out. Generic review names only, never a person, customer, or ticket-specific text |
+| `priority.jira_writes` | `off`, `dry-run`, or `on` | Whether the orchestrator sets the Jira priority of verified bucket 1 to 3 rows (see Jira Priority in the `blue-priority` skill). `off` writes nothing, `dry-run` plans and makes no Jira call, `on` writes |
+| `priority.max_jira_writes` | integer from 1 to 20 | Cap on the keys the orchestrator handles in step 7b of one run |
+| `priority.jira_undefined` | `id`, `jira_name` | The Jira priority that means no priority is set. The queue may overwrite it |
+| `priority.jira_priority` | keys `"1"` to `"8"` (bucket numbers) | Per bucket, `{id, jira_name}` of the priority to set, or `null` for no write. Buckets 4 to 8 are `null`. Bucket 3 needs `"when_new": "no"`. IDs are numeric strings, distinct from each other and from `jira_undefined.id` |
 | `limits.max_tickets`, `.max_investigations` | integers | Per-run caps |
+
+Switching `priority.jira_writes` to `on` is a config PR: merge it, then run `npx skills update`. The agents read the installed copy, so nothing changes before that.
 
 What each use matches on:
 

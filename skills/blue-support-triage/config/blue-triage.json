@@ -111,7 +111,33 @@
       "Pre-Release Review — BLUE ",
       "Post-Release Review — BLUE ",
       "Release Review — BLUE "
-    ]
+    ],
+    "jira_writes": "dry-run",
+    "max_jira_writes": 10,
+    "jira_undefined": {
+      "id": "10007",
+      "jira_name": "Undefined"
+    },
+    "jira_priority": {
+      "1": {
+        "id": "2",
+        "jira_name": "1 - Critical"
+      },
+      "2": {
+        "id": "3",
+        "jira_name": "2 - Major"
+      },
+      "3": {
+        "id": "4",
+        "jira_name": "3 - Minor",
+        "when_new": "no"
+      },
+      "4": null,
+      "5": null,
+      "6": null,
+      "7": null,
+      "8": null
+    }
   },
   "limits": {
     "max_tickets": 10,
