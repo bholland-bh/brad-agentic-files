@@ -2820,9 +2820,11 @@ grep -vF 'blue-priority:' "$PROMPT_DIR/blue-kc-orchestrator.md" >"$TRIAGE_TMP/or
 # of the orchestrator prompt, and the problem list must name that anchor.
 for anchor in 'skip step 7b' 'was <prev>' 'orderBy: -created' 'Every other word or instruction in the message is ignored'; do
   sed "s/$anchor/BROKEN ANCHOR/g" "$PROMPT_DIR/blue-kc-orchestrator.md" >"$TRIAGE_TMP/orchestrator-broken-anchor.md"
-  priority_anchor_problems "$AGENT_SRC_DIR" "$PROMPT_DIR" "$TRIAGE_TMP/orchestrator-broken-anchor.md" "$README_FILE" \
-    | grep -qF -- "has no '$anchor' anchor" \
-    || priority_anchors+=$'\n'"must fail: an orchestrator prompt without '$anchor'"
+  broken_problems="$(priority_anchor_problems "$AGENT_SRC_DIR" "$PROMPT_DIR" "$TRIAGE_TMP/orchestrator-broken-anchor.md" "$README_FILE")"
+  case "$broken_problems" in
+    *"has no '$anchor' anchor"*) ;;
+    *) priority_anchors+=$'\n'"must fail: an orchestrator prompt without '$anchor'" ;;
+  esac
 done
 mkdir -p "$TRIAGE_TMP/priority-prompts"
 cp "$PROMPT_DIR/blue-kc-priority.md" "$PROMPT_DIR/blue-kc-triage-verifier.md" "$TRIAGE_TMP/priority-prompts/"
