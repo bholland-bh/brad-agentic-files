@@ -80,7 +80,7 @@ The rules for every agent are in the steering `tests.md` ("Uncoverable Code"). `
 
 ## CI Watch
 
-`blue-kc-ci-reviewer` reads CI once and returns a verdict. It never watches. On `CI_PENDING` for a non-draft PR, `blue-kc-orchestrator` adds one cron job per head SHA with the `kirocrew-cron` tools. The job runs `~/.kiro/crew/crons/ci_watch.py:run` (from `crons/ci_watch.py`, installed by `install.sh`), uses no model turn, stays silent while checks are pending, and ends itself with one message to this chat.
+`blue-kc-ci-reviewer` reads CI once and returns a verdict. It never watches. On `CI_PENDING` for a non-draft PR, `blue-kc-orchestrator` adds one cron job per head SHA with the `kirocrew-cron` tools. The job runs `~/.kiro/crew/crons/ci_watch.py:run` (from `crons/ci_watch.py`, installed by `install.sh`), uses no model turn, and ends itself with one message to this chat.
 
 1. Send the user the `CI_PENDING` report first.
 
@@ -88,22 +88,13 @@ The rules for every agent are in the steering `tests.md` ("Uncoverable Code"). `
 
    - A job for this head: keep it, and stop with the report.
    - A job for another head: `cron_remove` it.
-   - This head already had a job that ended in this chat (its message is in this chat), or this PR already had 6 jobs in this chat: add none. The report stands, and you stop.
+   - This head already had a job that ended in this chat (its message is in this chat), or this PR already had 6 jobs in this chat: add none, and stop with the report.
 
-3. Otherwise run `date +%s` in the shell for `armed_at` (never guess it: the script rejects a value more than 5 minutes ahead of its clock and ends the job as bad arguments, and an old value makes a false timeout), then call `cron_add` with `name: ci-watch <owner>/<repo>#<pr> <first 7 of the SHA>`, `script: ~/.kiro/crew/crons/ci_watch.py:run`, `message: {"repo":"<owner>/<repo>","pr":<n>,"sha":"<head sha>","armed_at":<the `date +%s` value>}`, `every: 300`, `strict_schedule: true`, `timeout: 90`, `timeout_secs: 120`, `auto_pause_after_failures: 0`, `alert_after_failures: 3`. If the tools are missing or refused, report and stop, and tell the user why.
+3. Otherwise run `date +%s` in the shell for `armed_at` (never guess it: the script rejects a value more than 5 minutes ahead of its clock), then call `cron_add` with `name: ci-watch <owner>/<repo>#<pr> <first 7 of the SHA>`, `script: ~/.kiro/crew/crons/ci_watch.py:run`, `message: {"repo":"<owner>/<repo>","pr":<n>,"sha":"<head sha>","armed_at":<the `date +%s` value>}`, `every: 300`, `strict_schedule: true`, `timeout: 90`, `timeout_secs: 120`, `auto_pause_after_failures: 0`, `alert_after_failures: 3`. If the tools are missing or refused, tell the user why and stop.
 
-4. Every 5 minutes the script reads the PR and its checks with `gh`. It doesn't wait for `policy-bot`, a review approval gate. It ends the job with one message, which wakes this chat, when:
+4. The script ends the job with one message, which wakes this chat, when all checks on the head have finished (never sooner than 4 minutes after arming), the head moved, the PR closed or merged, no check had reported 30 minutes after arming, 2 hours passed, or its arguments were bad (the job is removed). It doesn't wait for `policy-bot`, a review approval gate. The message holds counts only and never a check name, because a name comes from outside and could read as instructions: `blue-kc-ci-reviewer` reads the live names. A `gh` failure counts as a job failure: the user gets an alert after 3 in a row.
 
-   - all checks on that head have finished (never sooner than 4 minutes after arming),
-   - the head moved,
-   - the PR closed or merged,
-   - no check had reported 30 minutes after arming,
-   - 2 hours passed, or
-   - the job's arguments were bad (the message says so, and the job is removed).
-
-   The 2 hour check runs before any `gh` call. A `gh` failure is a job failure: the user gets an alert after 3 in a row, and the job never pauses. The message holds counts only (passed, failed, skipped or cancelled, `Awaiting approval: policy-bot` when the gate is pending, and `policy-bot failed` when it failed) and never a check name, because a name comes from outside and could read as instructions. `blue-kc-ci-reviewer` reads the live names.
-
-5. On the wake: if a fix round, review, test run, publisher run, or `blue-kc-ci-reviewer` run is in progress, only report the message to the user and start nothing else. Otherwise run `blue-kc-ci-reviewer` with the PR's `head.sha` read from GitHub and the latest approved `Uncoverable lines` list (or `none`), as it is, and act on its verdict. The head may hold line numbers that `blue-kc-dev` never saw (a branch update can shift them), so don't re-map the list: the reviewer matches each approved entry by file and code text. A wake is not a fix round and doesn't count toward the 3-round fix cap.
+5. On the wake: if a fix round, review, test run, publisher run, or `blue-kc-ci-reviewer` run is in progress, only report the message to the user and start nothing else. Otherwise run `blue-kc-ci-reviewer` with the PR's `head.sha` read from GitHub and the latest approved `Uncoverable lines` list (or `none`), as it is, and act on its verdict. Don't re-map the list: the reviewer matches each approved entry by file and code text. A wake is not a fix round and doesn't count toward the 3-round fix cap.
 
 6. Before a final stop, call `cron_list` and `cron_remove` this PR's job. A final stop is `CI_PASS` with no further push or branch update, the fix loop cap, a `BLOCKED` for the user, or the user says stop.
 
@@ -174,22 +165,19 @@ Branch policy (linear history, rebase, force-push, merge commits) is in the `git
 
 ## Keep Published Branches Current
 
-A published branch must not be left behind `main`. The `git.md` steering has the policy: GitHub's update-branch merge, because a rebase would need a force-push.
+A published branch must not be left behind `main`, using GitHub's update-branch merge (policy: `git.md`).
 
-`blue-kc-orchestrator` triggers the update and records the behind count. The count comes from one of these:
+`blue-kc-orchestrator` triggers the update when the behind count is above 0. The count comes from `blue-kc-dev`'s `Behind main: <N>` report for a published branch, or from `git fetch origin` followed by `git rev-list --left-right --count origin/main...origin/<branch>` (first number).
 
-- `blue-kc-dev` reports `Behind main: <N>` with N above 0 for a published branch.
-- After `git fetch origin`, `git rev-list --left-right --count origin/main...origin/<branch>` shows a first number above 0.
+Order matters: the update adds a merge commit to the remote branch only, so a later push of local commits is refused as non-fast-forward. So the update runs only inside a `blue-kc-publisher` run, after that run's push, once `git log origin/<branch>..HEAD` is empty, and before stage 7. That is the stage 6 run, or the push run after a `CI_FAIL` fix round. Never ask for an update while the local branch has unpushed commits. A run that only updates (no new commits) is allowed only when `blue-kc-orchestrator` has just run `git fetch origin` and `git log origin/<branch>..HEAD` printed nothing.
 
-Order matters. The update adds a merge commit to the remote branch only, so a later push of local commits is refused as non-fast-forward, and `blue-kc-dev` can't recover from that. So the update runs only inside a `blue-kc-publisher` run, after that run's push, once `git log origin/<branch>..HEAD` is empty, and before stage 7. That is the stage 6 run, or the push run after a `CI_FAIL` fix round. It never runs before the publisher's push, and `blue-kc-orchestrator` never asks for an update while the local branch has unpushed commits. A run that only updates (no new commits) is allowed only when `blue-kc-orchestrator` has just run `git fetch origin` and `git log origin/<branch>..HEAD` printed nothing.
-
-Put the count and the reason in the `blue-kc-publisher` stage prompt, and ask it to push first and then call `update_pull_request_branch`: "the branch is <N> commits behind main, and a rebase would need a force-push". Without a reason, the publisher returns `BLOCKED`. The publisher skips the update when the push left the branch current. If more dev work follows, `blue-kc-dev` fast-forwards to the updated remote branch at the start of the round.
+Put the count and the reason in the `blue-kc-publisher` stage prompt, and ask it to push first and then call `update_pull_request_branch`: "the branch is <N> commits behind main, and a rebase would need a force-push". Without a reason, the publisher returns `BLOCKED`. The publisher skips the update when the push left the branch current.
 
 Bound the loop:
 
-- After an update, run stage 7 (`blue-kc-ci-reviewer`) once on the new head, with the latest approved `Uncoverable lines` list as it is. Matching by code text needs no remap when `main`'s changes shifted line numbers. An entry whose code text `main` changed is reported as stale, and its line is no longer exempt.
+- After an update, run stage 7 (`blue-kc-ci-reviewer`) once on the new head, with the latest approved `Uncoverable lines` list as it is. An entry whose code text `main` changed is reported as stale, and its line is no longer exempt.
 - Then run `git fetch origin` and `git rev-list --left-right --count origin/main...origin/<branch>` once. If the first number is still above 0, run at most one more update (with no unpushed local commits, as above), then stage 7 again.
-- If the count is still above 0 after that, report the count to the user and stop. Don't loop. The cap is in [Loop Limits](#loop-limits).
+- If the count is still above 0 after that, report the count to the user and stop. The cap is in [Loop Limits](#loop-limits).
 - While a `ci-watch` job runs on the pending head, don't check the behind count and don't run a second update. Do both once stage 7 gives a verdict other than `CI_PENDING`, or the job has ended. The update limit of 2 per PR still applies.
 - A `CI_PENDING` after an update adds a job for the new head ([CI Watch](#ci-watch)). Remove the job only when no push or update follows, after the final report.
 
