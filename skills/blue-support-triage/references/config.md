@@ -29,12 +29,12 @@
 | `priority.jira_priority` | keys `"1"` to `"8"` (bucket numbers) | Per bucket, `{id, jira_name}` of the priority to set, or `null` for no write. Buckets 4 to 8 are `null`. Bucket 3 needs `"when_new": "no"`. IDs are numeric strings, distinct from each other and from `jira_undefined.id` |
 | `limits.max_tickets`, `.max_investigations` | integers | Per-run caps |
 
-Switching `priority.jira_writes` to `on` is a config PR: merge it, then run `npx skills update`. The agents read the installed copy, so nothing changes before that.
+Switching `priority.jira_writes` to `on` is a config PR, so it takes effect only after the merge and `npx skills update`.
 
 What each use matches on:
 
 - People match on the reporter's `account_id` only, never on a display name.
-- The triage candidate query names no group: it is the team's Support dashboard JQL plus `assignee is EMPTY` (written out in the skill). A ticket is team-reported when the same JQL with `AND reporter in membersOf("<groups.blue>")` returns its key; every other ticket is non-team. Only non-team tickets get the required-items and extracts checks. The QA and developer groups match through JQL `membersOf("<group>")` the same way.
+- Groups match only through JQL `membersOf("<group>")`, as "Find the candidates" in the skill writes out. The candidate query itself names no group.
 - Products match on the option ID of `customfield_10311`. The five IDs are the ones in `steering/blue-jira.md`.
 - Releases match on the version that `deploy_list_file_pattern` or `branch_pattern` captures.
 - Customer classes match on the criteria text, which describes a kind of organization.

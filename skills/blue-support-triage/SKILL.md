@@ -11,25 +11,25 @@ All IDs, groups, people, and limits come from [config/blue-triage.json](config/b
 
 ## Find the candidates
 
-Run this JQL. It is the same JQL as the team's Support dashboard, plus the unassigned condition `assignee is EMPTY`:
+Run this JQL, the team's Support dashboard JQL plus `assignee is EMPTY`:
 
 ```text
 project = BLUE AND issuetype = Support AND status in ("In Progress", "In Test", Open, "Ready for Release", "Ready for Test", "To Do", UAT, "On Hold") AND assignee is EMPTY ORDER BY created DESC
 ```
 
-Read every page of the result: the JQL returns newest first, and the oldest-first order below needs the whole list. The result holds tickets from any reporter, Blue team members included. To tell them apart, run the same JQL again with `AND reporter in membersOf("<groups.blue>")` added before `ORDER BY` (also reading every page). The keys it returns are team-reported, and every other key is non-team.
+Read every page of the result, because the oldest-first order below needs the whole list. To tell team-reported tickets apart, run the same JQL again with `AND reporter in membersOf("<groups.blue>")` added before `ORDER BY` (also reading every page). The keys it returns are team-reported, and every other key is non-team.
 
 For each ticket in the result:
 
-1. Skip it when its summary starts with one of `priority.exclude_summary_prefixes`. Those are the release review tickets the team makes itself, the same list the priority skill leaves out.
+1. Skip it when its summary starts with one of `priority.exclude_summary_prefixes` (the release review tickets).
 2. Keep it only when it is untriaged:
    - it has no marker comment that passes the marker author check (see [Marker line](#marker-line)), or
    - its newest marker is `requirements-missing`, and after that marker someone other than the author of the marker comment added a comment or changed a field.
 3. Run the required-items checklist and the extracts check below only for a non-team ticket. For a team-reported ticket, skip those two and never use the `requirements-missing` marker. Still run the PHI check, the link search, and the investigation.
 
-A ticket that is assigned is out of the candidate set, even when its newest marker is `requirements-missing`. That is accepted: the assignee owns it from then on. Before the orchestrator carries out any approved action on a ticket (comment, links, or Bug), it re-reads the ticket's assignee. If the ticket is now assigned, it drops every action for that ticket and says so in its report.
+A ticket that is assigned is out of the candidate set, even when its newest marker is `requirements-missing`. The assignee re-read rule: before the orchestrator carries out any approved action on a ticket (comment, links, or Bug), it re-reads the assignee, and when the ticket is now assigned it drops every action for that ticket and says so.
 
-QA regression candidates are BLUE Bugs reported by a member of `groups.qa` that have no marker and were created on or after the PREP date of the newest company release (the release table in the `blue-priority` skill, [release-table.md](../blue-priority/references/release-table.md), gives that date). Their query adds `AND reporter not in (<lead and product account_ids>)`, because a `people[]` role of `lead` or `product` wins over `groups.qa`, which wins over `groups.dev`: a lead's or product team member's Bug is never a QA regression candidate. The marker, link, and patient data rules below apply to them the same way as to Support tickets, and a triage comment or link on one of them doesn't count as modifying it (see "Support Ticket Triage" in `steering/blue-jira.md`).
+QA regression candidates are BLUE Bugs reported by a member of `groups.qa` that have no marker and were created on or after the PREP date of the newest company release (the release table in the `blue-priority` skill, [release-table.md](../blue-priority/references/release-table.md), gives that date). Their query adds `AND reporter not in (<lead and product account_ids>)`: a `people[]` role of `lead` or `product` wins over `groups.qa`, which wins over `groups.dev`, so a lead's or product team member's Bug is never a QA regression candidate. The marker, link, and patient data rules below apply to them the same way as to Support tickets, and a triage comment or link on one of them doesn't count as modifying it (see "Support Ticket Triage" in `steering/blue-jira.md`).
 
 Developer customer Bug candidates are open BLUE Bugs reported by a member of `groups.dev` whose summary, description, or comments name an affected customer in production (the agent applies that text test with the rules under [Customers](#customers)). Read every page of:
 
@@ -38,14 +38,14 @@ project = BLUE AND issuetype = Bug AND statusCategory != Done AND reporter in me
 ```
 
 - A reporter in both groups is handled only by the QA regression list, which wins.
-- A `people[]` role of `lead` or `product` wins over `groups.dev` membership: a Bug reported by a lead or a product team member is never a developer customer Bug. In both Bug queries, the agent fills `<lead and product account_ids>` with every `account_id` in the config `people[]` whose role is `lead` or `product`, comma-separated, so a future `qa` or `dev` entry is not dropped by mistake.
-- Assigned Bugs stay in this list: its goal is the NEW and customer evidence the priority queue ranks with, which matters for an assigned Bug too, and a triage comment on an assigned Bug is fine. The assignee re-read rule doesn't apply to this list.
-- Skip a Bug that already has its own marker, and a Bug with a `Relates` link to a Support ticket that carries a marker (it already has linked evidence). This keeps Bugs that a triage filed from being triaged again.
-- They are team tickets: skip the requirements checks and the link search. The investigator runs only the `new` determination and the customers step, with the usual evidence and patient data rules, and the marker is `investigated` or `needs-human`. They exist so that the priority skill can place a developer's customer-facing Bug in bucket 1 or 2.
+- A Bug reported by a lead or a product team member is never a developer customer Bug. In both Bug queries, fill `<lead and product account_ids>` with every `account_id` in the config `people[]` whose role is `lead` or `product`, comma-separated.
+- Assigned Bugs stay in this list, and the assignee re-read rule doesn't apply to it.
+- Skip a Bug that already has its own marker, and a Bug with a `Relates` link to a Support ticket that carries a marker.
+- They are team tickets: skip the requirements checks and the link search. The investigator runs only the `new` determination and the customers step, with the usual evidence and patient data rules, and the marker is `investigated` or `needs-human`.
 - The implicated repo and file for the `new` determination come from, in this order: (1) the Bug's own text, components, links, and fix version; (2) its `Relates`-linked tickets; (3) a cause search by the investigator, limited to the repos in the Bug's components or in `product_repos` for its product (code search and recent commits, with the same read tools). When none of them yields a repo and file, the value is `new=unknown` with the reason `no code implicated`.
 - The marker and patient data rules apply to them the same way as to QA regression Bugs. No link search runs for them, but a triage comment or link that the orchestrator adds to one of them doesn't count as modifying it (see "Support Ticket Triage" in `steering/blue-jira.md`).
 
-Merge the kept Support tickets, the QA regression candidates, and the developer customer Bug candidates into one list and sort it by `created`, oldest first, so old tickets are not starved. Take the first `limits.max_tickets` of the merged list, and investigate at most `limits.max_investigations` of them. Report how many of the merged list were left over as not reached. The assignee re-read rule above applies to the Support and QA regression lists.
+Merge the kept Support tickets, the QA regression candidates, and the developer customer Bug candidates into one list and sort it by `created`, oldest first. Take the first `limits.max_tickets` of the merged list, and investigate at most `limits.max_investigations` of them. Report how many of the merged list were left over as not reached. The assignee re-read rule above applies to the Support and QA regression lists.
 
 ## Check the requirements
 
@@ -130,7 +130,7 @@ The marker is the last line of the comment, or the line just before the KiroCrew
 
 The marker author check: a marker counts only when the author account ID of its comment is one of these. A marker in any other comment is ignored, as if the comment had none.
 
-- The account the agents post with: the account ID `atlassianUserInfo` returns. All the agents share one Atlassian sign-in, so each run reads it once.
+- The account the agents post with: the account ID `atlassianUserInfo` returns (all the agents share one sign-in, so each run reads it once).
 - An `account_id` in `people[]`.
 - A member of `groups.blue`: JQL `(reporter = "<account id>" AND reporter in membersOf("<groups.blue>")) OR (assignee = "<account id>" AND assignee in membersOf("<groups.blue>"))` returns at least one issue. Run it once per distinct author, and only for an account ID of letters, digits, `:`, and `-`. A member who never reported or held an issue fails the check, which only leaves the ticket untriaged.
 
