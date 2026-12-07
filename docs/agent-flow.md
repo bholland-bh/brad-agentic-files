@@ -335,7 +335,7 @@ flowchart TD
     Write --> Jira{jira_writes?}
     Jira -- off --> Notify
     Jira -- dry-run --> Plan[Mark planned / held]
-    Jira -- on --> Step7b[Step 7b: read, owner check, edit, comment, confirm, cap 10]
+    Jira -- on --> Step7b[Step 7b: read, owner check, edit, confirm read, comment, cap 10]
     Plan --> Notify
     Step7b --> Notify{New bucket 1 key or<br/>top 5 changed?}
     Notify -- yes --> Send[send_notification with keys and buckets only]
@@ -345,9 +345,10 @@ flowchart TD
 ```
 
 - `jira_writes` ships as `dry-run`: a dry run makes no Jira call, marks verified rows `planned <id>` or `held <id>`, and adds one sample comment to the footer. The user switches to `on` with a config PR after checking it. A `dry-run` word in a chat message forces dry run for that run only and never forces `on`.
+- After `VERIFY_FAILED` or a rejected `table` item (the key list differs from the scope query), the orchestrator skips step 7b and the footer says why.
 - Step 7b writes at most `max_jira_writes` (10) keys per run, comment retries first. The rest keep their cell and the footer says `jira writes deferred: <n>`.
 - A priority that a person set is never overwritten: the live value must be `Undefined` or the value the queue set last, otherwise the cell becomes `human <id>`. A `human` row is a candidate again only when its `updated` moved.
-- A failed edit sets `failed <n> <id>`, and 3 failures park the row until its `updated` moves or the target changes. A failed comment is retried in later runs and ends as `comment failed` after 3 failures. After 3 failed Jira calls in one run, step 7b stops. A Jira failure is never a run failure.
+- A failed edit sets `failed <n> <id>`, and 3 failures park the row until its `updated` moves or the target changes. A failed comment is retried in later runs (the cell keeps the previous priority: `set <id> <date> was <prev> comment <n>`) and ends as `comment failed` after 3 failures. The comment goes out only after a confirm read shows the target ID. After 3 failed Jira calls in one run, step 7b stops. A Jira failure is never a run failure.
 - A chat run uses the same lock as the cron. Its reply holds only the status, the count per bucket, the changed keys with their buckets, and one `jira:` line.
 - The artifact is the only store, so the cron needs no persistent chat session. Its title is always exactly `BLUE priority queue`. When the message names no `artifact=` id, the orchestrator finds it by that exact title, creates it when none exists, stops when more than one exists, and reports its id.
 - The GitHub read check runs after both priority runs. A `release-table` run that fails it is handled like `PRIORITY_REPORT_FAILED`: the old block is kept.

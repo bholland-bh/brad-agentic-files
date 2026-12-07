@@ -5,7 +5,7 @@ description: Rank open BLUE work into eight priority buckets and build the relea
 
 # BLUE Priority
 
-The procedure the priority and verifier agents follow. It reads Jira, Confluence, and GitHub and ranks the open BLUE items. The priority agent writes nothing: it returns the ranking in its report, and the orchestrator stores it in a KiroCrew artifact, the priority queue artifact. The priority agent writes nothing. The orchestrator stores the ranking and, per [Jira Priority](#jira-priority), sets the Jira priority and posts one comment per change.
+The procedure the priority and verifier agents follow. It reads Jira, Confluence, and GitHub and ranks the open BLUE items. The priority agent writes nothing: it returns the ranking in its report, and the orchestrator stores it in a KiroCrew artifact, the priority queue artifact. The orchestrator stores the ranking and, per [Jira Priority](#jira-priority), sets the Jira priority and posts one comment per change.
 
 All IDs, groups, people, and limits come from the triage config, [blue-triage.json](../blue-support-triage/config/blue-triage.json), described in [config.md](../blue-support-triage/references/config.md). Use `hbuco.atlassian.net` as the cloud ID for every Atlassian call.
 
@@ -121,7 +121,7 @@ The BLUE priority queue set the priority to <priority name> (it was <previous na
 Bucket <n>: <rule phrase>.
 Customer count: <n|unknown>. Highest customer class: <priority|standard|none>.
 Triage marker: <BLUE-key> <YYYY-MM-DD>, NEW: <yes|no>.
-The queue moves this priority when the bucket changes. To keep a priority, set it by hand: the queue never changes a priority a person set.
+The queue changes only a priority that is Undefined or that the queue set itself. To keep a different priority, set it by hand.
 blue-priority: <priority id> bucket=<n> <YYYY-MM-DD> was=<previous priority id>
 KiroCrew: chat <session_key>; runs blue-kc-priority=<id>, blue-kc-triage-verifier=<id>
 ```
