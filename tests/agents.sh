@@ -3019,6 +3019,54 @@ else
   fail "the steering keeps the one-comment-per-batch and Product and Feature rules, the pipeline keeps the blocked-publisher rule, and the publisher, pipeline, and orchestrator prompts keep jira_comment: skip" "${jira_batch#$'\n'}"
 fi
 
+# The priority queue covers Support tickets only. priority_scope_problems <skill file> <prompt dir> <docs dir> <README>:
+# the fenced text block under "## Scope" in the priority skill is exactly the Support-only JQL (a prefix or an extra
+# clause fails, a missing block fails), and no prompt, doc, or README holds the old Bug scope (`issuetype in (Bug`).
+PRIORITY_SCOPE_JQL='project = BLUE AND issuetype = Support AND statusCategory != Done'
+priority_scope_problems() {
+  local block
+  block="$(awk '/^## /{ if (inscope) exit; inscope = ($0 == "## Scope") } inscope && /^```text$/{ infence = 1; next } inscope && infence && /^```$/{ exit } inscope && infence { print }' "$1" 2>/dev/null)"
+  if [ -z "$block" ]; then
+    echo "$1 has no text block under '## Scope'"
+  elif [ "$block" != "$PRIORITY_SCOPE_JQL" ]; then
+    echo "$1: the scope block is not exactly '$PRIORITY_SCOPE_JQL'"
+  fi
+  grep -rlF -- 'issuetype in (Bug' "$2" "$3" "$4" 2>/dev/null | sed 's/^/the old Bug scope is still in /'
+}
+priority_skill_file="${TRIAGE_SKILL_DIRS[1]}/SKILL.md"
+priority_scope="$(priority_scope_problems "$priority_skill_file" "$PROMPT_DIR" "$DOCS_DIR" "$README_FILE")"
+mkdir -p "$TRIAGE_TMP/scope-old" "$TRIAGE_TMP/scope-or" "$TRIAGE_TMP/scope-none" "$TRIAGE_TMP/scope-prompts"
+old_jql='project = BLUE AND statusCategory != Done AND issuetype != Epic AND (issuetype in (Bug, Support) OR priority in ("1 - Critical", "2 - Major"))'
+printf '## Scope\n\n```text\n%s\n```\n' "$old_jql" >"$TRIAGE_TMP/scope-old/SKILL.md"
+printf '## Scope\n\n```text\n%s OR priority in ("1 - Critical", "2 - Major")\n```\n' "$PRIORITY_SCOPE_JQL" >"$TRIAGE_TMP/scope-or/SKILL.md"
+printf '## Scope\n\nno block here\n' >"$TRIAGE_TMP/scope-none/SKILL.md"
+printf 'run %s\n' "$old_jql" >"$TRIAGE_TMP/scope-prompts/blue-kc-priority.md"
+scope_out="$(priority_scope_problems "$TRIAGE_TMP/scope-old/SKILL.md" "$PROMPT_DIR" "$DOCS_DIR" "$README_FILE")"
+case "$scope_out" in
+  *"scope-old/SKILL.md"*) ;;
+  *) priority_scope+=$'\n'"must fail: a skill with the old scope JQL (output must name the skill file)" ;;
+esac
+scope_out="$(priority_scope_problems "$TRIAGE_TMP/scope-or/SKILL.md" "$PROMPT_DIR" "$DOCS_DIR" "$README_FILE")"
+case "$scope_out" in
+  *"scope-or/SKILL.md"*) ;;
+  *) priority_scope+=$'\n'"must fail: a skill whose scope JQL has an extra OR clause (output must name the skill file)" ;;
+esac
+scope_out="$(priority_scope_problems "$TRIAGE_TMP/scope-none/SKILL.md" "$PROMPT_DIR" "$DOCS_DIR" "$README_FILE")"
+case "$scope_out" in
+  *"scope-none/SKILL.md"*) ;;
+  *) priority_scope+=$'\n'"must fail: a skill with no scope block (output must name the skill file)" ;;
+esac
+scope_out="$(priority_scope_problems "$priority_skill_file" "$TRIAGE_TMP/scope-prompts" "$DOCS_DIR" "$README_FILE")"
+case "$scope_out" in
+  *"scope-prompts/blue-kc-priority.md"*) ;;
+  *) priority_scope+=$'\n'"must fail: a prompt dir with the old Bug scope (output must name the prompt file)" ;;
+esac
+if [ -z "$priority_scope" ]; then
+  pass "the priority skill's scope JQL is exactly the Support-only query, and no prompt, doc, or README names the old Bug scope"
+else
+  fail "the priority skill's scope JQL is exactly the Support-only query, and no prompt, doc, or README names the old Bug scope" "${priority_scope#$'\n'}"
+fi
+
 if [ "$failures" -gt 0 ]; then
   echo "$failures check(s) failed"
   exit 1

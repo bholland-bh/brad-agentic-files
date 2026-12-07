@@ -40,7 +40,7 @@ flowchart LR
 | `blue-kc-support-triage` | Find untriaged BLUE Support tickets, QA regressions, and developer customer Bugs, check the requirements, propose links, and draft comments. Started by `blue-kc-orchestrator` on request | No |
 | `blue-kc-support-investigator` | Investigate one ticket per run: code, logs, the regression environment, the `new=` and customers values, and the comment and Bug drafts | No |
 | `blue-kc-triage-verifier` | Check every triage and investigation draft against the live pages, the config, and the skills before any Jira write, and in `priority` mode the changed priority classifications and the release table | No |
-| `blue-kc-priority` | Rank the open BLUE items into eight buckets (`classify`), or build the release table (`release-table`). Started by `blue-kc-orchestrator` on the priority queue cron or on request | No (the orchestrator writes the priority queue artifact and the Jira priority) |
+| `blue-kc-priority` | Rank the open BLUE Support tickets into eight buckets (`classify`), or build the release table (`release-table`). Started by `blue-kc-orchestrator` on the priority queue cron or on request | No (the orchestrator writes the priority queue artifact and the Jira priority) |
 
 ## 2. The whole pipeline at a glance
 
@@ -353,7 +353,7 @@ flowchart TD
 - The artifact is the only store, so the cron needs no persistent chat session. Its title is always exactly `BLUE priority queue`. When the message names no `artifact=` id, the orchestrator finds it by that exact title, creates it when none exists, stops when more than one exists, and reports its id.
 - The GitHub read check runs after both priority runs. A `release-table` run that fails it is handled like `PRIORITY_REPORT_FAILED`: the old block is kept.
 - A rejected or `read failed` row keeps its previous `updated` time, so the next run tries it again, at most 5 retried rows per run, until 3 failures in a row mark it `unverified (retry limit)`.
-- The agent sends at most 15 full rows, fewer when the report would pass 20,000 characters, so filling an empty queue takes several runs.
+- The agent sends at most 15 full rows per run, fewer under the 20,000-character cap, so a queue larger than that takes more than one run.
 - The verifier checks the agent's key list against its own scope query. After a `table` rejection or `VERIFY_FAILED`, nothing is marked removed.
 - A release that goes to PROD shifts the windows only at the next rebuild (the first run after 06:00, or a table older than 24 hours).
 - A `classify` run that didn't follow a rebuild makes the one deploy list folder listing of the run. When a fallback version now has a file, the orchestrator sets `deploy lists pending:`, and the next run rebuilds the table.
