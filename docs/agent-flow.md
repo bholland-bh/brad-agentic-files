@@ -32,7 +32,7 @@ flowchart LR
 | `blue-kc-reviewer` | Check the diff against the request | No |
 | `blue-kc-security` | Security review with scanners | No |
 | `blue-kc-test` | Run tests and coverage | No |
-| `blue-kc-publisher` | Push, open the PR, Jira post-PR steps, reply on CodeRabbit threads | Pushes only |
+| `blue-kc-publisher` | Push, open the PR, Jira post-PR steps (the comment only for a lone PR; for several PRs on one ticket `blue-kc-orchestrator` posts one batch comment), reply on CodeRabbit threads | Pushes only |
 | `blue-kc-ci-reviewer` | Read GitHub, Jenkins, and Codecov results, list open CodeRabbit threads | No |
 | `blue-kc-flaky-triage` | Weekly flaky test report and ticket drafts, one ticket per application. Started by `blue-kc-orchestrator` on the weekly cron or on request | No |
 | `blue-kc-renovate-triage` | Stale Renovate PR report and ticket drafts, one ticket per root cause. Started by `blue-kc-orchestrator` on request | No |

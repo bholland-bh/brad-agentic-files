@@ -45,9 +45,9 @@ This applies to every comment an agent adds to a Jira ticket: the post-PR commen
 
 When a PR is opened against a ticket, do all of the following:
 
-1. **Comment.** Add a comment to the ticket (`addCommentToJiraIssue`) with the PR link, the PR title, and a one-line summary of the change. Follow "Jira Comments" above for the KiroCrew session line.
-2. **Assign.** Assign the ticket to Brad Holland with `editJiraIssue`: `{"assignee": {"accountId": "5f4e4300e11542004602a7b0"}}`. This edit counts as modifying the ticket, so set `customfield_10311` here too if it's empty.
-3. **Move to In Progress.** Act based on the ticket's current status:
+1. **Comment.** Add one comment per ticket per batch (`addCommentToJiraIssue`). When several PRs are opened for the same ticket in one batch (for example a multi-repo rollout), post a single comment after the last PR of the batch is open. List each PR on one line: the repo, the PR link, the PR title, and a one-line summary. A lone PR gets the same comment shape with one line. Never post one comment per PR for the same ticket in a batch. A PR opened later, outside the batch, gets its own comment. Follow "Jira Comments" above for the KiroCrew session line: one line, last, with the runs that produced the batched work.
+2. **Assign.** Skip it when the ticket is already assigned to Brad Holland. Otherwise assign the ticket to Brad Holland with `editJiraIssue`: `{"assignee": {"accountId": "5f4e4300e11542004602a7b0"}}`. Setting `customfield_10311` doesn't depend on the assignment: set it when it's empty, even when the assignment is skipped, following the Product and Feature rules below (not for an Epic, and `BLUE-0` skips every step).
+3. **Move to In Progress.** Skip it when it's already done, as the second PR of a batch finds it. Act based on the ticket's current status:
    - **Open** or **To Do**: call `getTransitionsForJiraIssue`, pick the transition whose target status (`to.name`) is `In Progress` (named "Start Progress" in the BLUE workflow), and apply it with `transitionJiraIssue`.
    - **In Progress**, **Ready for Test**, **In Test**, **UAT**, or **Ready for Release**: skip this step and tell the user the current status. Never use "Restart Progress", which moves the ticket backward.
    - **On Hold**: don't transition. Tell the user and ask how to proceed.

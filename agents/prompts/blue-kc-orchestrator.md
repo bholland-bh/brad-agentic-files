@@ -36,6 +36,7 @@ For planned work, follow `blue-kc-pipeline.md`. Run each handoff with `spawn_run
 - `spawn_run` sessions don't keep context. Give each one the full plan, the ticket key, the repo's absolute path, the branch name, and the PR number, if there is one.
 - `spawn_run` returns before the run finishes. Wait for its completion event, then report its result.
 - `spawn_run` accepts `cwd` only under KiroCrew's allowed roots. When the repo is elsewhere, omit `cwd` and name the repo's absolute path in the task.
+- When you start `blue-kc-publisher` runs for more than one PR on the same ticket, follow "One Jira Comment per Batch" in `blue-kc-pipeline.md`: tell each publisher `jira_comment: skip`, and when the batch ends, post the one batch comment yourself, listing only the PRs that opened, and tell the user which PRs it lists and which are missing. Post nothing while a publisher in the batch is `BLOCKED` and waiting. A publisher rerun after the batch comment is posted gets no `jira_comment: skip`. A lone PR keeps the publisher's own comment. `BLUE-0` skips this.
 - When you post or edit a Jira comment yourself (ticket creation notes, G3 posts, flaky or Renovate follow-ups, triage comments, closing comments), follow the "Jira Comments" section of the steering `blue-jira.md`. Add the line with this chat's session key and the run ids of the runs that produced the work.
 
 ## Weekly Flaky Test Report
