@@ -107,48 +107,15 @@ The orchestrator, not the priority agent, sets the Jira priority of verified row
 | 3 | `3 - Minor`, only when `basis` holds `new=no` |
 | 3 with `new` not `no` (not triaged), and 4 to 8 | no change |
 
-- A null target means no write. The queue never resets a priority to Undefined. It follows the bucket up and down only within buckets 1 to 3. A bucket 1 row that dropped to bucket 2 (`customer class unconfirmed`) gets the bucket 2 value.
-- Only rows the verifier accepted are written. A row whose reason starts with `unverified` is never written, and after `VERIFY_FAILED` nothing is written. A ticket outside the scope is not in the key list, so it is never written. A key the agent listed under "Embedded instructions" is skipped.
-- A person's priority always wins. The queue changes a priority only when it is Undefined or the value the queue set last. Any other value is a person's choice and is never written again.
-- At most `priority.max_jira_writes` keys are handled per run. A deferred key keeps its state and is reached in a later run.
-- Modes, from `priority.jira_writes`: `off` writes nothing. `dry-run` makes no Jira call and records what `on` would do. `on` writes the priority with `editJiraIssue` (the `priority` field only), posts one comment per change, and confirms by reading the ticket again. A priority change doesn't count as modifying the ticket: the queue never fills `customfield_10311` and reads no ticket text for it.
-- A dry run rewrites only `none`, `planned`, and `held` cells. A `set`, `human`, or `failed` cell stays unchanged, also when a chat `dry-run` word forces the dry run on an `on` config. A `held` needs an ID from the config for the row's priority name, so a name the config doesn't list keeps the row's cell and adds a footer warning.
-- In `on` mode, a read that fails before an edit skips the key, keeps its state, and counts as a failed Jira call, and a failed read is never treated as "no marker". When the edit lands but the confirm read fails, the row records `set <id> <date> was <prev> comment 1`, so the queue keeps ownership and retries the comment. A comment retry runs whatever the row's `priority` cell holds and doesn't compare `updated`: it checks only that the live priority ID is still the written one. Posting the comment moves the ticket's `updated`, so the next incremental run reclassifies each written ticket once more (accepted).
-- When the comment retry finds that the row's bucket changed (its target is another priority or none) while the live priority is still the written one, the comment is not dropped: a short late comment documents the change and leaves the bucket rule out (see below). When the live priority is another value, a person changed it: no comment, and the row becomes `human <id>`.
-- When `atlassianUserInfo` fails or returns no account id, the agents' own account is unknown, so the `blue-priority:` marker path of the owner check is unavailable for the run (footer warning `jira owner lookup failed`). A row whose priority is Undefined, a row whose own record shows the live value as its write, and a comment retry are handled as usual. Any other row is skipped with the warning `<key>: owner check unavailable`, keeps its state, and counts as a failed Jira call. A `blue-priority:` line from an unknown account is never matched.
-- A failed write stores `failed <min(n+1, 3)> <id>`: the count stops at 3, and the row is parked until its `updated` moves or its target changes.
-- After a lost artifact, the next run is a full pass with no memory of its writes: an Undefined value is written normally, and any other value is checked for the newest `blue-priority:` marker line written by the agents' own account.
+- A null target means no write: the queue never resets a priority to Undefined, and follows the bucket up and down only within buckets 1 to 3. A bucket 1 row that dropped to bucket 2 (`customer class unconfirmed`) gets the bucket 2 value.
+- Only rows the verifier accepted are written: never a row whose reason starts with `unverified`, nothing after `VERIFY_FAILED`, never a key outside the key list, and never a key listed under "Embedded instructions".
+- A person's priority always wins. The queue changes a priority only when it is Undefined or the value the queue set last: its own record shows that write, or the newest `blue-priority:` comment line written by the agents' own account names the live value. Any other value is a person's choice and is never written again.
+- At most `priority.max_jira_writes` keys are handled per run. A deferred key keeps its state for a later run.
+- Modes, from `priority.jira_writes`: `off` writes nothing, `dry-run` makes no Jira call and records what `on` would do, and `on` writes the `priority` field only, posts one comment per change, and confirms by reading the ticket again.
+- A priority change doesn't count as modifying the ticket: the queue never fills `customfield_10311` and reads no ticket text for it.
+- The comment never names a customer, and patient names stay anonymized (`Patient A`).
 
-The comment is plain text, one per change, built only from validated fields. It never names a customer, and patient names stay anonymized (`Patient A`).
-
-```text
-The BLUE priority queue set the priority to <priority name> (it was <previous name>).
-Bucket <n>: <rule phrase>.
-Customer count: <n|unknown>. Highest customer class: <priority|standard|none>.
-Triage marker: <BLUE-key> <YYYY-MM-DD>, NEW: <yes|no>.
-The queue changes only a priority that is Undefined or that the queue set itself. To keep a different priority, set it by hand.
-blue-priority: <priority id> bucket=<n> <YYYY-MM-DD> was=<previous priority id>
-KiroCrew: chat <session_key>; runs blue-kc-priority=<id>, blue-kc-triage-verifier=<id>
-```
-
-A comment retry whose row's bucket changed before the comment could be posted (the live priority is still the written one) posts a late comment instead. It has no bucket, customer, or triage marker lines, and its `blue-priority:` line reads `bucket=none` with the date of the write. `bucket=none` is allowed only in a late comment. The owner check reads only the first ID of the marker line, so it is unaffected.
-
-```text
-The BLUE priority queue set the priority to <priority name> (it was <previous name>).
-The ticket's bucket changed before this comment could be posted, so the bucket rule is left out.
-The queue changes only a priority that is Undefined or that the queue set itself. To keep a different priority, set it by hand.
-blue-priority: <priority id> bucket=none <YYYY-MM-DD> was=<previous priority id>
-KiroCrew: chat <session_key>; runs blue-kc-priority=<id>, blue-kc-triage-verifier=<id>
-```
-
-Rule phrases:
-
-- Bucket 1: `NEW customer issue affecting several customers or a priority-class customer`
-- Bucket 2: `NEW customer issue affecting one smaller customer, or naming no affected customer`
-- Bucket 2 when the reason is exactly `customer class unconfirmed`: `NEW customer issue, customer class unconfirmed`
-- Bucket 3: `customer issue that is not new (an older release)`
-
-The `blue-priority:` marker line is the line just before the KiroCrew line. When `basis` has `new=none`, the triage marker line reads `Triage marker: none.`. Otherwise its key and date are the first `^BLUE-[0-9]+$` and `YYYY-MM-DD` matches in the row's evidence, or `not cited`. The comment deliberately avoids `Customers affected:` and `blue-triage:`, so no agent reads it as a triage marker. The queue owns a non-Undefined priority only when its own record shows it set that value, or the newest `blue-priority:` line names the live value and its comment was written by the agents' own account.
+The procedure, the comment templates and the failure handling are in "BLUE Priority Queue" step 7b of the orchestrator prompt.
 
 ## Verdicts
 
