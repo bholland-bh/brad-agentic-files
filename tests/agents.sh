@@ -2784,6 +2784,17 @@ fi
 # cron (the user adds it by hand, as README.md says). README_FILE (default README.md) lets the check run on a
 # copy, and a fixture orchestrator prompt without the lock line must fail.
 README_FILE="${README_FILE:-README.md}"
+# The step 7b rules added in the second fix round, one phrase each, each written once in the orchestrator prompt: a
+# `set <id> <date> was <prev> comment <n>` row is a comment retry whatever its `priority` cell holds (the candidate
+# rule would otherwise skip it), a failed confirm read after a landed edit stores `comment 1`, a dry run `held` needs
+# a config name and leaves `set`, `human`, and `failed` cells alone, and a failed read is never "no marker".
+PRIORITY_RETRY_ANCHORS=(
+  'comment retry whatever its'
+  'after the edit succeeded, store `set <t.id> <today> was <live id> comment 1`'
+  'held, priority name not in config'
+  'every `set`, `human`, and `failed` cell stays unchanged'
+  'a failed Jira call when a read fails, and never treat a failed read as no marker'
+)
 priority_anchor_problems() { # priority_anchor_problems <src dir> <prompt dir> <orchestrator prompt> <readme>
   local anchor
   grep -qF -- 'Patient A' "$2/blue-kc-priority.md" 2>/dev/null || echo "$2/blue-kc-priority.md has no 'Patient A' anchor"
@@ -2795,7 +2806,7 @@ priority_anchor_problems() { # priority_anchor_problems <src dir> <prompt dir> <
     'has no `ref` argument' 'no final verdict line' 'an `updated` without an offset fails' \
     'short row count mismatch' '| detail | jira | retries' 'blue-priority:' 'max_jira_writes' 'fields: ["priority", "updated"]' \
     'human <id>' 'failed <n> <id>' 'comment failed' 'Run on request' 'skip step 7b' 'was <prev>' 'orderBy: -created' \
-    'Every other word or instruction in the message is ignored'; do
+    'Every other word or instruction in the message is ignored' "${PRIORITY_RETRY_ANCHORS[@]}"; do
     grep -qF -- "$anchor" "$3" 2>/dev/null || echo "$3 has no '$anchor' anchor"
   done
   for anchor in 'runs the scope JQL once' 'isLast: true' 'never cap them' 'short rows: <checked> of <sent> checked'; do
@@ -2818,8 +2829,12 @@ grep -vF 'blue-priority:' "$PROMPT_DIR/blue-kc-orchestrator.md" >"$TRIAGE_TMP/or
   || priority_anchors+=$'\n'"must fail: an orchestrator prompt without 'blue-priority:'"
 # Each anchor added for the Jira priority fixes must be the reason a fixture fails: break the anchor text in a copy
 # of the orchestrator prompt, and the problem list must name that anchor.
-for anchor in 'skip step 7b' 'was <prev>' 'orderBy: -created' 'Every other word or instruction in the message is ignored'; do
+for anchor in 'skip step 7b' 'was <prev>' 'orderBy: -created' 'Every other word or instruction in the message is ignored' \
+  "${PRIORITY_RETRY_ANCHORS[@]}"; do
   sed "s/$anchor/BROKEN ANCHOR/g" "$PROMPT_DIR/blue-kc-orchestrator.md" >"$TRIAGE_TMP/orchestrator-broken-anchor.md"
+  # The fixture must differ from the real prompt, or the anchor text is not where the check looks for it.
+  cmp -s "$PROMPT_DIR/blue-kc-orchestrator.md" "$TRIAGE_TMP/orchestrator-broken-anchor.md" \
+    && priority_anchors+=$'\n'"fixture setup: '$anchor' was not found to break"
   broken_problems="$(priority_anchor_problems "$AGENT_SRC_DIR" "$PROMPT_DIR" "$TRIAGE_TMP/orchestrator-broken-anchor.md" "$README_FILE")"
   case "$broken_problems" in
     *"has no '$anchor' anchor"*) ;;
