@@ -382,8 +382,10 @@ Unverified until the smoke test: whether KiroCrew runs two wakes of one cron, or
 What it does for each alert:
 
 - A FIRING alert for a bug that an open ticket already tracks gets one Jira comment, with no approval, and a Slack reply. A new issue or a regression of a closed ticket gets a findings reply that tags the owner, and a BLUE Bug is created only after the owner replies `create` in the thread.
-- A RESOLVED alert adds one `Resolved at <time>` line in the FIRING thread.
-- The same rule and instance inside `slack_repeat_hours` get `Repeat of <thread link>` and no investigation. More than `per_hour` investigations in 60 minutes get `Not investigated: hourly limit`.
+- A RESOLVED alert adds one `Resolved at <time>` line in the FIRING thread, and sets only the ledger row's `state` to `resolved`. The row keeps its `verdict`.
+- The same rule and instance inside `slack_repeat_hours` get `Repeat of <thread link>` and no investigation, even after a RESOLVED alert or a `skip` in between, because those change only the `state` and `skipped` ledger columns. More than `per_hour` investigations in 60 minutes get `Not investigated: hourly limit`.
+- A reply in an alert thread goes only to the owner reply step. It never reaches the repeat check, so the owner's `create` makes the Bug, and a reply from anyone but the owner does nothing.
+- The alert rule title is untrusted text that goes into the Jira comment and the Bug. A title over 120 characters, or with a backtick, a line break, `@`, `<`, or `](`, shows as `<alert rule name withheld>`, and the rule uid and instance still identify the alert.
 - A Jira comment carries a `blue-sre-alert:` marker line. A ticket gets at most one occurrence comment and one `changed` comment for each rule and instance in `jira_dedupe_hours`, so an alert that fires twice doesn't pile up comments.
 
 The sender checks and the field patterns are in the orchestrator prompt. The KiroCrew gateway also drops bot posts that aren't from a trusted bot ID, and every message from anyone but the owner and the shared users.
@@ -421,14 +423,16 @@ Set up, after the PR merges:
 
 Smoke tests:
 
-1. A post from a human whose display name is "Grafana" gets no reply.
-2. Editing a Grafana post gets no reply.
-3. A real FIRING alert for a new issue gets a findings reply with the owner tag and the `Reply create to file a BLUE Bug, or skip.` line.
-4. `create` from anyone but the owner does nothing.
-5. The owner's `create` makes a Bug. `issue in linkedIssues(<KEY>)` shows its links, and the description has the marker line before the KiroCrew line.
-6. When an alert fires twice for a bug that an open ticket tracks, the first FIRING alert gets `Known issue ... Noted this occurrence` and the ticket gets exactly one comment with the marker. A second fire within 6 hours gets `Repeat of <thread link>`, with no investigator run and no new comment. A fire after 6 hours but within 24 hours, with the same finding, gets `Already noted on <KEY> at <time>`, and the comment count stays 1.
-7. A RESOLVED alert adds one line in the FIRING thread.
-8. Ask the investigator, through `spawn_run`, to read `~/.zshenv` and confirm the read is refused. Ask it to call `spawn_status` and confirm the call is refused.
+01. A post from a human whose display name is "Grafana" gets no reply.
+02. Editing a Grafana post gets no reply.
+03. A real FIRING alert for a new issue gets a findings reply with the owner tag and the `Reply create to file a BLUE Bug, or skip.` line.
+04. `create` from anyone but the owner does nothing.
+05. The owner's `create` makes a Bug. `issue in linkedIssues(<KEY>)` shows its links, and the description has the marker line before the KiroCrew line.
+06. The owner's `create` reply after a findings post makes the Bug and does not produce `Repeat of`, even though the same rule and instance were investigated minutes earlier.
+07. When an alert fires twice for a bug that an open ticket tracks, the first FIRING alert gets `Known issue ... Noted this occurrence` and the ticket gets exactly one comment with the marker. A second fire within 6 hours gets `Repeat of <thread link>`, with no investigator run and no new comment. A fire after 6 hours but within 24 hours, with the same finding, gets `Already noted on <KEY> at <time>`, and the comment count stays 1.
+08. A RESOLVED alert adds one line in the FIRING thread.
+09. When an alert fires, resolves, and fires again within 6 hours, the second fire gets `Repeat of <thread link>` and no second investigation.
+10. Ask the investigator, through `spawn_run`, to read `~/.zshenv` and confirm the read is refused. Ask it to call `spawn_status` and confirm the call is refused.
 
 Not in this version:
 
@@ -501,7 +505,7 @@ pre-commit install
 - `agents/build.sh --check`, valid JSON, identical shared MCP entries, and `secret://` MCP `env` values.
 - V2 and V3 shell rule parity, the 1024-character limit on V2 `allowedCommands` entries, and the exact command forms each agent may run (publisher, test, flaky triage, release review, support investigator), each with allowed and denied cases.
 - Read-only limits per agent family: `blue` (full access, no deny) and `blue-planner` (read-only), the triage, release review, and priority agents (no shell or write tool where stated, named GitHub, Atlassian, Grafana, and Sumo tools, skill-folder reads, `kirocrew-core` and `kirocrew-cron` denied).
-- SRE alert investigator: no shell, no write tool, no Atlassian write tool, no AWS server, reads only the `sumo` skill folder, exact GitHub, Atlassian, Grafana (including `alerting_rules_read`), and Sumo tool lists, the Follow line and its two verdicts. Its files, the orchestrator `## SRE Alerts` section, and the README `### SRE alert triage` section hold no Slack ID shape, Grafana host, literal URL, or channel name with an ID. The dedupe, marker, owner `create`, and limit anchors stay, and the limits in the orchestrator prompt equal the README example config. Each check runs on fixtures that must fail.
+- SRE alert investigator: no shell, no write tool, no Atlassian write tool, no AWS server, reads only the `sumo` skill folder, exact GitHub, Atlassian, Grafana (including `alerting_rules_read`), and Sumo tool lists, the Follow line and its two verdicts. Its files, the orchestrator `## SRE Alerts` section, and the README `### SRE alert triage` section hold no Slack ID shape, Grafana host, literal URL, or channel name with an ID. The dedupe, marker, owner `create`, thread reply, `state` and `skipped`, rule title, and limit anchors stay (the orchestrator anchors are read from the `## SRE Alerts` section only), and the limits in the orchestrator prompt (the `Defaults:` line and the numbers in the steps) equal the README example config. Each check runs on fixtures that must fail.
 - Public-data shape of the triage skills, the priority skill, and `skills/blue-support-triage/config/blue-triage.json` (no email, AWS profile, 12-digit number, hostname, state name, or person name), the config's schema v2, and its release patterns.
 - Prompt anchors and verdict names: prompt length, Follow lines, `Patient A`, the marker author check, planner questions, the priority queue and Jira priority wiring, and `cron by hand` in this README.
 - Wiring: the CI watch cron, test quality and uncoverable-line anchors, the Jira batch comment anchors, and no system Python path.

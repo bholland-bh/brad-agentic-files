@@ -3218,69 +3218,163 @@ else
 fi
 
 # (SRE anchors) The investigator prompt file and prompt field keep `Patient A`, the 3 log line limit, the untrusted
-# data rule, the no raw log lines rule, and the queue message rule. The orchestrator prompt keeps the ledger title,
-# the Slack repeat and hourly limit replies, the dedupe replies and marker line, the author checks, the 24 hour window,
-# the rule that a Slack repeat never reads or writes Jira, the link check, the owner create line, and the run limits.
-# The steering keeps the marker line, and the README keeps the fires twice smoke test and the per_hour key.
-# Fixtures without the dedupe reply, the steering marker, and the Jira rule must fail.
+# data rule, the no raw log lines rule, and the queue message rule, and the prompt file keeps the rule title rule.
+# The orchestrator anchors are checked on the `## SRE Alerts` section only, because phrases such as `untrusted data`
+# and `24 hours` also appear in other sections and would hide a deletion from this one: the ledger title, the Slack
+# repeat and hourly limit replies, the dedupe replies and marker line, the author checks, the 24 hour window, the rule
+# that a Slack repeat never reads or writes Jira, the link check, the owner create line, the thread reply rule, the
+# rule that RESOLVED and skip keep the verdict, the rule title limit, and the run limits. The handoff table row is
+# checked on its own section. The steering keeps the marker line, and the README keeps the smoke tests and the
+# per_hour key. Fixtures without an anchor must fail, including each shared anchor removed from the SRE section only.
 sre_anchor_problems() { # sre_anchor_problems <src dir> <prompt dir> <orchestrator prompt> <steering dir> <readme>
-  local anchor
+  local anchor section handoff verdict_values
   for anchor in 'Patient A' 'at most 3 log lines' 'untrusted data' 'no raw log lines' 'read or receive queue messages'; do
     grep -qF -- "$anchor" "$2/blue-kc-sre-investigator.md" 2>/dev/null \
       || echo "$2/blue-kc-sre-investigator.md has no '$anchor' anchor"
     jq -e --arg a "$anchor" '(.prompt // "") | contains($a)' "$1/blue-kc-sre-investigator.json" >/dev/null 2>&1 \
       || echo "$1/blue-kc-sre-investigator.json prompt field has no '$anchor' anchor"
   done
+  for anchor in 'at most 120 characters' '<alert rule name withheld>'; do
+    grep -qF -- "$anchor" "$2/blue-kc-sre-investigator.md" 2>/dev/null \
+      || echo "$2/blue-kc-sre-investigator.md has no '$anchor' anchor"
+  done
+  section="$(md_section "$3" '## SRE Alerts' 2>/dev/null)"
+  [ -n "$section" ] || echo "$3 has no '## SRE Alerts' section"
   for anchor in 'blue-kc-sre-investigator' 'Blue SRE alert ledger' 'Repeat of <thread link>' 'Not investigated: hourly limit' \
     'Already noted on <KEY> at <time>' 'blue-sre-alert: <rule uid> <instance> <YYYY-MM-DD>' 'listJiraIssueComments' \
     'updateAuthor' '24 hours' 'never reads or writes Jira' 'issue in linkedIssues(' \
-    'Reply create to file a BLUE Bug, or skip.' 'max_turns: 150' 'reasoning_effort: high' 'untrusted data'; do
-    grep -qF -- "$anchor" "$3" 2>/dev/null || echo "$3 has no '$anchor' anchor"
+    'Reply create to file a BLUE Bug, or skip.' 'max_turns: <limits.max_tool_calls>' 'reasoning_effort: high' 'untrusted data' \
+    'go ONLY to step 8' 'never reaches steps 1 to 7' 'to `resolved` and keep its `verdict`' \
+    'whatever their `state` or `skipped` value' '`skipped` column to `yes`' \
+    'at most 120 characters' '<alert rule name withheld>'; do
+    grep -qF -- "$anchor" <<<"$section" || echo "$3 section '## SRE Alerts' has no '$anchor' anchor"
   done
+  verdict_values="$(grep -oE '`verdict` is one of[^.]*' <<<"$section")"
+  if [ -z "$verdict_values" ]; then
+    echo "$3 section '## SRE Alerts' has no list of verdict values"
+  elif grep -qE 'skipped|resolved' <<<"$verdict_values"; then
+    echo "$3 section '## SRE Alerts' lists skipped or resolved as a verdict value (they belong to the skipped and state columns)"
+  fi
+  handoff="$(md_section "$3" '## What You Hand Off' 2>/dev/null)"
+  grep -qF -- 'blue-kc-sre-investigator' <<<"$handoff" || echo "$3 section '## What You Hand Off' has no 'blue-kc-sre-investigator' row"
   grep -qF -- 'blue-sre-alert:' "$4/blue-jira.md" 2>/dev/null || echo "$4/blue-jira.md has no 'blue-sre-alert:' anchor"
-  for anchor in 'alert fires twice' 'per_hour'; do
+  for anchor in 'alert fires twice' 'per_hour' 'does not produce `Repeat of`' 'fires, resolves, and fires again'; do
     grep -qF -- "$anchor" "$5" 2>/dev/null || echo "$5 has no '$anchor' anchor"
   done
 }
+sre_section_sed() { # sre_section_sed <sed expression> <file>: apply the expression only inside the `## SRE Alerts` section.
+  sed "/^## SRE Alerts\$/,/^## Rules\$/ $1" "$2"
+}
 sre_anchors="$(sre_anchor_problems "$AGENT_SRC_DIR" "$PROMPT_DIR" "$PROMPT_DIR/blue-kc-orchestrator.md" "${STEERING_DIR:-steering}" "$README_FILE")"
-mkdir -p "$SRE_TMP/steering"
+mkdir -p "$SRE_TMP/steering" "$SRE_TMP/prompts"
+sre_anchor_fixture() { # sre_anchor_fixture <message> <orchestrator copy>: record a problem unless the check reports one.
+  [ -n "$(sre_anchor_problems "$AGENT_SRC_DIR" "$PROMPT_DIR" "$2" "${STEERING_DIR:-steering}" "$README_FILE")" ] \
+    || sre_anchors+=$'\n'"must fail: $1"
+}
 grep -vF 'Already noted on <KEY> at <time>' "$PROMPT_DIR/blue-kc-orchestrator.md" >"$SRE_TMP/orchestrator.md"
-[ -n "$(sre_anchor_problems "$AGENT_SRC_DIR" "$PROMPT_DIR" "$SRE_TMP/orchestrator.md" "${STEERING_DIR:-steering}" "$README_FILE")" ] \
-  || sre_anchors+=$'\n'"must fail: an orchestrator prompt without the 'Already noted on' dedupe reply"
+sre_anchor_fixture "an orchestrator prompt without the 'Already noted on' dedupe reply" "$SRE_TMP/orchestrator.md"
 sed 's/never reads or writes Jira/may read Jira/' "$PROMPT_DIR/blue-kc-orchestrator.md" >"$SRE_TMP/orchestrator.md"
-[ -n "$(sre_anchor_problems "$AGENT_SRC_DIR" "$PROMPT_DIR" "$SRE_TMP/orchestrator.md" "${STEERING_DIR:-steering}" "$README_FILE")" ] \
-  || sre_anchors+=$'\n'"must fail: an orchestrator prompt without 'never reads or writes Jira'"
+sre_anchor_fixture "an orchestrator prompt without 'never reads or writes Jira'" "$SRE_TMP/orchestrator.md"
 sed 's/blue-sre-alert:/blue-sre:/g' "${STEERING_DIR:-steering}/blue-jira.md" >"$SRE_TMP/steering/blue-jira.md"
 [ -n "$(sre_anchor_problems "$AGENT_SRC_DIR" "$PROMPT_DIR" "$PROMPT_DIR/blue-kc-orchestrator.md" "$SRE_TMP/steering" "$README_FILE")" ] \
   || sre_anchors+=$'\n'"must fail: a steering file without 'blue-sre-alert:'"
+# A shared anchor (also used in other sections) removed from the SRE section only must fail. The fixture is void when
+# the anchor is gone from the rest of the file too, because then the old whole-file check would also catch it.
+for sre_case in \
+  'untrusted data|s/untrusted data/data/g' \
+  '24 hours|s/24 hours/one day/g' \
+  'issue in linkedIssues(|s/issue in linkedIssues(/issue links(/g' \
+  'reasoning_effort: high|s/reasoning_effort: high/reasoning_effort: low/'; do
+  sre_anchor="${sre_case%%|*}"
+  sre_expr="${sre_case#*|}"
+  sre_section_sed "$sre_expr" "$PROMPT_DIR/blue-kc-orchestrator.md" >"$SRE_TMP/orchestrator.md"
+  sed '/^## SRE Alerts$/,/^## Rules$/d' "$SRE_TMP/orchestrator.md" | grep -qF -- "$sre_anchor" \
+    || sre_anchors+=$'\n'"void fixture: '$sre_anchor' is not used outside the SRE section"
+  sre_anchor_fixture "an orchestrator prompt without '$sre_anchor' in the SRE section only" "$SRE_TMP/orchestrator.md"
+done
+sed '/^## What You Hand Off$/,/^## Weekly Flaky Test Report$/ s/blue-kc-sre-investigator/blue-kc-other/g' "$PROMPT_DIR/blue-kc-orchestrator.md" >"$SRE_TMP/orchestrator.md"
+sre_anchor_fixture "an orchestrator prompt without the blue-kc-sre-investigator handoff row" "$SRE_TMP/orchestrator.md"
+for sre_case in \
+  'the thread reply rule (go ONLY to step 8)|s/go ONLY to step 8/go to step 1/' \
+  'the rule that a reply never reaches steps 1 to 7|s/never reaches steps 1 to 7/may reach step 3/' \
+  'the rule that RESOLVED keeps the verdict|s/ and keep its `verdict`//' \
+  'the step 3 list of investigated rows|s/whatever their `state` or `skipped` value/whatever they hold/' \
+  'the skipped column for skip|s/`skipped` column to `yes`/`verdict` to `skipped`/' \
+  'a verdict list that names skipped and resolved|s/`ignored`, or `failed`\./`ignored`, `failed`, `skipped`, or `resolved`./' \
+  'the max_turns limit from the config|s/max_turns: <limits.max_tool_calls>/max_turns: 150/' \
+  'the rule title length limit|s/at most 120 characters/any length/' \
+  'the withheld rule title text|s/<alert rule name withheld>/the title/g'; do
+  sre_expr="${sre_case#*|}"
+  sre_section_sed "$sre_expr" "$PROMPT_DIR/blue-kc-orchestrator.md" >"$SRE_TMP/orchestrator.md"
+  cmp -s "$SRE_TMP/orchestrator.md" "$PROMPT_DIR/blue-kc-orchestrator.md" \
+    && sre_anchors+=$'\n'"void fixture: the expression for ${sre_case%%|*} changed nothing"
+  sre_anchor_fixture "an orchestrator prompt without ${sre_case%%|*}" "$SRE_TMP/orchestrator.md"
+done
+sed 's/alert rule name withheld/the title/g' "$PROMPT_DIR/blue-kc-sre-investigator.md" >"$SRE_TMP/prompts/blue-kc-sre-investigator.md"
+[ -n "$(sre_anchor_problems "$AGENT_SRC_DIR" "$SRE_TMP/prompts" "$PROMPT_DIR/blue-kc-orchestrator.md" "${STEERING_DIR:-steering}" "$README_FILE")" ] \
+  || sre_anchors+=$'\n'"must fail: an investigator prompt without the withheld rule title text"
+sed 's/does not produce `Repeat of`/works/' "$README_FILE" >"$SRE_TMP/readme.md"
+[ -n "$(sre_anchor_problems "$AGENT_SRC_DIR" "$PROMPT_DIR" "$PROMPT_DIR/blue-kc-orchestrator.md" "${STEERING_DIR:-steering}" "$SRE_TMP/readme.md")" ] \
+  || sre_anchors+=$'\n'"must fail: a README without the create reply smoke test"
+sed 's/fires, resolves, and fires again/fires/' "$README_FILE" >"$SRE_TMP/readme.md"
+[ -n "$(sre_anchor_problems "$AGENT_SRC_DIR" "$PROMPT_DIR" "$PROMPT_DIR/blue-kc-orchestrator.md" "${STEERING_DIR:-steering}" "$SRE_TMP/readme.md")" ] \
+  || sre_anchors+=$'\n'"must fail: a README without the fire, resolve, fire again smoke test"
 if [ -z "$sre_anchors" ]; then
-  pass "the SRE prompts, the steering, and the README keep the Patient A, queue message, dedupe, marker, Jira rule, owner create, and limit anchors"
+  pass "the SRE prompts, the steering, and the README keep the Patient A, queue message, dedupe, marker, Jira rule, owner create, thread reply, state and skipped, rule title, and limit anchors"
 else
-  fail "the SRE prompts, the steering, and the README keep the Patient A, queue message, dedupe, marker, Jira rule, owner create, and limit anchors" "${sre_anchors#$'\n'}"
+  fail "the SRE prompts, the steering, and the README keep the Patient A, queue message, dedupe, marker, Jira rule, owner create, thread reply, state and skipped, rule title, and limit anchors" "${sre_anchors#$'\n'}"
 fi
 
-# (SRE limits) The default limits in the orchestrator prompt (`per_hour`: 12 and so on) equal the example config in
-# the README. A README copy with another per_hour value must fail.
+# (SRE limits) The default limits in the `## SRE Alerts` section (`per_hour`: 12 and so on) equal the example config in
+# the README, and so do the numbers the steps write next to each key (`per_hour` (12), `slack_repeat_hours` (6 hours),
+# `jira_dedupe_hours` (24 hours), `max_tool_calls` (150)). Every `N hours` in the section must be one of the two hour
+# limits. A README copy with another per_hour value, and prompt copies with a changed number in a step, must fail.
 sre_limit_problems() { # sre_limit_problems <orchestrator prompt> <readme>
-  local key in_prompt in_readme
+  local key in_prompt in_readme section value found hours
+  section="$(md_section "$1" '## SRE Alerts' 2>/dev/null)"
+  [ -n "$section" ] || echo "$1 has no '## SRE Alerts' section"
   for key in per_hour slack_repeat_hours jira_dedupe_hours max_tool_calls; do
-    in_prompt="$(grep -oE "\`$key\`: [0-9]+" "$1" 2>/dev/null | head -1 | grep -oE '[0-9]+$')"
+    in_prompt="$(grep -oE "\`$key\`: [0-9]+" <<<"$section" | head -1 | grep -oE '[0-9]+$')"
     in_readme="$(grep -oE "\"$key\": [0-9]+" "$2" 2>/dev/null | head -1 | grep -oE '[0-9]+$')"
     if [ -z "$in_prompt" ] || [ -z "$in_readme" ]; then
       echo "$key has no value in the orchestrator prompt ('$in_prompt') or in the README example config ('$in_readme')"
     elif [ "$in_prompt" != "$in_readme" ]; then
       echo "$key is $in_prompt in the orchestrator prompt and $in_readme in the README example config"
     fi
+    found=""
+    while IFS= read -r value; do
+      found=1
+      [ "$value" = "$in_readme" ] || echo "$key is $value in a step of the orchestrator prompt and $in_readme in the README example config"
+    done < <(grep -oE "\`$key\` [(][0-9]+" <<<"$section" | grep -oE '[0-9]+$')
+    [ -n "$found" ] || echo "$key has no number written next to it in a step of the orchestrator prompt"
   done
+  while IFS= read -r hours; do
+    for key in slack_repeat_hours jira_dedupe_hours; do
+      [ "$hours" = "$(grep -oE "\"$key\": [0-9]+" "$2" 2>/dev/null | head -1 | grep -oE '[0-9]+$')" ] && continue 2
+    done
+    echo "$hours hours in the orchestrator prompt is neither slack_repeat_hours nor jira_dedupe_hours in the README example config"
+  done < <(grep -oE '[0-9]+ hours' <<<"$section" | grep -oE '^[0-9]+' | sort -u)
 }
 sre_limits="$(sre_limit_problems "$PROMPT_DIR/blue-kc-orchestrator.md" "$README_FILE")"
 sed 's/"per_hour": 12/"per_hour": 20/' "$README_FILE" >"$SRE_TMP/readme.md"
 [ -n "$(sre_limit_problems "$PROMPT_DIR/blue-kc-orchestrator.md" "$SRE_TMP/readme.md")" ] \
   || sre_limits+=$'\n'"must fail: a README example config with another per_hour value"
+for sre_case in \
+  '`per_hour` (12) written as 20|s/`per_hour` (12)/`per_hour` (20)/' \
+  '`slack_repeat_hours` (6 hours) written as 8 hours|s/`slack_repeat_hours` (6 hours)/`slack_repeat_hours` (8 hours)/' \
+  '`jira_dedupe_hours` (24 hours) written as 48 hours|s/`jira_dedupe_hours` (24 hours)/`jira_dedupe_hours` (48 hours)/' \
+  '`max_tool_calls` (150) written as 100|s/`max_tool_calls` (150)/`max_tool_calls` (100)/' \
+  'a step that says 36 hours|s/The 24 hours run from/The 36 hours run from/'; do
+  sre_section_sed "${sre_case#*|}" "$PROMPT_DIR/blue-kc-orchestrator.md" >"$SRE_TMP/orchestrator.md"
+  cmp -s "$SRE_TMP/orchestrator.md" "$PROMPT_DIR/blue-kc-orchestrator.md" \
+    && sre_limits+=$'\n'"void fixture: the expression for ${sre_case%%|*} changed nothing"
+  [ -n "$(sre_limit_problems "$SRE_TMP/orchestrator.md" "$README_FILE")" ] \
+    || sre_limits+=$'\n'"must fail: an orchestrator prompt with ${sre_case%%|*}"
+done
 if [ -z "$sre_limits" ]; then
-  pass "the default limits in the orchestrator SRE section equal the README example config"
+  pass "the default limits and the numbers in the steps of the orchestrator SRE section equal the README example config"
 else
-  fail "the default limits in the orchestrator SRE section equal the README example config" "${sre_limits#$'\n'}"
+  fail "the default limits and the numbers in the steps of the orchestrator SRE section equal the README example config" "${sre_limits#$'\n'}"
 fi
 
 if [ "$failures" -gt 0 ]; then

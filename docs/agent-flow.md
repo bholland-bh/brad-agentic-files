@@ -367,16 +367,20 @@ A Grafana alert post in the alerts channel opens a KiroCrew thread session on `b
 
 ```mermaid
 flowchart TD
-    Post([Grafana post in the alerts channel]) --> Gate[KiroCrew gateway: trusted bot IDs only]
+    Msg([Message in the alerts channel]) --> IsReply{Reply in an alert thread?<br/>its ts differs from the parent ts}
+    IsReply -- yes --> R8{Step 8 checks: parent post passes the sender checks,<br/>reply from owner_slack_user_id,<br/>text exactly create or skip?}
+    R8 -- no --> Ignore2([Ignore: no reply, no write])
+    R8 -- yes --> Owner{create or skip}
+    IsReply -- no, top-level post --> Gate[KiroCrew gateway: trusted bot IDs only]
     Gate --> Sender{Orchestrator sender checks:<br/>bot, app, top level, title shape,<br/>owner label, field patterns?}
     Sender -- no --> Ignore([No investigation, no reply])
     Sender -- yes --> State{FIRING or RESOLVED?}
-    State -- RESOLVED --> Res[Reply Resolved at t in the FIRING thread,<br/>mark the ledger row, stop]
-    State -- FIRING --> Rep{Same rule and instance within<br/>slack_repeat_hours?}
+    State -- RESOLVED --> Res[Reply Resolved at t in the FIRING thread,<br/>set only the row's state to resolved,<br/>keep its verdict, stop]
+    State -- FIRING --> Rep{Investigated row for the same rule and instance<br/>within slack_repeat_hours? Verdict known, new,<br/>regression-of, or failed, any state or skipped value}
     Rep -- yes --> Repeat[Reply Repeat of thread link, stop:<br/>no Jira read or write]
     Rep -- no --> Cap{per_hour investigations<br/>in the last 60 minutes?}
     Cap -- yes --> Limited[Reply Not investigated: hourly limit, stop]
-    Cap -- no --> Inv[blue-kc-sre-investigator<br/>max_turns 150, reasoning_effort high]
+    Cap -- no --> Inv[blue-kc-sre-investigator<br/>max_turns = max_tool_calls, default 150, reasoning_effort high]
     Inv -- ALERT_INVESTIGATION_FAILED --> Failed[Reply Investigation failed, stop]
     Inv -- ALERT_INVESTIGATION_READY --> Checks[Report checks: strip secrets, hosts, PHI,<br/>Slack IDs, and raw log lines]
     Checks --> Kind{Verdict}
@@ -387,14 +391,17 @@ flowchart TD
     Marker -- yes, changed finding, no changed marker --> Chg[Post one changed comment]
     Marker -- otherwise --> Noted[Reply Already noted, no comment]
     Kind -- new or regression-of=KEY --> New[Reply with findings, tag the owner,<br/>Reply create to file a BLUE Bug, or skip]
-    New --> Owner{Owner reply in the thread}
+    New -.-> Later([The owner replies later in the thread]) -.-> Msg
     Owner -- create --> Dup{Open ticket already<br/>names this instance and rule?}
     Dup -- yes --> Tracked[Reply Already tracked, run the known bug comment logic]
     Dup -- no --> Bug[Create the Bug, add Relates links,<br/>verify with linkedIssues, reply with the key]
-    Owner -- skip --> Skip[Mark the ledger row skipped]
+    Owner -- skip --> Skip[Set only the row's skipped column to yes,<br/>keep its verdict and state]
 ```
 
 - The marker line is `blue-sre-alert: <rule uid> <instance> <YYYY-MM-DD>`, with an optional ` changed`. A marker counts only when its comment's author and `updateAuthor` are the agents' account. The 24 hours run from the comment's `created` time.
+- A reply in an alert thread goes only to step 8 and never reaches steps 1 to 7. So the owner's `create` can't hit the repeat path, and a shared user's reply posts nothing and writes nothing.
+- The alerts ledger table has `state` (`firing` or `resolved`) and a `skipped` column apart from `verdict`. RESOLVED and `skip` change only those two, so the investigation still counts for the repeat check and the hourly limit. Verdicts that count as investigated are `known=<KEY>`, `new`, `regression-of=<KEY>`, and `failed`.
+- A rule title longer than 120 characters, or with a backtick, a line break, `@`, `<`, or `](`, is shown as `<alert rule name withheld>`. The rule uid and the instance still identify the alert.
 - A ticket gets at most two comments for a rule uid and instance in 24 hours: one occurrence comment and one `changed` comment.
 - Jira comments need no approval. Creating a ticket needs the owner's `create` reply, from the owner's user ID, in the alert thread.
 - AWS is not part of this version: the read-only AWS server has no command tool, so queue and CloudWatch metrics come through Grafana. New Relic is a planned follow-up PR.
