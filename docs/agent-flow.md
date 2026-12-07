@@ -43,6 +43,7 @@ flowchart LR
 | `blue-kc-triage-verifier` | Check every triage and investigation draft against the live pages, the config, and the skills before any Jira write, and in `priority` mode the changed priority classifications and the release table | No |
 | `blue-kc-priority` | Rank the open BLUE Support tickets into eight buckets (`classify`), or build the release table (`release-table`). Started by `blue-kc-orchestrator` on the priority queue cron or on request | No (the orchestrator writes the priority queue artifact and the Jira priority) |
 | `blue-kc-sre-investigator` | Investigate one Grafana alert per run: known bug, new issue, or regression, with the evidence and the Slack, Jira, and Bug drafts. Started by `blue-kc-orchestrator` in a thread session on a Grafana alert post | No (the orchestrator does every Slack post and Jira write) |
+| `blue-kc-slack` | Answer questions for Slack users who share access to the owner's KiroCrew, from read-only Jira, Confluence, GitHub, and Grafana tools. Not started by `blue-kc-orchestrator`: KiroCrew routes shared users to it through the channel's `shared_agent` setting (unproven until the README's shared-user test passes) | No |
 
 ## 2. The whole pipeline at a glance
 

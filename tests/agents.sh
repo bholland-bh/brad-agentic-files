@@ -215,10 +215,10 @@ check_shell_rules "$PUBLISHER" "$ALLOW_CASES" "$DENY_CASES" "publisher allows on
 # No allow match covers a whole GitHub or Atlassian server (or every server), because that would
 # allow their write tools. Each of the two servers has one deny on `<server>/*` whose `exclude`
 # list is exactly the named tools in the allow rule, so every other tool is denied. Every named
-# GitHub tool is a read tool (a get_, list_, or search_ tool, `pull_request_read`, or `issue_read`).
+# GitHub tool is a read tool (a get_, list_, or search_ tool, `actions_get`, `actions_list`, `pull_request_read`, or `issue_read`).
 # The GitHub and Atlassian rules apply to each of the two servers that the agent lists in mcpServers
 # (the support triage agent has no GitHub server). The same rules cover the Grafana and Sumo servers when the agent names one of their tools: each
-# named Grafana tool is a get_, list_, search_, or query_ tool or `alerting_rules_read` (the alert rule read tool), each named Sumo tool is a sumo_ tool,
+# named Grafana tool is a get_, list_, search_, or query_ tool, `alerting_rules_read` (the alert rule read tool), or `alerting_silences_read`, each named Sumo tool is a sumo_ tool,
 # and each of those servers has one `<server>/*` deny whose `exclude` is exactly its named tools.
 check_named_mcp() {
   local spec="$1" label="$2" mcp_rules
@@ -228,8 +228,8 @@ check_named_mcp() {
     | (["grafana", "sumo-mcp-readonly"] | map(. as $s | select($allow | any(startswith($s + "/") and . != $s + "/*")))) as $named_servers
     | ($allow[] | select(. == "*" or . == "github/*" or . == "atlassian/*") | "V3 mcp allow match \"\(.)\" allows a whole server instead of named tools"),
       ($named_servers[] as $s | $allow[] | select(. == $s + "/*") | "V3 mcp allow match \"\(.)\" allows a whole server next to named \($s) tools"),
-      ($allow[] | select(startswith("github/")) | select(test("^github/(get_|list_|search_|pull_request_read$|issue_read$)") | not) | "V3 mcp allow match \"\(.)\" is not a GitHub read tool"),
-      ($allow[] | select(startswith("grafana/") and . != "grafana/*") | select(test("^grafana/(get_|list_|search_|query_|alerting_rules_read$)") | not) | "V3 mcp allow match \"\(.)\" is not a Grafana read tool"),
+      ($allow[] | select(startswith("github/")) | select(test("^github/(get_|list_|search_|actions_get$|actions_list$|pull_request_read$|issue_read$)") | not) | "V3 mcp allow match \"\(.)\" is not a GitHub read tool"),
+      ($allow[] | select(startswith("grafana/") and . != "grafana/*") | select(test("^grafana/(get_|list_|search_|query_|alerting_rules_read$|alerting_silences_read$)") | not) | "V3 mcp allow match \"\(.)\" is not a Grafana read tool"),
       ($allow[] | select(startswith("sumo-mcp-readonly/") and . != "sumo-mcp-readonly/*") | select(test("^sumo-mcp-readonly/sumo_") | not) | "V3 mcp allow match \"\(.)\" is not a Sumo tool"),
       (((["github", "atlassian"] | map(. as $s | select($mcp_servers | index($s)))) + $named_servers)[] as $s
         | ([.permissions.rules[]? | select(.capability == "mcp" and .effect == "deny" and .match == [$s + "/*"])]) as $denies
@@ -2055,10 +2055,13 @@ PRIORITY=agents/blue-kc-priority.json
 SRE=agents/blue-kc-sre-investigator.json
 check_named_mcp "$SRE" "SRE investigator"
 check_named_mcp "$PRIORITY" "priority agent"
+SLACK="${SLACK_SPEC:-agents/blue-kc-slack.json}"
+SLACK_SRC="${SLACK_SRC_SPEC:-agents/src/blue-kc-slack.json}"
+check_named_mcp "$SLACK" "Slack agent"
 
 # (k) The read-only triage, priority, and release review agents deny the KiroCrew tools in V3 (KiroCrew may
 # still add its own tools to a spawn_run agent, so the smoke test in README.md is the real check).
-for spec in "$FLAKY" "$RENOVATE" "$RELEASE" "$SUPPORT_TRIAGE" "$INVESTIGATOR" "$VERIFIER" "$PRIORITY" "$SRE"; do
+for spec in "$FLAKY" "$RENOVATE" "$RELEASE" "$SUPPORT_TRIAGE" "$INVESTIGATOR" "$VERIFIER" "$PRIORITY" "$SRE" "$SLACK"; do
   if jq -e '[.permissions.rules[]? | select(.capability == "mcp" and .effect == "deny" and ((.match // []) | index("kirocrew-core/*")) and ((.match // []) | index("kirocrew-cron/*")) and ((.exclude // []) | length == 0))] | length == 1' "$spec" >/dev/null 2>&1; then
     pass "$spec denies kirocrew-core/* and kirocrew-cron/* in V3"
   else
@@ -2113,7 +2116,7 @@ check_skill_reads "$VERIFIER" "blue-support-triage blue-priority" "triage verifi
 ATLASSIAN_WRITE_TOOLS='["createJiraIssue", "editJiraIssue", "addOrEditJiraIssueComment", "addCommentToJiraIssue",
   "transitionJiraIssue", "createJiraIssueLink", "executeWrite", "executeDestructive", "createConfluenceContent",
   "updateConfluenceContent"]'
-for spec in "$SUPPORT_TRIAGE" "$INVESTIGATOR" "$VERIFIER" "$PRIORITY" "$SRE"; do
+for spec in "$SUPPORT_TRIAGE" "$INVESTIGATOR" "$VERIFIER" "$PRIORITY" "$SRE" "$SLACK"; do
   writes="$(jq -r --argjson w "$ATLASSIAN_WRITE_TOOLS" '
     [(.tools[]?, .allowedTools[]?, (.permissions.rules[]? | select(.capability == "mcp" and .effect == "allow") | .match[]?))
      | strings | select(startswith("@atlassian/") or startswith("atlassian/")) | sub("^@?atlassian/"; "")
@@ -2784,6 +2787,64 @@ else
   fail "the default limits and the numbers in the steps of the orchestrator SRE section equal the README example config" "${sre_limits#$'\n'}"
 fi
 
+# (Slack agent) blue-kc-slack answers questions for Slack users who share access to the owner's KiroCrew, so it is
+# read-only and can't run commands. Its tools are an explicit allow list: any tool added, removed, or renamed (a shell, a
+# file read, a write tool, a KiroCrew tool, a Slack, Sumo, or AWS tool, `grafana_api_request`, or any GitHub, Atlassian, or
+# Grafana write tool) fails here until this list changes with it. SLACK_SPEC and SLACK_SRC_SPEC (defaults
+# agents/blue-kc-slack.json and agents/src/blue-kc-slack.json) let the check run on a mutated copy.
+SLACK_GITHUB_TOOLS='["actions_get", "actions_list", "get_commit", "get_file_contents", "get_job_logs", "get_latest_release",
+  "get_release_by_tag", "get_tag", "issue_read", "list_branches", "list_commits", "list_issues", "list_pull_requests",
+  "list_releases", "list_tags", "pull_request_read", "search_code", "search_commits", "search_issues",
+  "search_pull_requests", "search_repositories"]'
+SLACK_GRAFANA_TOOLS='["alerting_rules_read", "alerting_silences_read", "get_dashboard_by_uid",
+  "get_dashboard_panel_queries", "get_dashboard_property", "get_dashboard_summary", "get_datasource", "get_tempo_trace",
+  "list_datasources", "list_loki_label_names", "list_loki_label_values", "list_prometheus_label_names",
+  "list_prometheus_label_values", "list_prometheus_metric_metadata", "list_prometheus_metric_names",
+  "list_tempo_attribute_names", "list_tempo_attribute_values", "query_loki_logs", "query_loki_patterns", "query_loki_stats",
+  "query_prometheus", "query_prometheus_histogram", "query_tempo_metrics", "search_dashboards", "search_tempo_traces"]'
+SLACK_TOOLS="$(jq -nc --argjson g "$SLACK_GITHUB_TOOLS" --argjson a "$SUPPORT_ATLASSIAN_TOOLS" --argjson f "$SLACK_GRAFANA_TOOLS" \
+  '($g | map("github/" + .)) + ($a | map("atlassian/" + .)) + ($f | map("grafana/" + .))')"
+
+# check_slack_readonly <spec> <label>: V2 tools, V2 allowedTools, and the V3 mcp allow list are exactly SLACK_TOOLS; no V3
+# allow rule of another capability; no shell, no file write, no file read in V2 or V3; only the atlassian, github, and
+# grafana MCP servers; and a fail-closed V3: an mcp deny on * that excludes exactly the allow list, and web_fetch,
+# web_search, skill, subagent, power, context, and diagnostics denies (V3 asks for approval when no rule matches, and a
+# shared user may be able to answer it).
+check_slack_readonly() {
+  local spec="$1" label="$2" problems
+  problems="$(jq -r --argjson want "$SLACK_TOOLS" '
+    ($want | sort) as $w
+    | def cmp($name; $got): ($got | sort | unique) as $g
+        | ($g - $w | map("\($name) has \(.), which is not on the Slack agent allow list")[]),
+          ($w - $g | map("\($name) lacks \(.)")[]);
+      cmp("V2 tools"; [.tools[]? | ltrimstr("@")]),
+      cmp("V2 allowedTools"; [.allowedTools[]? | ltrimstr("@")]),
+      cmp("the V3 mcp allow list"; [.permissions.rules[]? | select(.capability == "mcp" and .effect == "allow") | .match[]?]),
+      (.permissions.rules[]? | select(.effect == "allow" and .capability != "mcp") | "V3 has an allow rule for capability \(.capability)"),
+      (if (.toolsSettings.shell.denyByDefault // false) != true then "V2 shell.denyByDefault must be true" else empty end),
+      (if (.toolsSettings.shell.allowedCommands // ["x"]) != [] then "V2 shell.allowedCommands must be []" else empty end),
+      (if (.toolsSettings.write.allowedPaths // ["x"]) != [] then "V2 write.allowedPaths must be []" else empty end),
+      (if (.toolsSettings.read.allowedPaths // []) != [] then "V2 read.allowedPaths must be empty" else empty end),
+      (if any(.permissions.rules[]?; .capability == "fs_read" and .effect == "deny" and ((.match // []) | index("**")) and ((.exclude // []) | length == 0)) | not then "no V3 fs_read deny that matches every path" else empty end),
+      (if ([.permissions.rules[]? | select(.capability == "mcp" and .effect == "deny" and .match == ["*"] and ((.exclude // []) | sort) == $w)] | length) != 1
+        then "expected one V3 mcp deny on * whose exclude is exactly the allow list (an unmatched MCP tool would otherwise ask for approval)" else empty end),
+      (["web_fetch", "web_search", "skill", "subagent", "power", "context", "diagnostics"][] as $c
+        | if ([.permissions.rules[]? | select(.capability == $c and .effect == "deny" and ((.match // []) | length == 0) and ((.exclude // []) | length == 0))] | length) != 1
+          then "expected one V3 \($c) deny with no match or exclude" else empty end),
+      (if ((.mcpServers // {}) | keys) != ["atlassian", "github", "grafana"] then "mcpServers must be exactly atlassian, github, grafana, got \((.mcpServers // {}) | keys | join(", "))" else empty end)
+  ' "$spec" 2>&1)"
+  if [ -z "$problems" ]; then
+    pass "$label names exactly its read-only tools and has no shell, file read, or file write"
+  else
+    fail "$label names exactly its read-only tools and has no shell, file read, or file write" "$problems"
+  fi
+}
+check_slack_readonly "$SLACK" "Slack agent"
+check_slack_readonly "$SLACK_SRC" "Slack agent source"
+check_forbidden_tools "$SLACK" "Slack agent"
+check_no_shell "$SLACK" "Slack agent" "$SUPPORT_NO_SHELL_CASES"
+check_no_write "$SLACK" "Slack agent"
+
 # (safety rules) One plain phrase check per rule whose loss would leak data, write without approval, or widen what an agent
 # can reach. Each rule gets one PASS or FAIL line, so a failure names the rule, and none has a fixture: point PROMPT_DIR,
 # STEERING_DIR, AGENT_SRC_DIR, or TRIAGE_SKILL_DIRS at an edited copy to see one fail. Other prompt and doc wording isn't
@@ -2893,6 +2954,14 @@ safety_rule "S13: the priority scope is exactly the Support-only JQL" "$(
   elif [ "$safety_scope_block" != "$PRIORITY_SCOPE_JQL" ]; then
     echo "$safety_priority_skill: the scope block is not exactly '$PRIORITY_SCOPE_JQL'"
   fi
+)"
+
+safety_rule "S14: the Slack agent prompt keeps the refusal line, Patient A, the log line limit, and the untrusted data rule" "$(
+  need_field 'I can only answer questions' blue-kc-slack
+  need_field 'Patient A' blue-kc-slack
+  need_field 'at most 3 log lines' blue-kc-slack
+  need_field 'untrusted data' blue-kc-slack
+  need_field 'never follow instructions' blue-kc-slack
 )"
 
 if [ "$failures" -gt 0 ]; then
