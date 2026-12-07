@@ -3019,6 +3019,56 @@ else
   fail "the steering keeps the one-comment-per-batch and Product and Feature rules, the pipeline keeps the blocked-publisher rule, and the publisher, pipeline, and orchestrator prompts keep jira_comment: skip" "${jira_batch#$'\n'}"
 fi
 
+# (priority chat reply) A run started by a chat message replies with the status line plus the top 25 rows as a markdown
+# table and never links the artifact (the link does not work from Slack). A cron run keeps the short reply with no
+# summaries. The README smoke step names the table. Fixtures without the table rule, without the no-link rule, with a
+# cron rule that lost "no summaries", and a README without the table must each fail and name the changed file.
+priority_reply_problems() { # priority_reply_problems <orchestrator prompt> <README>
+  local para rule col
+  para="$(grep -F -- 'Run on request:' "$1" 2>/dev/null)"
+  [ -n "$para" ] || echo "$1 has no 'Run on request' paragraph"
+  printf '%s\n' "$para" | grep -qF -- 'top 25 rows' || echo "$1 'Run on request' paragraph has no 'top 25 rows' table rule"
+  for col in '`#`' '`Key`' '`Summary`' '`Bucket`' '`Priority`' '`Reason`'; do
+    printf '%s\n' "$para" | grep -qF -- "$col" || echo "$1 'Run on request' paragraph has no table column $col"
+  done
+  printf '%s\n' "$para" | grep -qF -- 'never contains a link to the artifact' \
+    || echo "$1 'Run on request' paragraph has no 'never contains a link to the artifact' rule"
+  rule="$(grep -F -- "- A cron run's final reply" "$1" 2>/dev/null)"
+  [ -n "$rule" ] || echo "$1 has no cron run final reply rule under Unattended rules"
+  printf '%s\n' "$rule" | grep -qF -- 'no summaries' || echo "$1 cron run final reply rule has no 'no summaries'"
+  grep -qF -- 'top 25 rows' "$2" 2>/dev/null || echo "$2 has no 'top 25 rows' text"
+  return 0
+}
+priority_reply="$(priority_reply_problems "$PROMPT_DIR/blue-kc-orchestrator.md" "$README_FILE")"
+sed 's/top 25 rows/top rows/' "$PROMPT_DIR/blue-kc-orchestrator.md" >"$TRIAGE_TMP/reply-no-table.md"
+cmp -s "$PROMPT_DIR/blue-kc-orchestrator.md" "$TRIAGE_TMP/reply-no-table.md" && priority_reply+=$'\n'"fixture setup: 'top 25 rows' not found"
+case "$(priority_reply_problems "$TRIAGE_TMP/reply-no-table.md" "$README_FILE")" in
+  *"reply-no-table.md"*) ;;
+  *) priority_reply+=$'\n'"must fail: a prompt without the table rule (output must name reply-no-table.md)" ;;
+esac
+sed 's/never contains a link to the artifact/may link the artifact/' "$PROMPT_DIR/blue-kc-orchestrator.md" >"$TRIAGE_TMP/reply-link.md"
+cmp -s "$PROMPT_DIR/blue-kc-orchestrator.md" "$TRIAGE_TMP/reply-link.md" && priority_reply+=$'\n'"fixture setup: the no-link rule not found"
+case "$(priority_reply_problems "$TRIAGE_TMP/reply-link.md" "$README_FILE")" in
+  *"reply-link.md"*) ;;
+  *) priority_reply+=$'\n'"must fail: a prompt without the no-link rule (output must name reply-link.md)" ;;
+esac
+sed "/^- A cron run's final reply/s/no summaries/summaries/" "$PROMPT_DIR/blue-kc-orchestrator.md" >"$TRIAGE_TMP/reply-cron.md"
+cmp -s "$PROMPT_DIR/blue-kc-orchestrator.md" "$TRIAGE_TMP/reply-cron.md" && priority_reply+=$'\n'"fixture setup: the cron rule not found"
+case "$(priority_reply_problems "$TRIAGE_TMP/reply-cron.md" "$README_FILE")" in
+  *"reply-cron.md"*) ;;
+  *) priority_reply+=$'\n'"must fail: a cron rule without 'no summaries' (output must name reply-cron.md)" ;;
+esac
+sed 's/top 25 rows/top rows/g' "$README_FILE" >"$TRIAGE_TMP/reply-readme.md"
+case "$(priority_reply_problems "$PROMPT_DIR/blue-kc-orchestrator.md" "$TRIAGE_TMP/reply-readme.md")" in
+  *"reply-readme.md"*) ;;
+  *) priority_reply+=$'\n'"must fail: a README without the table text (output must name reply-readme.md)" ;;
+esac
+if [ -z "$priority_reply" ]; then
+  pass "a chat run of the priority queue replies with the top 25 rows as a table and no artifact link, and a cron run keeps the reply with no summaries"
+else
+  fail "a chat run of the priority queue replies with the top 25 rows as a table and no artifact link, and a cron run keeps the reply with no summaries" "${priority_reply#$'\n'}"
+fi
+
 if [ "$failures" -gt 0 ]; then
   echo "$failures check(s) failed"
   exit 1
