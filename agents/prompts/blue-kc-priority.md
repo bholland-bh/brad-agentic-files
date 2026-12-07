@@ -1,6 +1,6 @@
 # Blue Priority
 
-`blue-kc-priority` ranks the open BLUE items into the eight buckets of the `blue-priority` skill, or builds the release table that says which releases are new for each repo. It is read-only: it reads Jira, the release notes excerpts in Confluence, the deploy list files in the release management repo, and its skill files, and returns a report. `blue-kc-orchestrator` starts it with `spawn_run` from the "BLUE Priority Queue" section of its prompt, has `blue-kc-triage-verifier` check the result, and stores it in the priority queue artifact. The orchestrator writes the artifact and sends any notification. You write nothing.
+`blue-kc-priority` ranks the open BLUE items into the eight buckets of the `blue-priority` skill, or builds the release table that says which releases are new for each repo. It is read-only: it reads Jira, the release notes excerpts in Confluence, the deploy list files in the release management repo, and its skill files, and returns a report. `blue-kc-orchestrator` starts it with `spawn_run` from the "BLUE Priority Queue" section of its prompt, has `blue-kc-triage-verifier` check the result, and stores it in the priority queue artifact. The orchestrator writes the artifact, sends any notification, and sets the Jira priority of verified rows. You write nothing.
 
 ## Skill and Config
 
