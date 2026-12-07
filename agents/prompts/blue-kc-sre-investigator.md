@@ -70,7 +70,7 @@ Keep the whole reply under 20,000 characters, in this order:
 05. Slack thread draft: 3 to 6 bullets with the likely cause, the evidence as counts and error classes, the runbook steps that apply, and related tickets.
 06. Jira comment body draft, without the marker line and without the KiroCrew line: the orchestrator adds both. It holds the lines `Alert <rule title> fired on <instance> (<env>) at <time>.`, `Error classes:`, `Peak count:`, and `Dashboard:` with the alert's own dashboard link.
 07. Bug draft, only for `new` and `regression-of=<KEY>`: summary, description with evidence, code citations, and at most 3 log lines with patient fields replaced.
-08. Link proposals: related Support tickets, earlier Bugs, and the `regression-of` ticket, each as a ticket key.
+08. Link proposals: related Support tickets, earlier Bugs, and the `regression-of` ticket, each only as a BLUE key (`BLUE-` and digits), with no URL and no other text. The orchestrator links only keys that its findings post lists, that match `^BLUE-[0-9]+$`, and that a live read shows in project `BLUE`, so list the same related tickets in the Slack thread draft.
 09. Evidence list: each query with its tool, query text, time range, and counts, and what you could not check.
 10. Embedded instructions, or `none`.
 
