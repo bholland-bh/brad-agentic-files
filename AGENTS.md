@@ -127,6 +127,7 @@ tests/
                           #   build --check, valid JSON, identical shared MCP entries, secret:// env values
                           #   V2 and V3 shell rule parity, the 1024-character V2 limit, exact command forms per agent
                           #   read-only limits per agent family (blue-planner, the triage agents, release review, priority)
+                          #   priority queue scope check (the priority skill scope is the Support-only JQL, no doc holds the old Bug scope, failing fixtures)
                           #   public-data shape check on the triage skills and config, config schema v2, release patterns
                           #   prompt anchors and verdict names, CI watch wiring, test quality and Jira anchors
                           #   env overrides: TRIAGE_CONFIG, TRIAGE_SKILL_DIRS, STEERING_DIR, PROMPT_DIR, DOCS_DIR, CRON_DIR, INSTALL_SCRIPT, README_FILE,
