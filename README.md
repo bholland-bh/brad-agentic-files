@@ -423,7 +423,12 @@ Set up, after the PR merges:
 
 3. In the alerts channel, run `!channel always` and `!channel agent blue-kc-orchestrator`.
 
-4. Wait for one Grafana post, find its `bot_id` in KiroCrew's security events, add it to `slack.trusted_bot_ids` in the KiroCrew config, and restart KiroCrew.
+4. Add the Grafana bot to the trusted bot IDs:
+
+   - Find the bot's `B...` ID. It differs from the app ID (`A...`) and the bot's user ID (`U...`), and the Slack app page doesn't show it. Either wait for one Grafana post and read its `bot_id` in KiroCrew's security events, or call Slack's `users.info` for the bot user and read `user.profile.bot_id` (the documented way, not yet run here; it needs the `users:read` scope, and the bot token stays in the shell and is never pasted into a chat or a file).
+   - In your own terminal, not an agent chat (an agent's shell can't write it), run `kirocrew config set slack.trusted_bot_ids '["<bot id>"]'`.
+   - Run `kirocrew config get slack` and check that `trusted_bot_ids` lists it. The key is hidden while the list is empty, so `kirocrew config get slack.trusted_bot_ids` answers `Unknown key` before it is set.
+   - Restart KiroCrew if the gateway doesn't pick it up.
 
 Smoke tests:
 
@@ -448,7 +453,9 @@ Not in this version:
 - AWS is pending. The read-only AWS server (`aws-pmp-prod`, started with `--read-only`) exposes only documentation and region tools, with no command tool, so the investigator has no AWS server. Queue and CloudWatch metrics come through Grafana. Adding AWS needs a decision by the user on how to allow queue attribute and metric reads without removing `--read-only`.
 - New Relic is a planned follow-up PR: the hosted New Relic MCP server with its API key through `secret://` in the MCP `env`, and its include-tags header limit.
 
-Unverified until the smoke tests: that KiroCrew passes trusted bot posts through and recovers their attachment text in a thread session, that tool approvals run unattended in a Slack thread session for the orchestrator and for a `spawn_run` child, that the thread session keeps the Bug draft until the owner replies hours later (the fallback rebuilds it from the findings post), that a RESOLVED or ignored session can end without a reply, that the Grafana alert rule read tool exists on the managed Grafana, and that `listJiraIssueComments` returns `author.accountId`, `created`, `updateAuthor`, and `isLast`.
+Observed: `kirocrew config set slack.trusted_bot_ids` failed from an agent's shell (a write error, config unchanged) and worked in the user's own terminal.
+
+Unverified until the smoke tests: that KiroCrew needs a restart for the new list, that KiroCrew passes trusted bot posts through and recovers their attachment text in a thread session, that tool approvals run unattended in a Slack thread session for the orchestrator and for a `spawn_run` child, that the thread session keeps the Bug draft until the owner replies hours later (the fallback rebuilds it from the findings post), that a RESOLVED or ignored session can end without a reply, that the Grafana alert rule read tool exists on the managed Grafana, and that `listJiraIssueComments` returns `author.accountId`, `created`, `updateAuthor`, and `isLast`.
 
 ### security scanners
 

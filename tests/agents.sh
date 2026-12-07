@@ -3348,7 +3348,8 @@ sre_anchor_problems() { # sre_anchor_problems <src dir> <prompt dir> <orchestrat
     'A new-issue alert that fires again within 6 hours gets `Repeat of <thread link>`' \
     'A RESOLVED alert for a new issue posts `Resolved at <time>`' 'A second `create` reply in the same thread gets `Already tracked: <KEY>`' \
     'The `failed` row counts toward the `per_hour` limit' 'posts `Investigation failed.` with the owner tag in the thread' \
-    'A related key that is not in the findings post is not linked'; do
+    'A related key that is not in the findings post is not linked' 'kirocrew config set slack.trusted_bot_ids' \
+    '`kirocrew config get slack` and check' 'In your own terminal'; do
     grep -qF -- "$anchor" "$5" 2>/dev/null || echo "$5 has no '$anchor' anchor"
   done
 }
@@ -3454,7 +3455,10 @@ for sre_case in \
   'the second create smoke test|s/A second `create` reply in the same thread gets/A second `create` reply gets/' \
   'the failed row limits text|s/The `failed` row counts toward the `per_hour` limit/The `failed` row counts/' \
   'the failed investigation smoke test|s/posts `Investigation failed.` with the owner tag in the thread/posts a line in the thread/' \
-  'the unlinked related key smoke test|s/A related key that is not in the findings post is not linked/A related key is linked/'; do
+  'the unlinked related key smoke test|s/A related key that is not in the findings post is not linked/A related key is linked/' \
+  'the trusted bot IDs set command|s/kirocrew config set slack.trusted_bot_ids/kirocrew config set slack.trusted_bot_id/' \
+  'the trusted bot IDs check command|s/`kirocrew config get slack` and check/`kirocrew config show` and check/' \
+  'the own terminal rule|s/In your own terminal/In a terminal/'; do
   sed "${sre_case#*|}" "$README_FILE" >"$SRE_TMP/readme.md"
   cmp -s "$SRE_TMP/readme.md" "$README_FILE" \
     && sre_anchors+=$'\n'"void fixture: the expression for ${sre_case%%|*} changed nothing"
