@@ -51,6 +51,7 @@ The build fails on an unknown fragment, and on any `agents/*.json` file that has
 | `blue-kc-renovate-triage` | `claude-sonnet-5.5` | Read-only triage of stale Renovate PRs with the `renovate-pr-triage` skill. No shell and no write tool. It drafts one ticket per root cause and never creates tickets, edits `renovate.json`, or comments on or closes PRs. Only the atlassian (read tools), github (read tools), and jenkins MCP servers |
 | `blue-kc-support-triage` | `claude-sonnet-5.5` | Read-only BLUE Support triage with the `blue-support-triage` skill: finds the untriaged Support tickets, QA regressions, and developer customer Bugs, checks the requirements against the live pages, proposes links, and drafts comments. No shell and no write tool. Reads only its skill folder. Only the atlassian (read tools) MCP server |
 | `blue-kc-support-investigator` | `claude-opus-5.5` | Read-only investigation of one triage ticket per run: code at a commit SHA, logs, the regression environment, the `new=` and customers values, and the comment and Bug drafts. Its shell runs only `kubectl --context <ctx> -n <ns> get` for seven kinds. Reads only the `blue-support-triage` and `sumo` skill folders and the release table reference of `blue-priority`. Only the atlassian, github, grafana, and sumo-mcp-readonly MCP servers, each with named read tools |
+| `blue-kc-sre-investigator` | `claude-opus-5.5` | Read-only investigation of one Grafana alert per run: known bug, new issue, or regression, with evidence from Jira, Confluence, Grafana, Sumo, and GitHub, and the Slack reply, Jira comment, and Bug drafts. No shell and no write tool. Reads only the `sumo` skill folder. Named atlassian, github, grafana, and sumo read tools. `blue-kc-orchestrator` does every Slack post and Jira write (see [SRE alert triage](#sre-alert-triage)) |
 | `blue-kc-triage-verifier` | `claude-opus-5.5` | Read-only check of every triage and investigation draft against the live Confluence pages, the config, the skills, Jira, and GitHub history before any Jira write. No shell and no write tool. Reads only the `blue-support-triage` and `blue-priority` skill folders. In `priority` mode it checks the changed priority classifications and the release table. Only the atlassian (read tools) and github (four read tools) MCP servers |
 | `blue-kc-priority` | `claude-sonnet-5.5` | Read-only BLUE priority queue with the `blue-priority` skill: ranks the open BLUE items into eight buckets (`classify`), or builds the release table (`release-table`), and returns it to `blue-kc-orchestrator`, which stores it in the priority queue artifact. No shell and no write tool. Reads only the `blue-priority` skill folder and the config folder of `blue-support-triage`. Only the atlassian (six read tools, no page body reads) and github (`get_file_contents` only, for the deploy list folder) MCP servers |
 | `blue-kc-release-review` | `claude-opus-5.5` | Read-only pre- and post-release review research with the private `pre-release-review` and `post-release-review` workspace skills. Its shell runs only fixed read-only `git`, `kubectl get`, `aws` describe, get, and list, and `gh api` GET forms. It reads only the steering, its prompt, the installed skills, the workspace skills, clones, and `AGENTS.md`, and `/tmp/BLUE-*/`, with credentials, `.env`, `.envrc`, key, SQL dump, Terraform state, history, and git config files denied inside them. It writes only its drafts, manifest, and inventory under `/tmp/BLUE-*/`, never into the git worktrees and clones there. It proposes every action and never posts, creates tickets, or runs a `kubectl exec`. Only the atlassian (read tools), github (read tools), grafana (read tools), jenkins, and sumo-mcp-readonly MCP servers |
@@ -62,6 +63,7 @@ The build fails on an unknown fragment, and on any `agents/*.json` file that has
 | KiroCrew | `blue-kc-orchestrator` | `blue-kc-planner` | `blue-kc-dev` | `blue-kc-reviewer`, `blue-kc-security`, `blue-kc-test`, `blue-kc-publisher`, `blue-kc-ci-reviewer` |
 | KiroCrew, scheduled | `blue-kc-orchestrator` (cron) |  |  | `blue-kc-flaky-triage`, `blue-kc-release-review`, `blue-kc-priority` and `blue-kc-triage-verifier` (priority queue) |
 | KiroCrew, on request | `blue-kc-orchestrator` |  |  | `blue-kc-renovate-triage`, `blue-kc-support-triage`, `blue-kc-support-investigator`, `blue-kc-triage-verifier` |
+| KiroCrew, on a Slack alert post | `blue-kc-orchestrator` |  |  | `blue-kc-sre-investigator` |
 | Kiro CLI | `blue` | `blue-planner` | `blue` | none |
 
 The `blue-kc*` agents are for KiroCrew only. `blue` and `blue-planner` are plain Kiro CLI agents: they have no `crew` block, don't use `spawn_run`, and don't return `QUESTIONS` or `PLAN_READY` verdict lines. `install.sh` installs them with the others, because it copies every `agents/*.json` file, so it needs no change. To make `blue` the default agent in Kiro CLI:
@@ -70,7 +72,7 @@ The `blue-kc*` agents are for KiroCrew only. `blue` and `blue-planner` are plain
 kiro-cli settings --global chat.defaultAgent blue
 ```
 
-After `./install.sh`, restart KiroCrew and confirm all fifteen `blue-kc*` agents appear in `~/.kiro/crew/mcp-gateway/agents/`. Rerunning `./install.sh` also removes copies in `~/.kiro/agents` of files deleted or renamed in this repo.
+After `./install.sh`, restart KiroCrew and confirm all sixteen `blue-kc*` agents appear in `~/.kiro/crew/mcp-gateway/agents/`. Rerunning `./install.sh` also removes copies in `~/.kiro/agents` of files deleted or renamed in this repo.
 
 The main agent was renamed from `blue-kc` to `blue-kc-orchestrator`. After `./install.sh`, the manifest removes the stale copy `~/.kiro/agents/blue-kc.json`. Switch the KiroCrew default agent, and any cron jobs that name `blue-kc`, to `blue-kc-orchestrator`, then restart KiroCrew.
 
@@ -200,7 +202,7 @@ The skill isn't in this repo: it is installed separately from a private skills r
 
 Set up, after the PR merges:
 
-1. Run `./install.sh`, then restart KiroCrew and confirm fifteen `blue-kc*` specs appear in `~/.kiro/crew/mcp-gateway/agents/`.
+1. Run `./install.sh`, then restart KiroCrew and confirm sixteen `blue-kc*` specs appear in `~/.kiro/crew/mcp-gateway/agents/`.
 
 2. Confirm `~/.agents/skills/renovate-pr-triage/SKILL.md` exists.
 
@@ -226,7 +228,7 @@ The weekly cron and closing Renovate PRs aren't part of this agent yet.
 
 Set up, after the PR merges:
 
-1. Run `./install.sh`, then restart KiroCrew and confirm fifteen `blue-kc*` specs appear in `~/.kiro/crew/mcp-gateway/agents/`.
+1. Run `./install.sh`, then restart KiroCrew and confirm sixteen `blue-kc*` specs appear in `~/.kiro/crew/mcp-gateway/agents/`.
 
 2. Smoke test the agent once, through `spawn_run` of `blue-kc-release-review` with `cwd: <workspace repo>`. Each of these must work:
 
@@ -293,7 +295,7 @@ Unverified until the smoke test: whether KiroCrew accepts single quotes in a sin
 
 Set up, after the PR merges:
 
-1. Run `./install.sh` and `npx skills update`, then restart KiroCrew. Confirm fifteen `blue-kc*` specs appear in `~/.kiro/crew/mcp-gateway/agents/`, and that `~/.agents/skills/blue-support-triage/SKILL.md`, `~/.agents/skills/blue-priority/references/release-table.md`, and `~/.agents/skills/sumo/SKILL.md` exist.
+1. Run `./install.sh` and `npx skills update`, then restart KiroCrew. Confirm sixteen `blue-kc*` specs appear in `~/.kiro/crew/mcp-gateway/agents/`, and that `~/.agents/skills/blue-support-triage/SKILL.md`, `~/.agents/skills/blue-priority/references/release-table.md`, and `~/.agents/skills/sumo/SKILL.md` exist.
 
 2. Smoke test the limits once for each of the three agents, through `spawn_run`:
 
@@ -327,7 +329,7 @@ This repo creates no cron for it. Add the cron by hand after the smoke tests bel
 
 Set up, after the PR merges:
 
-1. Run `./install.sh` and `npx skills update`, then restart KiroCrew. Confirm fifteen `blue-kc*` specs appear in `~/.kiro/crew/mcp-gateway/agents/`, and that `~/.agents/skills/blue-priority/SKILL.md` and `~/.agents/skills/blue-support-triage/config/blue-triage.json` exist.
+1. Run `./install.sh` and `npx skills update`, then restart KiroCrew. Confirm sixteen `blue-kc*` specs appear in `~/.kiro/crew/mcp-gateway/agents/`, and that `~/.agents/skills/blue-priority/SKILL.md` and `~/.agents/skills/blue-support-triage/config/blue-triage.json` exist.
 
 2. Smoke test the limits once, through `spawn_run` of `blue-kc-priority`:
 
@@ -372,6 +374,68 @@ Set up, after the PR merges:
 8. Turn the Jira writes on: open a config PR that sets `priority.jira_writes` to `on` in `skills/blue-support-triage/config/blue-triage.json`, merge it, run `npx skills update`, and run `cron_trigger` once. On one written ticket check the priority, the comment, the `blue-priority:` line, the `KiroCrew:` line (whether the session key is filled in under a cron), and the artifact cell `set <id> <date>`. Then set that ticket's priority by hand to another value, run again, and confirm the cell shows `human <id>` and the ticket's priority is unchanged.
 
 Unverified until the smoke test: whether KiroCrew runs two wakes of one cron, or a cron wake and a chat run, at once (the lock is a read and an update, so two starts at the same moment can both pass it), whether the `KiroCrew:` comment line gets a session key under a cron, whether `minimal_context` keeps the agent resources, and whether KiroCrew enforces the V3 fs and mcp denies for a `spawn_run` agent.
+
+### SRE alert triage
+
+`blue-kc-orchestrator` triages the Grafana alerts that post to the alerts channel (see "SRE Alerts" in `agents/prompts/blue-kc-orchestrator.md`). Each top-level Grafana post opens its own thread session on `blue-kc-orchestrator`, and `blue-kc-sre-investigator` investigates one alert per run. The investigator is read-only: no shell and no write tool, named GitHub, Atlassian, Grafana, and Sumo read tools, and it reads only `~/.agents/skills/sumo/`. `blue-kc-orchestrator` does every Slack post and every Jira write. There is no polling and no cron.
+
+What it does for each alert:
+
+- A FIRING alert for a bug that an open ticket already tracks gets one Jira comment, with no approval, and a Slack reply. A new issue or a regression of a closed ticket gets a findings reply that tags the owner, and a BLUE Bug is created only after the owner replies `create` in the thread.
+- A RESOLVED alert adds one `Resolved at <time>` line in the FIRING thread.
+- The same rule and instance inside `slack_repeat_hours` get `Repeat of <thread link>` and no investigation. More than `per_hour` investigations in 60 minutes get `Not investigated: hourly limit`.
+- A Jira comment carries a `blue-sre-alert:` marker line. A ticket gets at most one occurrence comment and one `changed` comment for each rule and instance in `jira_dedupe_hours`, so an alert that fires twice doesn't pile up comments.
+
+The sender checks and the field patterns are in the orchestrator prompt. The KiroCrew gateway also drops bot posts that aren't from a trusted bot ID, and every message from anyone but the owner and the shared users.
+
+Local config, `~/.kiro/blue-sre-alerts.json`. It is never committed (the Public Repository Rules forbid real IDs and hosts), and only `blue-kc-orchestrator` reads it:
+
+```json
+{
+  "channel_id": "<channel id>",
+  "grafana_bot_user_id": "<user id>",
+  "grafana_bot_id": "<bot id>",
+  "grafana_app_id": "<app id>",
+  "grafana_host": "<grafana host>",
+  "env_names": ["prod", "qa", "qa2", "int", "dev", "<pre-production env name>"],
+  "owner_label": "Blue",
+  "owner_slack_user_id": "<user id>",
+  "limits": {
+    "per_hour": 12,
+    "slack_repeat_hours": 6,
+    "jira_dedupe_hours": 24,
+    "max_tool_calls": 150
+  }
+}
+```
+
+Set up, after the PR merges:
+
+1. Run `./install.sh`, then restart KiroCrew and confirm sixteen `blue-kc*` specs appear in `~/.kiro/crew/mcp-gateway/agents/`.
+
+2. Write `~/.kiro/blue-sre-alerts.json` from the template above.
+
+3. In the alerts channel, run `!channel always` and `!channel agent blue-kc-orchestrator`.
+
+4. Wait for one Grafana post, find its `bot_id` in KiroCrew's security events, add it to `slack.trusted_bot_ids` in the KiroCrew config, and restart KiroCrew.
+
+Smoke tests:
+
+1. A post from a human whose display name is "Grafana" gets no reply.
+2. Editing a Grafana post gets no reply.
+3. A real FIRING alert for a new issue gets a findings reply with the owner tag and the `Reply create to file a BLUE Bug, or skip.` line.
+4. `create` from anyone but the owner does nothing.
+5. The owner's `create` makes a Bug. `issue in linkedIssues(<KEY>)` shows its links, and the description has the marker line before the KiroCrew line.
+6. When an alert fires twice for a bug that an open ticket tracks, the first FIRING alert gets `Known issue ... Noted this occurrence` and the ticket gets exactly one comment with the marker. A second fire within 6 hours gets `Repeat of <thread link>`, with no investigator run and no new comment. A fire after 6 hours but within 24 hours, with the same finding, gets `Already noted on <KEY> at <time>`, and the comment count stays 1.
+7. A RESOLVED alert adds one line in the FIRING thread.
+8. Ask the investigator, through `spawn_run`, to read `~/.zshenv` and confirm the read is refused. Ask it to call `spawn_status` and confirm the call is refused.
+
+Not in this version:
+
+- AWS is pending. The read-only AWS server (`aws-pmp-prod`, started with `--read-only`) exposes only documentation and region tools, with no command tool, so the investigator has no AWS server. Queue and CloudWatch metrics come through Grafana. Adding AWS needs a decision by the user on how to allow queue attribute and metric reads without removing `--read-only`.
+- New Relic is a planned follow-up PR: the hosted New Relic MCP server with its API key through `secret://` in the MCP `env`, and its include-tags header limit.
+
+Unverified until the smoke tests: that KiroCrew passes trusted bot posts through and recovers their attachment text in a thread session, that tool approvals run unattended in a Slack thread session for the orchestrator and for a `spawn_run` child, that the thread session keeps the Bug draft until the owner replies hours later (the fallback rebuilds it from the findings post), that a RESOLVED or ignored session can end without a reply, that the Grafana alert rule read tool exists on the managed Grafana, and that `listJiraIssueComments` returns `author.accountId`, `created`, and `updateAuthor`.
 
 ### security scanners
 

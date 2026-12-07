@@ -78,6 +78,7 @@ agents/                   # Kiro agent configs, generated from agents/src/ and c
   blue-kc-support-investigator.json # read-only investigation of one ticket per run; shell only `kubectl --context <ctx> -n <ns> get`
   blue-kc-triage-verifier.json # read-only check of every triage and priority draft before any Jira write; no shell, no write tool
   blue-kc-priority.json   # read-only BLUE priority queue (classify or release-table); no shell, no write tool; `blue-kc-orchestrator` stores its report
+  blue-kc-sre-investigator.json # read-only investigation of one Grafana alert per run; no shell, no write tool; reads only the sumo skill folder; `blue-kc-orchestrator` does every Slack post and Jira write
   prompts/                # prompt files, copied into ~/.kiro/prompts
     blue-kc-pipeline.md   # blue-kc-orchestrator delegation pipeline, verdicts, and fix-loop rules
     blue-kc-orchestrator.md            # blue-kc-orchestrator entrypoint rules and handoff table
@@ -94,11 +95,12 @@ agents/                   # Kiro agent configs, generated from agents/src/ and c
     blue-kc-support-investigator.md # blue-kc-support-investigator inputs, cluster forms, new value, drafts, INVESTIGATION_* verdict
     blue-kc-triage-verifier.md # blue-kc-triage-verifier checks, item table, TRIAGE_VERIFIED/TRIAGE_REJECTED/VERIFY_FAILED verdict, and the priority mode with PRIORITY_VERIFIED/PRIORITY_REJECTED
     blue-kc-priority.md   # blue-kc-priority inputs, classify and release-table steps, report, PRIORITY_REPORT_READY/PRIORITY_REPORT_FAILED verdict
+    blue-kc-sre-investigator.md # blue-kc-sre-investigator inputs, steps, report, ALERT_INVESTIGATION_READY/ALERT_INVESTIGATION_FAILED verdict
 docs/
-  agent-flow.md           # flow charts of the blue-kc-orchestrator pipeline
+  agent-flow.md           # flow charts of the blue-kc-orchestrator pipeline and the support, priority, and SRE alert flows
   agent-design.md         # why the specs are built this way: V2 and V3 rules, shared MCP entries, publisher rules
 steering/                 # Kiro steering files, copied into ~/.kiro/steering
-  blue-jira.md            # BLUE Jira ticket workflow and field rules
+  blue-jira.md            # BLUE Jira ticket workflow and field rules, Jira comment lines, and the SRE alert marker
   coderabbit.md           # CodeRabbit review threads: who finds, fixes, dismisses, and replies
   git.md                  # branch base and staying up to date with main
   public-repo.md          # check commits and PR text against a repo's Public Repository Rules
@@ -129,6 +131,7 @@ tests/
                           #   prompt anchors and verdict names, CI watch wiring, test quality and Jira anchors
                           #   env overrides: TRIAGE_CONFIG, TRIAGE_SKILL_DIRS, STEERING_DIR, PROMPT_DIR, DOCS_DIR, CRON_DIR, INSTALL_SCRIPT, README_FILE,
                           #   AGENT_SRC_DIR, BLUE_SPEC, MISE_TOML, PRECOMMIT_CONFIG, PYTHON_VERSION_FILE
+                          #   SRE alert investigator: no shell, shared grafana and sumo entries, no Slack ID or host shape, prompt anchors, limits equal the README example
 install.sh                # steering, agent, and prompt copy installer (no symlinks)
 README.md                 # setup for steering, agents, env vars, skills, and dev tools
 mise.toml / mise.lock     # dev tool pins, the uv and Python settings, and the unit and test tasks
@@ -225,7 +228,7 @@ npx skills update
 - `skills/blue-support-triage/config/blue-triage.json` is anonymized under the Public Repository Rules. Keep every ID and UUID exactly as Jira and Confluence hold it, store people only as `<Role> <Letter>` aliases with their account IDs, and never store the mapping from an alias to a person anywhere (file, comment, commit message, test, or PR text). Customer names are allowed in the Jira text the triage agents write, never in this repo. A config change reaches the agents only after merge plus `npx skills update`.
 - `/mcp add`, `/mcp remove`, and Kiro upgrades write to the active agent file, which is a copy of the file in `agents/`. Copy useful changes back into `agents/src/` and run `agents/build.sh` before the next `./install.sh` overwrites them, then review `git diff` for literal hostnames and tokens.
 - Kiro expands `${VAR}` only in MCP `env` and `headers` values, not in `url` or `args`. That's why ScaleOps runs through an `sh -c` wrapper around `mcp-remote`.
-- The `atlassian`, `github`, and `aws-knowledge` MCP entries must stay byte-identical in every agent that lists them (`blue-kc-test` has none). Each lives once in `agents/src/fragments/mcp/`, pulled in with `{"$include": "mcp/<server>"}`. Reasons: [docs/agent-design.md](docs/agent-design.md#identical-atlassian-github-and-aws-knowledge-entries).
+- The `atlassian`, `github`, and `aws-knowledge` MCP entries (and `grafana` and `sumo-mcp-readonly`) must stay byte-identical in every agent that lists them (`blue-kc-test` has none). Each lives once in `agents/src/fragments/mcp/`, pulled in with `{"$include": "mcp/<server>"}`. Reasons: [docs/agent-design.md](docs/agent-design.md#identical-atlassian-github-and-aws-knowledge-entries).
 - The `flaky-tests` script reads `CODECOV_API_TOKEN` from the shell environment (the vault resolves `secret://` only in MCP `env`), uses the standard library only, and keeps its PEP 723 block (`requires-python = ">=3.12"`, `dependencies = []`). The agent runs it with `uv run --no-config --script`, and `spawn_run` needs uv on its PATH (`mise use -g uv@latest`). Details: [docs/agent-design.md](docs/agent-design.md#blue-kc-flaky-triage).
 - `crons/ci_watch.py` is installed by `install.sh` into `~/.kiro/crew/crons`: edit the repo copy, never the installed one. It uses only the standard library plus `kiro_crew.cron_script`, runs on KiroCrew's bundled Python 3.12 (never `uv run`), and every exit path must raise `Done` with a message that ends with the act line. Design: [docs/agent-design.md](docs/agent-design.md#ci-watch-cron).
 - `blue-kc-renovate-triage` uses the `renovate-pr-triage` skill, installed separately from a private skills repo and not in this repo. Don't copy its content here, and use placeholders (`<owner>`, `<app>`, `<repo>`, `<package>`) instead of real org, app, repo, or package names. The agent has no shell.
@@ -241,3 +244,4 @@ npx skills update
 - V3 shell, web, and MCP patterns treat `*` as the only wildcard (see the [Kiro permissions docs](https://kiro.dev/docs/permissions)), so `?` and `[` are literal in V3 rules and the V2 regexes are the real gate. Details and the post-install smoke test: [docs/agent-design.md](docs/agent-design.md#v3-wildcards).
 - `blue-kc-reviewer` may run the CodeRabbit CLI (`coderabbit review --agent`, `coderabbit auth status`), which uploads the diff to CodeRabbit. Its V2 regex allows only fixed review flags (not `--config`, `-c`, or `--api-key`), and a V3 deny backs it up. Login and logout aren't allowed. Details: [docs/agent-design.md](docs/agent-design.md#blue-kc-reviewer-and-the-coderabbit-cli).
 - KiroCrew keeps its own generated copies of agent specs in `~/.kiro/crew/mcp-gateway/agents/` and appears to regenerate them at startup (unconfirmed). Restart KiroCrew after changing agents.
+- `blue-kc-sre-investigator` is read-only (no shell, no write tool, reads only `~/.agents/skills/sumo/**`), and `blue-kc-orchestrator` does every Slack post and Jira write in its "SRE Alerts" section. The local config `~/.kiro/blue-sre-alerts.json` holds the real channel, bot, app, and owner IDs and the Grafana host: never commit it, and keep every ID, host, and channel name out of files, tests, commit messages, and PR text (use `<channel id>`, `<user id>`, `<grafana host>`, `<rule uid>`, `<instance>`, and synthetic fixtures). A known-bug Jira comment is deduped by its `blue-sre-alert:` marker line (author and `updateAuthor` checked, 24 hours from `created`), and creating a ticket needs the owner's `create` reply in the alert thread. The investigator has no AWS server because `aws-pmp-prod` runs with `--read-only`: never remove that flag from its fragment. Details: [docs/agent-design.md](docs/agent-design.md#blue-kc-sre-investigator).
