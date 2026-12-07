@@ -48,7 +48,7 @@ Comments (`<n>a`):
 - A `requirements-missing` comment follows the shape of the page's failed-ticket template.
 - The marker line has exactly the form in the skill's "Marker line", the date from `date`, a `new=` and `customers=` value that match the evidence, and the marker kind that matches the outcome (`requirements-missing`, `investigated`, `bug-filed` only with a `<n>c`, `needs-human` for `NEEDS_HUMAN`).
 - The marker line is second to last, and the KiroCrew line (`KiroCrew: chat <session_key>; runs ...`) is last.
-- The ticket is untriaged by the marker author check in the skill's "Marker line": every marker the draft passes over fails the check, or is a `requirements-missing` marker followed by a change from someone else. Use `atlassianUserInfo` for the account the agents post with. The check covers the comment's `updateAuthor` too, when `listJiraIssueComments` returns it.
+- The ticket is untriaged by the marker author check in the skill's "Marker line" (the author and, when returned, the `updateAuthor`, with `atlassianUserInfo` as the posting account): every marker the draft passes over fails the check, or is a `requirements-missing` marker followed by a change from someone else.
 - At most one `Customers affected:` line, with at most 10 identifiers.
 
 Links (`<n>b`):
@@ -101,7 +101,7 @@ Steps:
 
 Classification checks:
 
-- The cited marker passes the marker author check in the triage skill's "Marker line": the author account ID of its comment is the account ID from step 1, an `account_id` in `people[]`, or a `groups.blue` member by the JQL there. When `listJiraIssueComments` returns an `updateAuthor` for that comment, it must equal the author or pass the same check. A row that counts a marker from any other author or editor is rejected. When no `updateAuthor` is returned, the check covers the author only: an edit by another person with the Edit All Comments permission is an unverified residual risk.
+- The cited marker passes the marker author check in the triage skill's "Marker line", for its comment's author and, when returned, its `updateAuthor`, with the account ID from step 1 as the posting account. A row that counts a marker from any other author or editor is rejected.
 - The bucket follows from the cited facts by the first-match order in "Buckets": a customer item in production, NEW only from a counting marker that says `new=yes`, the customer count or class, the reporter account ID against `people[]`, the group membership, and the reporter precedence (a `lead` or `product` role over `groups.qa`, which is over `groups.dev`).
 - Buckets 5 and 6 only for a reporter whose account ID is in `people[]` with the role `lead` (bucket 5) or `product` (bucket 6).
 - Whole table: the key list equals the scope result of step 2, no key appears twice in the key list or among the rows, and every row's key is in the key list. Report a failure against the item `table`, not against one row. The orchestrator sorts the ranking itself, so check the sort keys instead: each changed row's `priority` and `created` date match the live issue, with `created` compared with the date of Jira's `created` timestamp in that timestamp's own offset.
