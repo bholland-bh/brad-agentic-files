@@ -3019,6 +3019,123 @@ else
   fail "the steering keeps the one-comment-per-batch and Product and Feature rules, the pipeline keeps the blocked-publisher rule, and the publisher, pipeline, and orchestrator prompts keep jira_comment: skip" "${jira_batch#$'\n'}"
 fi
 
+# (priority chat reply) A run started by a chat message replies with the status line plus the top 25 rows as a markdown
+# table and never links the artifact (the link does not work from Slack). A cron run keeps the short reply with no
+# summaries. The README smoke step names the table. Fixtures without the table rule, without the no-link rule, with a
+# cron rule that lost "no summaries", a prompt with the status line last or without the no evidence or detail cell, angle bracket,
+# or customer statement rules or the failure reply `stale since` rule, a README without the table, status-first, or Slack
+# render text, and a docs/agent-flow.md that says the chat reply holds only the status must each fail and name the changed file.
+priority_reply_problems() { # priority_reply_problems <orchestrator prompt> <README> [docs dir, default $DOCS_DIR]
+  local para rule col flow="${3:-$DOCS_DIR}/agent-flow.md"
+  para="$(grep -F -- 'Run on request:' "$1" 2>/dev/null)"
+  [ -n "$para" ] || echo "$1 has no 'Run on request' paragraph"
+  printf '%s\n' "$para" | grep -qF -- 'top 25 rows' || echo "$1 'Run on request' paragraph has no 'top 25 rows' table rule"
+  for col in '`#`' '`Key`' '`Summary`' '`Bucket`' '`Priority`' '`Reason`'; do
+    printf '%s\n' "$para" | grep -qF -- "$col" || echo "$1 'Run on request' paragraph has no table column $col"
+  done
+  printf '%s\n' "$para" | grep -qF -- 'never contains a link to the artifact' \
+    || echo "$1 'Run on request' paragraph has no 'never contains a link to the artifact' rule"
+  printf '%s\n' "$para" | grep -qF -- 'Start the reply with the same status line' \
+    || echo "$1 'Run on request' paragraph has no 'Start the reply with the same status line' order rule"
+  printf '%s\n' "$para" | grep -qF -- 'no `evidence` or `detail` cell' \
+    || echo "$1 'Run on request' paragraph has no 'no \`evidence\` or \`detail\` cell' rule"
+  printf '%s\n' "$para" | grep -qF -- 'each `<` and `>` with a space' \
+    || echo "$1 'Run on request' paragraph has no 'each \`<\` and \`>\` with a space' rule"
+  printf '%s\n' "$para" | grep -qF -- 'A Summary cell may name a customer' \
+    || echo "$1 'Run on request' paragraph has no 'A Summary cell may name a customer' statement"
+  printf '%s\n' "$para" | grep -qF -- 'marked `stale since <t>`' \
+    || echo "$1 'Run on request' paragraph has no 'marked \`stale since <t>\`' failure reply rule"
+  if grep -qF -- 'Its reply holds only the status' "$flow" 2>/dev/null; then
+    echo "$flow still says 'Its reply holds only the status' for a chat run"
+  fi
+  rule="$(grep -F -- "- A cron run's final reply" "$1" 2>/dev/null)"
+  [ -n "$rule" ] || echo "$1 has no cron run final reply rule under Unattended rules"
+  printf '%s\n' "$rule" | grep -qF -- 'no summaries' || echo "$1 cron run final reply rule has no 'no summaries'"
+  for rule in 'top 25 rows' 'starts with the status line' 'that Slack renders the table'; do
+    grep -qF -- "$rule" "$2" 2>/dev/null || echo "$2 has no '$rule' text"
+  done
+  return 0
+}
+priority_reply="$(priority_reply_problems "$PROMPT_DIR/blue-kc-orchestrator.md" "$README_FILE")"
+sed 's/top 25 rows/top rows/' "$PROMPT_DIR/blue-kc-orchestrator.md" >"$TRIAGE_TMP/reply-no-table.md"
+cmp -s "$PROMPT_DIR/blue-kc-orchestrator.md" "$TRIAGE_TMP/reply-no-table.md" && priority_reply+=$'\n'"fixture setup: 'top 25 rows' not found"
+case "$(priority_reply_problems "$TRIAGE_TMP/reply-no-table.md" "$README_FILE")" in
+  *"reply-no-table.md"*) ;;
+  *) priority_reply+=$'\n'"must fail: a prompt without the table rule (output must name reply-no-table.md)" ;;
+esac
+sed 's/never contains a link to the artifact/may link the artifact/' "$PROMPT_DIR/blue-kc-orchestrator.md" >"$TRIAGE_TMP/reply-link.md"
+cmp -s "$PROMPT_DIR/blue-kc-orchestrator.md" "$TRIAGE_TMP/reply-link.md" && priority_reply+=$'\n'"fixture setup: the no-link rule not found"
+case "$(priority_reply_problems "$TRIAGE_TMP/reply-link.md" "$README_FILE")" in
+  *"reply-link.md"*) ;;
+  *) priority_reply+=$'\n'"must fail: a prompt without the no-link rule (output must name reply-link.md)" ;;
+esac
+sed "/^- A cron run's final reply/s/no summaries/summaries/" "$PROMPT_DIR/blue-kc-orchestrator.md" >"$TRIAGE_TMP/reply-cron.md"
+cmp -s "$PROMPT_DIR/blue-kc-orchestrator.md" "$TRIAGE_TMP/reply-cron.md" && priority_reply+=$'\n'"fixture setup: the cron rule not found"
+case "$(priority_reply_problems "$TRIAGE_TMP/reply-cron.md" "$README_FILE")" in
+  *"reply-cron.md"*) ;;
+  *) priority_reply+=$'\n'"must fail: a cron rule without 'no summaries' (output must name reply-cron.md)" ;;
+esac
+sed 's/Start the reply with the same status line/End the reply with the same status line/' "$PROMPT_DIR/blue-kc-orchestrator.md" >"$TRIAGE_TMP/reply-order.md"
+cmp -s "$PROMPT_DIR/blue-kc-orchestrator.md" "$TRIAGE_TMP/reply-order.md" && priority_reply+=$'\n'"fixture setup: the status-first rule not found"
+case "$(priority_reply_problems "$TRIAGE_TMP/reply-order.md" "$README_FILE")" in
+  *"reply-order.md"*) ;;
+  *) priority_reply+=$'\n'"must fail: a prompt with the status line last (output must name reply-order.md)" ;;
+esac
+sed 's/no `evidence` or `detail` cell/an `evidence` cell/' "$PROMPT_DIR/blue-kc-orchestrator.md" >"$TRIAGE_TMP/reply-evidence.md"
+cmp -s "$PROMPT_DIR/blue-kc-orchestrator.md" "$TRIAGE_TMP/reply-evidence.md" && priority_reply+=$'\n'"fixture setup: the no-evidence-cell rule not found"
+case "$(priority_reply_problems "$TRIAGE_TMP/reply-evidence.md" "$README_FILE")" in
+  *"reply-evidence.md"*) ;;
+  *) priority_reply+=$'\n'"must fail: a prompt without the no evidence or detail cell rule (output must name reply-evidence.md)" ;;
+esac
+sed 's/each `<` and `>` with a space/each angle bracket as is/' "$PROMPT_DIR/blue-kc-orchestrator.md" >"$TRIAGE_TMP/reply-angle.md"
+cmp -s "$PROMPT_DIR/blue-kc-orchestrator.md" "$TRIAGE_TMP/reply-angle.md" && priority_reply+=$'\n'"fixture setup: the angle bracket rule not found"
+case "$(priority_reply_problems "$TRIAGE_TMP/reply-angle.md" "$README_FILE")" in
+  *"reply-angle.md"*) ;;
+  *) priority_reply+=$'\n'"must fail: a prompt without the angle bracket rule (output must name reply-angle.md)" ;;
+esac
+sed 's/A Summary cell may name a customer/A Summary cell never names a customer/' "$PROMPT_DIR/blue-kc-orchestrator.md" >"$TRIAGE_TMP/reply-customer.md"
+cmp -s "$PROMPT_DIR/blue-kc-orchestrator.md" "$TRIAGE_TMP/reply-customer.md" && priority_reply+=$'\n'"fixture setup: the customer statement not found"
+case "$(priority_reply_problems "$TRIAGE_TMP/reply-customer.md" "$README_FILE")" in
+  *"reply-customer.md"*) ;;
+  *) priority_reply+=$'\n'"must fail: a prompt that hides the customer name statement (output must name reply-customer.md)" ;;
+esac
+sed 's/top 25 rows/top rows/g' "$README_FILE" >"$TRIAGE_TMP/reply-readme.md"
+cmp -s "$README_FILE" "$TRIAGE_TMP/reply-readme.md" && priority_reply+=$'\n'"fixture setup: the README 'top 25 rows' text not found"
+case "$(priority_reply_problems "$PROMPT_DIR/blue-kc-orchestrator.md" "$TRIAGE_TMP/reply-readme.md")" in
+  *"reply-readme.md"*) ;;
+  *) priority_reply+=$'\n'"must fail: a README without the table text (output must name reply-readme.md)" ;;
+esac
+sed 's/starts with the status line/holds the status line/' "$README_FILE" >"$TRIAGE_TMP/reply-readme-order.md"
+cmp -s "$README_FILE" "$TRIAGE_TMP/reply-readme-order.md" && priority_reply+=$'\n'"fixture setup: the README status-first text not found"
+case "$(priority_reply_problems "$PROMPT_DIR/blue-kc-orchestrator.md" "$TRIAGE_TMP/reply-readme-order.md")" in
+  *"reply-readme-order.md"*) ;;
+  *) priority_reply+=$'\n'"must fail: a README without the status-first text (output must name reply-readme-order.md)" ;;
+esac
+sed 's/that Slack renders the table/that the table is fine/' "$README_FILE" >"$TRIAGE_TMP/reply-readme-render.md"
+cmp -s "$README_FILE" "$TRIAGE_TMP/reply-readme-render.md" && priority_reply+=$'\n'"fixture setup: the README render text not found"
+case "$(priority_reply_problems "$PROMPT_DIR/blue-kc-orchestrator.md" "$TRIAGE_TMP/reply-readme-render.md")" in
+  *"reply-readme-render.md"*) ;;
+  *) priority_reply+=$'\n'"must fail: a README without the Slack render step (output must name reply-readme-render.md)" ;;
+esac
+sed 's/marked `stale since <t>`/marked stale/' "$PROMPT_DIR/blue-kc-orchestrator.md" >"$TRIAGE_TMP/reply-stale.md"
+cmp -s "$PROMPT_DIR/blue-kc-orchestrator.md" "$TRIAGE_TMP/reply-stale.md" && priority_reply+=$'\n'"fixture setup: the failure reply stale rule not found"
+case "$(priority_reply_problems "$TRIAGE_TMP/reply-stale.md" "$README_FILE")" in
+  *"reply-stale.md"*) ;;
+  *) priority_reply+=$'\n'"must fail: a prompt without the failure reply stale rule (output must name reply-stale.md)" ;;
+esac
+mkdir -p "$TRIAGE_TMP/reply-docs"
+sed 's/Its reply holds the status line first/Its reply holds only the status/' "$DOCS_DIR/agent-flow.md" >"$TRIAGE_TMP/reply-docs/agent-flow.md"
+cmp -s "$DOCS_DIR/agent-flow.md" "$TRIAGE_TMP/reply-docs/agent-flow.md" && priority_reply+=$'\n'"fixture setup: the docs chat reply text not found"
+case "$(priority_reply_problems "$PROMPT_DIR/blue-kc-orchestrator.md" "$README_FILE" "$TRIAGE_TMP/reply-docs")" in
+  *"reply-docs/agent-flow.md"*) ;;
+  *) priority_reply+=$'\n'"must fail: a docs flow chart that says the chat reply holds only the status (output must name reply-docs/agent-flow.md)" ;;
+esac
+if [ -z "$priority_reply" ]; then
+  pass "a chat run of the priority queue replies with the top 25 rows as a table and no artifact link, and a cron run keeps the reply with no summaries"
+else
+  fail "a chat run of the priority queue replies with the top 25 rows as a table and no artifact link, and a cron run keeps the reply with no summaries" "${priority_reply#$'\n'}"
+fi
+
 if [ "$failures" -gt 0 ]; then
   echo "$failures check(s) failed"
   exit 1
