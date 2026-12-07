@@ -2355,7 +2355,11 @@ fi
 # no prompt or doc names a removed monitor tool, install.sh installs crons, and the script exists.
 # PROMPT_DIR, DOCS_DIR, CRON_DIR and INSTALL_SCRIPT (defaults agents/prompts, docs, crons, install.sh) let the
 # check run on a mutated copy.
+# STEERING_DIR (default steering) and README_FILE (default README.md) are read by later checks and the safety rules, and let
+# them run on a mutated copy too.
 DOCS_DIR="${DOCS_DIR:-docs}"
+STEERING_DIR="${STEERING_DIR:-steering}"
+README_FILE="${README_FILE:-README.md}"
 CRON_DIR="${CRON_DIR:-crons}"
 INSTALL_SCRIPT="${INSTALL_SCRIPT:-install.sh}"
 ci_watch_problems=""
@@ -2392,72 +2396,13 @@ else
   fail "no /usr/bin/python3 in $MISE_TOML, $PRECOMMIT_CONFIG or $AGENT_SRC_DIR, and $PYTHON_VERSION_FILE exists" "${system_python_problems%$'\n'}"
 fi
 
-# The test quality rules must stay wired together: the steering sections, and the dev, reviewer, and pipeline anchors that point at them.
-# STEERING_DIR (default steering) lets the check run on a mutated copy, like AGENT_SRC_DIR and PROMPT_DIR.
-STEERING_DIR="${STEERING_DIR:-steering}"
-missing_quality=""
-for heading in "## Test Quality" "## Mutation Check"; do
-  grep -qxF "$heading" "$STEERING_DIR/tests.md" 2>/dev/null \
-    || missing_quality+="$STEERING_DIR/tests.md has no '$heading' heading"$'\n'
-done
-grep -qF "Mutation Check" "$PROMPT_DIR/blue-kc-dev.md" 2>/dev/null \
-  || missing_quality+="$PROMPT_DIR/blue-kc-dev.md has no 'Mutation Check' anchor"$'\n'
-for anchor in 'not checked (cap)' 'not checked (no mutable code)' 'only when the round made 5 mutants' '--untracked-files=no'; do
-  grep -qF -- "$anchor" "$STEERING_DIR/tests.md" 2>/dev/null \
-    || missing_quality+="$STEERING_DIR/tests.md has no '$anchor' anchor"$'\n'
-done
-grep -qF -- '--untracked-files=no' "$PROMPT_DIR/blue-kc-dev.md" 2>/dev/null \
-  || missing_quality+="$PROMPT_DIR/blue-kc-dev.md has no '--untracked-files=no' anchor"$'\n'
-for anchor in "Test Quality" "Mutation Check" 'not checked (cap)' 'not checked (no mutable code)' 'only when the round made 5 mutants'; do
-  grep -qF -- "$anchor" "$PROMPT_DIR/blue-kc-reviewer.md" 2>/dev/null \
-    || missing_quality+="$PROMPT_DIR/blue-kc-reviewer.md has no '$anchor' anchor"$'\n'
-done
-grep -qF "mutation check table" "$PROMPT_DIR/blue-kc-pipeline.md" 2>/dev/null \
-  || missing_quality+="$PROMPT_DIR/blue-kc-pipeline.md has no 'mutation check table' anchor"$'\n'
-# An entry is file:line, the line's code text, and the reason, and approval attaches to the code text, not the number, so the
-# 'code text' anchor must stay in every file that writes, checks, matches, or publishes an entry.
-for file in "$STEERING_DIR/tests.md" "$PROMPT_DIR/blue-kc-dev.md" "$PROMPT_DIR/blue-kc-test.md" "$PROMPT_DIR/blue-kc-pipeline.md" "$PROMPT_DIR/blue-kc-reviewer.md" "$PROMPT_DIR/blue-kc-publisher.md" "$PROMPT_DIR/blue-kc-ci-reviewer.md"; do
-  for anchor in "Uncoverable lines" "code text"; do
-    grep -qF -- "$anchor" "$file" 2>/dev/null \
-      || missing_quality+="$file has no '$anchor' anchor"$'\n'
-  done
-done
-# Only lines the user approved are left out of the coverage requirement: the stages that apply that rule must say so.
-for file in "$STEERING_DIR/tests.md" "$PROMPT_DIR/blue-kc-pipeline.md" "$PROMPT_DIR/blue-kc-test.md" "$PROMPT_DIR/blue-kc-ci-reviewer.md" "$PROMPT_DIR/blue-kc-publisher.md"; do
-  grep -qF -- "approved by the user" "$file" 2>/dev/null \
-    || missing_quality+="$file has no 'approved by the user' anchor"$'\n'
-done
-if [ -z "$missing_quality" ]; then
-  pass "test quality rules are wired into steering, dev, reviewer, and pipeline"
-else
-  fail "test quality rules are wired into steering, dev, reviewer, and pipeline" "${missing_quality%$'\n'}"
-fi
-
-# Planner questions are shown as clickable cards: the planner prompt names the question fields, and the pipeline names the tool and the fallback.
-planner_question_problems=""
-for anchor in 'badge' '2 to 6 answer choices' '(recommended)' 'at most 10 questions' 'cards of up to 4' 'the 10 that block you most' 'Never add a "custom answer"'; do
-  grep -qF -- "$anchor" "$PROMPT_DIR/blue-kc-planner.md" 2>/dev/null \
-    || planner_question_problems+="$PROMPT_DIR/blue-kc-planner.md has no '$anchor' anchor"$'\n'
-done
-for anchor in '`ask_question`' '[OPTIONS:' 'multiSelect' 'free-text field' '`header`' '`options[].label`' '`options[].description`' 'Keep the `(recommended)` mark' 'Show at most 10 questions per round' 'cards of up to 4 questions' 'replied in chat' "read that message as the answer and don't ask again"; do
-  grep -qF -- "$anchor" "$PROMPT_DIR/blue-kc-pipeline.md" 2>/dev/null \
-    || planner_question_problems+="$PROMPT_DIR/blue-kc-pipeline.md has no '$anchor' anchor"$'\n'
-done
-grep -qF -- 'Planner Questions' "$PROMPT_DIR/blue-kc-orchestrator.md" 2>/dev/null \
-  || planner_question_problems+="$PROMPT_DIR/blue-kc-orchestrator.md has no 'Planner Questions' pointer"$'\n'
-if [ -z "$planner_question_problems" ]; then
-  pass "planner questions are wired as question cards: planner format, pipeline ask_question and [OPTIONS: fallback, orchestrator pointer"
-else
-  fail "planner questions are wired as question cards: planner format, pipeline ask_question and [OPTIONS: fallback, orchestrator pointer" "${planner_question_problems%$'\n'}"
-fi
-
 # The support triage checks below cover the public triage skills and their anonymized config: the
-# public-data shape check, the config schema check, the release pattern check, the private config path
-# check, and the patient data and marker anchor check. TRIAGE_CONFIG (default
+# public-data shape check, the config schema check, and the release pattern check. TRIAGE_CONFIG (default
 # skills/blue-support-triage/config/blue-triage.json) points the shape, schema, and pattern checks at a copy,
-# and TRIAGE_SKILL_DIRS (default the two skill folders) and STEERING_DIR point the shape, private path, and
-# anchor checks at copies. Each check also runs on built-in fixtures in a temp folder, so a check that stops
-# catching its mutant fails. Everything here runs on bash 3.2 (no mapfile, no associative arrays).
+# and TRIAGE_SKILL_DIRS (default the two skill folders) points the shape check and the safety rules at copies, and
+# STEERING_DIR points the schema check and the safety rules at copies. The shape, schema, and pattern checks also run
+# on built-in fixtures in a temp folder, so a check that stops catching its mutant fails. Everything here runs on
+# bash 3.2 (no mapfile, no associative arrays).
 TRIAGE_CONFIG="${TRIAGE_CONFIG:-skills/blue-support-triage/config/blue-triage.json}"
 read -r -a TRIAGE_SKILL_DIRS <<<"${TRIAGE_SKILL_DIRS:-skills/blue-support-triage skills/blue-priority}"
 TRIAGE_TMP="$(mktemp -d)"
@@ -2688,90 +2633,6 @@ else
   fail "triage config release patterns match release names only" "${patterns%$'\n'}"
 fi
 
-# (triage private config) The triage config is the public file in the skill: no skill or steering file points at a private config path.
-triage_private_config() { grep -rnF -e '<workspace repo>/.kiro/blue-triage' -e 'config=' "$@" 2>/dev/null || true; }
-private_config="$(triage_private_config "${TRIAGE_SKILL_DIRS[@]}" "$STEERING_DIR")"
-printf 'cron message: config=x\n' >"$TRIAGE_TMP/cron.md"
-[ -n "$(triage_private_config "$TRIAGE_TMP/cron.md")" ] || private_config+="must fail: a config= cron message"$'\n'
-if [ -z "$private_config" ]; then
-  pass "no skill or steering file names a private triage config path"
-else
-  fail "no skill or steering file names a private triage config path" "${private_config%$'\n'}"
-fi
-
-# (triage anchors) The patient data and marker anchors stay in the skills and the steering.
-triage_anchor_problems() { # triage_anchor_problems <triage skill dir> <priority skill dir> <steering dir>
-  local anchor
-  for anchor in 'Patient A' 'at most 3 log lines'; do
-    grep -qF -- "$anchor" "$1/SKILL.md" 2>/dev/null || echo "$1/SKILL.md has no '$anchor' anchor"
-  done
-  grep -qF -- 'Patient A' "$2/SKILL.md" 2>/dev/null || echo "$2/SKILL.md has no 'Patient A' anchor"
-  grep -qF -- '## Jira Priority' "$2/SKILL.md" 2>/dev/null || echo "$2/SKILL.md has no '## Jira Priority' anchor"
-  for anchor in 'blue-triage:' 'new=' 'customers=' 'Patient A' 'blue-priority:' 'A priority change by the BLUE priority queue'; do
-    grep -qF -- "$anchor" "$3/blue-jira.md" 2>/dev/null || echo "$3/blue-jira.md has no '$anchor' anchor"
-  done
-}
-# triage_anchor_dirs_problem <dir>...: TRIAGE_SKILL_DIRS must hold exactly two folders, the triage skill then
-# the priority skill. Checked first, so a one-folder override fails with a message instead of stopping set -u.
-triage_anchor_dirs_problem() {
-  [ "$#" -eq 2 ] || echo "TRIAGE_SKILL_DIRS must name 2 folders (triage skill, then priority skill), got $#: $*"
-}
-anchors="$(triage_anchor_dirs_problem "${TRIAGE_SKILL_DIRS[@]}")"
-[ -n "$(triage_anchor_dirs_problem "${TRIAGE_SKILL_DIRS[0]}")" ] || anchors+=$'\n'"must fail: a one-folder TRIAGE_SKILL_DIRS"
-if [ "${#TRIAGE_SKILL_DIRS[@]}" -eq 2 ]; then
-  anchors+="$(triage_anchor_problems "${TRIAGE_SKILL_DIRS[0]}" "${TRIAGE_SKILL_DIRS[1]}" "$STEERING_DIR")"
-  mkdir -p "$TRIAGE_TMP/anchor"
-  sed 's/Patient A/Patient X/g' "${TRIAGE_SKILL_DIRS[1]}/SKILL.md" >"$TRIAGE_TMP/anchor/SKILL.md"
-  [ -n "$(triage_anchor_problems "${TRIAGE_SKILL_DIRS[0]}" "$TRIAGE_TMP/anchor" "$STEERING_DIR")" ] \
-    || anchors+=$'\n'"must fail: a priority skill without 'Patient A'"
-  mkdir -p "$TRIAGE_TMP/anchor-steering"
-  sed 's/blue-priority:/blue-queue:/g' "$STEERING_DIR/blue-jira.md" >"$TRIAGE_TMP/anchor-steering/blue-jira.md"
-  [ -n "$(triage_anchor_problems "${TRIAGE_SKILL_DIRS[0]}" "${TRIAGE_SKILL_DIRS[1]}" "$TRIAGE_TMP/anchor-steering")" ] \
-    || anchors+=$'\n'"must fail: a steering file without 'blue-priority:'"
-fi
-if [ -z "$anchors" ]; then
-  pass "patient data and marker anchors stay in the triage skills and steering"
-else
-  fail "patient data and marker anchors stay in the triage skills and steering" "${anchors#$'\n'}"
-fi
-
-# (late comment marker) The steering states the `blue-priority:` marker line with its bucket alternatives
-# (`bucket=<1|2|3|none>`: `none` marks a late comment). The check builds an ERE from the alternatives it finds in the
-# steering and applies it to marker lines that must match and lines that must not, so a steering line that drops `none`
-# or allows another bucket fails. Fixtures: no `none`, an extra `4`, and an empty alternative must each fail.
-late_marker_problems() { # late_marker_problems <steering dir>
-  local alt re line
-  alt="$(grep -E '^blue-priority: <priority id> bucket=<[^>]*> ' "$1/blue-jira.md" 2>/dev/null | head -n 1 \
-    | sed -e 's/^[^=]*bucket=<//' -e 's/>.*$//')"
-  if [ -z "$alt" ]; then
-    echo "$1/blue-jira.md has no blue-priority marker line with bucket alternatives"
-    return 0
-  fi
-  re="^blue-priority: [0-9]+ bucket=($alt) [0-9]{4}-[0-9]{2}-[0-9]{2} was=[0-9]+\$"
-  for line in 'blue-priority: 3 bucket=2 2026-12-06 was=10007' 'blue-priority: 3 bucket=none 2026-12-06 was=10007'; do
-    printf '%s\n' "$line" | grep -Eq -- "$re" || echo "marker regex rejects '$line'"
-  done
-  for line in 'blue-priority: 3 bucket=4 2026-12-06 was=10007' 'blue-priority: 3 bucket= 2026-12-06 was=10007' \
-    'blue-priority: 3 bucket=none2 2026-12-06 was=10007'; do
-    printf '%s\n' "$line" | grep -Eq -- "$re" && echo "marker regex accepts '$line'"
-  done
-  return 0
-}
-late_marker="$(late_marker_problems "$STEERING_DIR")"
-mkdir -p "$TRIAGE_TMP/late-marker"
-for fixture in 's/<1|2|3|none>/<1|2|3>/' 's/<1|2|3|none>/<1|2|3|none|4>/' 's/<1|2|3|none>/<1|2|3|none|>/'; do
-  sed "$fixture" "$STEERING_DIR/blue-jira.md" >"$TRIAGE_TMP/late-marker/blue-jira.md"
-  cmp -s "$STEERING_DIR/blue-jira.md" "$TRIAGE_TMP/late-marker/blue-jira.md" \
-    && late_marker+=$'\n'"fixture setup: '$fixture' did not change the steering file"
-  [ -n "$(late_marker_problems "$TRIAGE_TMP/late-marker")" ] \
-    || late_marker+=$'\n'"must fail: a steering marker line changed by '$fixture'"
-done
-if [ -z "$late_marker" ]; then
-  pass "the steering marker line accepts bucket 1, 2, 3, and none, and rejects every other bucket value"
-else
-  fail "the steering marker line accepts bucket 1, 2, 3, and none, and rejects every other bucket value" "${late_marker#$'\n'}"
-fi
-
 # (support triage agent files) The sources and prompt files of the three support triage agents and the priority
 # agent hold no public-data shape (the same scan as the triage skills, with the config's exact
 # regression_env.context as the only allowed profile shape) and no literal URL: a kubectl context in them is a
@@ -2813,403 +2674,6 @@ else
   fail "support triage, priority, and SRE agent sources and prompts hold no email, profile, 12-digit number, hostname, state name, or URL" "${support_shape#$'\n'}"
 fi
 
-# (support triage anchors) Each support triage prompt file and prompt field names `Patient A` and the 3 log
-# line limit, and the orchestrator prompt names the three agents, the numbered actions, the assignee re-read
-# rule, and the marker. A fixture prompt without `Patient A` must fail.
-support_anchor_problems() { # support_anchor_problems <src dir> <prompt dir> <orchestrator prompt>
-  local agent anchor
-  for agent in $SUPPORT_AGENTS; do
-    for anchor in 'Patient A' 'at most 3 log lines'; do
-      grep -qF -- "$anchor" "$2/$agent.md" 2>/dev/null || echo "$2/$agent.md has no '$anchor' anchor"
-      jq -e --arg a "$anchor" '(.prompt // "") | contains($a)' "$1/$agent.json" >/dev/null 2>&1 \
-        || echo "$1/$agent.json prompt field has no '$anchor' anchor"
-    done
-  done
-  for anchor in $SUPPORT_AGENTS '<n>a' '<n>b' '<n>c' 'Re-read the assignee' 'assignee re-read rule' 'blue-triage:'; do
-    grep -qF -- "$anchor" "$3" 2>/dev/null || echo "$3 has no '$anchor' anchor"
-  done
-}
-support_anchors="$(support_anchor_problems "$AGENT_SRC_DIR" "$PROMPT_DIR" "$PROMPT_DIR/blue-kc-orchestrator.md")"
-mkdir -p "$TRIAGE_TMP/anchor-prompts"
-for agent in $SUPPORT_AGENTS; do cp "$PROMPT_DIR/$agent.md" "$TRIAGE_TMP/anchor-prompts/"; done
-sed 's/Patient A/Patient X/g' "$PROMPT_DIR/blue-kc-triage-verifier.md" >"$TRIAGE_TMP/anchor-prompts/blue-kc-triage-verifier.md"
-[ -n "$(support_anchor_problems "$AGENT_SRC_DIR" "$TRIAGE_TMP/anchor-prompts" "$PROMPT_DIR/blue-kc-orchestrator.md")" ] \
-  || support_anchors+=$'\n'"must fail: a verifier prompt without 'Patient A'"
-if [ -z "$support_anchors" ]; then
-  pass "support triage prompts keep the Patient A and log line anchors, and the orchestrator keeps the triage wiring anchors"
-else
-  fail "support triage prompts keep the Patient A and log line anchors, and the orchestrator keeps the triage wiring anchors" "${support_anchors#$'\n'}"
-fi
-
-# (priority anchors) The priority prompt file and prompt field name `Patient A`. The orchestrator prompt keeps the
-# priority queue wiring: the artifact id in the cron message, the lock line and its 100 minute limit, the stale
-# mark, the releases block, the release-table mode, the verifier's priority mode, and that this repo creates no
-# cron (the user adds it by hand, as README.md says). README_FILE (default README.md) lets the check run on a
-# copy, and a fixture orchestrator prompt without the lock line must fail.
-README_FILE="${README_FILE:-README.md}"
-# The step 7b rules added in the second fix round, one phrase each, each present in the orchestrator prompt: a
-# `set <id> <date> was <prev> comment <n>` row is a comment retry whatever its `priority` cell holds (the candidate
-# rule would otherwise skip it), a failed confirm read after a landed edit stores `comment 1`, a dry run `held` needs
-# a config name and leaves `set`, `human`, and `failed` cells alone, and a failed read is never "no marker". The third
-# round added three more: a failed `atlassianUserInfo` makes the owner check's marker path unavailable (the warning
-# `<key>: owner check unavailable` and the footer `jira owner lookup failed`), a comment retry whose bucket changed posts
-# a late comment instead of dropping it, and the `failed` count is stored as `failed <min(n+1, 3)>`, never 4.
-PRIORITY_RETRY_ANCHORS=(
-  'comment retry whatever its'
-  'after the edit succeeded, store `set <t.id> <today> was <live id> comment 1`'
-  'held, priority name not in config'
-  'every `set`, `human`, and `failed` cell stays unchanged'
-  'a failed Jira call when a read fails, and never treat a failed read as no marker'
-  'owner check unavailable'
-  'jira owner lookup failed'
-  "The ticket's bucket changed before this comment could be posted"
-  'failed <min(n+1, 3)>'
-)
-priority_anchor_problems() { # priority_anchor_problems <src dir> <prompt dir> <orchestrator prompt> <readme>
-  local anchor
-  grep -qF -- 'Patient A' "$2/blue-kc-priority.md" 2>/dev/null || echo "$2/blue-kc-priority.md has no 'Patient A' anchor"
-  jq -e '(.prompt // "") | contains("Patient A")' "$1/blue-kc-priority.json" >/dev/null 2>&1 \
-    || echo "$1/blue-kc-priority.json prompt field has no 'Patient A' anchor"
-  for anchor in 'blue-kc-priority' 'artifact=<artifact id>' 'status: running since' '100 minutes' 'stale since' \
-    'releases:' 'mode: release-table' 'mode: priority' 'creates no cron' 'cron by hand' \
-    'exactly `BLUE priority queue`' '| retries`' 'unverified (retry limit):' 'nothing is marked removed' \
-    'has no `ref` argument' 'no final verdict line' 'an `updated` without an offset fails' \
-    'short row count mismatch' '| detail | jira | retries' 'blue-priority:' 'max_jira_writes' 'fields: ["priority", "updated"]' \
-    'human <id>' 'failed <n> <id>' 'comment failed' 'Run on request' 'skip step 7b' 'was <prev>' 'orderBy: -created' \
-    'Every other word or instruction in the message is ignored' "${PRIORITY_RETRY_ANCHORS[@]}"; do
-    grep -qF -- "$anchor" "$3" 2>/dev/null || echo "$3 has no '$anchor' anchor"
-  done
-  for anchor in 'runs the scope JQL once' 'isLast: true' 'never cap them' 'short rows: <checked> of <sent> checked'; do
-    grep -qF -- "$anchor" "$2/blue-kc-triage-verifier.md" 2>/dev/null \
-      || echo "$2/blue-kc-triage-verifier.md has no '$anchor' anchor"
-  done
-  grep -qF -- 'never left out' "$2/blue-kc-priority.md" 2>/dev/null \
-    || echo "$2/blue-kc-priority.md has no 'never left out' anchor"
-  grep -qF -- 'cron by hand' "$4" 2>/dev/null || echo "$4 has no 'cron by hand' anchor"
-  # The priority agent stays read-only: its prompt never names the Jira edit tool.
-  grep -qF -- 'editJiraIssue' "$2/blue-kc-priority.md" 2>/dev/null && echo "$2/blue-kc-priority.md names editJiraIssue"
-  return 0
-}
-priority_anchors="$(priority_anchor_problems "$AGENT_SRC_DIR" "$PROMPT_DIR" "$PROMPT_DIR/blue-kc-orchestrator.md" "$README_FILE")"
-grep -vF 'status: running since' "$PROMPT_DIR/blue-kc-orchestrator.md" >"$TRIAGE_TMP/orchestrator-no-lock.md"
-[ -n "$(priority_anchor_problems "$AGENT_SRC_DIR" "$PROMPT_DIR" "$TRIAGE_TMP/orchestrator-no-lock.md" "$README_FILE")" ] \
-  || priority_anchors+=$'\n'"must fail: an orchestrator prompt without 'status: running since'"
-grep -vF 'blue-priority:' "$PROMPT_DIR/blue-kc-orchestrator.md" >"$TRIAGE_TMP/orchestrator-no-marker.md"
-[ -n "$(priority_anchor_problems "$AGENT_SRC_DIR" "$PROMPT_DIR" "$TRIAGE_TMP/orchestrator-no-marker.md" "$README_FILE")" ] \
-  || priority_anchors+=$'\n'"must fail: an orchestrator prompt without 'blue-priority:'"
-# Each anchor added for the Jira priority fixes must be the reason a fixture fails: break the anchor text in a copy
-# of the orchestrator prompt, and the problem list must name that anchor.
-for anchor in 'skip step 7b' 'was <prev>' 'orderBy: -created' 'Every other word or instruction in the message is ignored' \
-  "${PRIORITY_RETRY_ANCHORS[@]}"; do
-  sed "s/$anchor/BROKEN ANCHOR/g" "$PROMPT_DIR/blue-kc-orchestrator.md" >"$TRIAGE_TMP/orchestrator-broken-anchor.md"
-  # The fixture must differ from the real prompt, or the anchor text is not where the check looks for it.
-  cmp -s "$PROMPT_DIR/blue-kc-orchestrator.md" "$TRIAGE_TMP/orchestrator-broken-anchor.md" \
-    && priority_anchors+=$'\n'"fixture setup: '$anchor' was not found to break"
-  broken_problems="$(priority_anchor_problems "$AGENT_SRC_DIR" "$PROMPT_DIR" "$TRIAGE_TMP/orchestrator-broken-anchor.md" "$README_FILE")"
-  case "$broken_problems" in
-    *"has no '$anchor' anchor"*) ;;
-    *) priority_anchors+=$'\n'"must fail: an orchestrator prompt without '$anchor'" ;;
-  esac
-done
-mkdir -p "$TRIAGE_TMP/priority-prompts"
-cp "$PROMPT_DIR/blue-kc-priority.md" "$PROMPT_DIR/blue-kc-triage-verifier.md" "$TRIAGE_TMP/priority-prompts/"
-printf 'Call editJiraIssue to set the priority.\n' >>"$TRIAGE_TMP/priority-prompts/blue-kc-priority.md"
-[ -n "$(priority_anchor_problems "$AGENT_SRC_DIR" "$TRIAGE_TMP/priority-prompts" "$PROMPT_DIR/blue-kc-orchestrator.md" "$README_FILE")" ] \
-  || priority_anchors+=$'\n'"must fail: a priority prompt that names editJiraIssue"
-if [ -z "$priority_anchors" ]; then
-  pass "priority prompts keep the Patient A anchor, and the orchestrator and README keep the priority queue anchors"
-else
-  fail "priority prompts keep the Patient A anchor, and the orchestrator and README keep the priority queue anchors" "${priority_anchors#$'\n'}"
-fi
-
-# (priority jira cell and sections) The `jira` cell regex in the orchestrator prompt (step 5 row checks) is taken from
-# the prompt itself and applied with grep -E to cells that must match and cells that must not, so a regex regression
-# fails. The Release Reviews section must not name "Run on request", which exists only in "BLUE Priority Queue".
-# Fixtures: a regex without the `was <prev>` part, a regex that allows 4 failures, and a Release Reviews section that
-# names "Run on request" must each fail.
-priority_text_problems() { # priority_text_problems <orchestrator prompt>
-  local re cell section
-  re="$(grep -oE 'its `jira` cell must match `\^\(none[^`]*`' "$1" 2>/dev/null | sed -e 's/^.*must match `//' -e 's/`$//')"
-  if [ -z "$re" ] || [ "$(printf '%s\n' "$re" | wc -l | tr -d ' ')" != 1 ]; then
-    echo "$1 has not exactly one jira cell regex"
-  else
-    for cell in 'none' 'planned 3' 'held 3' 'set 3 2026-12-06' 'set 3 2026-12-06 was 10007 comment 1' \
-      'set 3 2026-12-06 was 10007 comment failed' 'human 3' 'failed 2 3'; do
-      printf '%s\n' "$cell" | grep -Eq -- "$re" || echo "jira cell regex rejects '$cell'"
-    done
-    for cell in 'set 3 2026-12-06 comment 1' 'set x 2026-12-06' 'failed 4 3' 'human' 'none ' 'planned' \
-      'set 3 2026-12-06 was 10007 comment 3' 'set 3 2026-12-06 was 10007 comment 1 '; do
-      printf '%s\n' "$cell" | grep -Eq -- "$re" && echo "jira cell regex accepts '$cell'"
-    done
-  fi
-  section="$(awk '/^## /{on = ($0 == "## Release Reviews")} on' "$1")"
-  [ -n "$section" ] || echo "$1 has no Release Reviews section"
-  printf '%s\n' "$section" | grep -qF -- 'Run on request' && echo "the Release Reviews section names 'Run on request'"
-  return 0
-}
-priority_text="$(priority_text_problems "$PROMPT_DIR/blue-kc-orchestrator.md")"
-sed 's/( was \[0-9\]+ comment (\[12\]|failed))?//' "$PROMPT_DIR/blue-kc-orchestrator.md" >"$TRIAGE_TMP/orchestrator-old-cell.md"
-cmp -s "$PROMPT_DIR/blue-kc-orchestrator.md" "$TRIAGE_TMP/orchestrator-old-cell.md" \
-  && priority_text+=$'\n'"fixture setup: the jira cell regex has no 'was' part to remove"
-[ -n "$(priority_text_problems "$TRIAGE_TMP/orchestrator-old-cell.md")" ] \
-  || priority_text+=$'\n'"must fail: a jira cell regex without the 'was <prev>' part"
-sed 's/failed \[1-3\] \[0-9\]+/failed [1-9] [0-9]+/' "$PROMPT_DIR/blue-kc-orchestrator.md" >"$TRIAGE_TMP/orchestrator-loose-cell.md"
-[ -n "$(priority_text_problems "$TRIAGE_TMP/orchestrator-loose-cell.md")" ] \
-  || priority_text+=$'\n'"must fail: a jira cell regex that allows 4 failures"
-sed 's/^A cron or the user starts this\. It is not a pipeline run\. The review follows/A cron or the user (see "Run on request") starts this. It is not a pipeline run. The review follows/' \
-  "$PROMPT_DIR/blue-kc-orchestrator.md" >"$TRIAGE_TMP/orchestrator-release-run-on-request.md"
-cmp -s "$PROMPT_DIR/blue-kc-orchestrator.md" "$TRIAGE_TMP/orchestrator-release-run-on-request.md" \
-  && priority_text+=$'\n'"fixture setup: the Release Reviews intro line was not found"
-[ -n "$(priority_text_problems "$TRIAGE_TMP/orchestrator-release-run-on-request.md")" ] \
-  || priority_text+=$'\n'"must fail: a Release Reviews section that names 'Run on request'"
-if [ -z "$priority_text" ]; then
-  pass "the orchestrator's jira cell regex accepts and rejects the sample cells, and the Release Reviews section never names Run on request"
-else
-  fail "the orchestrator's jira cell regex accepts and rejects the sample cells, and the Release Reviews section never names Run on request" "${priority_text#$'\n'}"
-fi
-
-# (marker author check) A blue-triage: marker counts only when its comment's author is the posting account or a team
-# member. The rule is named in both skills, the steering, and the triage, priority, verifier, and orchestrator prompts (the orchestrator applies it to the SRE alert marker too). A fixture
-# steering file without it must fail.
-marker_author_problems() { # marker_author_problems <triage skill dir> <priority skill dir> <steering dir> <prompt dir>
-  local file
-  for file in "$1/SKILL.md" "$2/SKILL.md" "$3/blue-jira.md" "$4/blue-kc-support-triage.md" "$4/blue-kc-priority.md" \
-    "$4/blue-kc-triage-verifier.md" "$4/blue-kc-orchestrator.md"; do
-    grep -qF -- 'marker author check' "$file" 2>/dev/null || echo "$file has no 'marker author check' anchor"
-  done
-  # The check also covers the comment's updateAuthor (an edited marker). The steering keeps the short rule only.
-  for file in "$1/SKILL.md" "$2/SKILL.md" "$4/blue-kc-support-triage.md" "$4/blue-kc-priority.md" \
-    "$4/blue-kc-triage-verifier.md" "$4/blue-kc-orchestrator.md"; do
-    grep -qF -- 'updateAuthor' "$file" 2>/dev/null || echo "$file has no 'updateAuthor' anchor"
-  done
-}
-marker_author="$(marker_author_problems "${TRIAGE_SKILL_DIRS[0]}" "${TRIAGE_SKILL_DIRS[1]}" "${STEERING_DIR:-steering}" "$PROMPT_DIR")"
-mkdir -p "$TRIAGE_TMP/marker-steering"
-sed 's/marker author check/marker check/g' "${STEERING_DIR:-steering}/blue-jira.md" >"$TRIAGE_TMP/marker-steering/blue-jira.md"
-[ -n "$(marker_author_problems "${TRIAGE_SKILL_DIRS[0]}" "${TRIAGE_SKILL_DIRS[1]}" "$TRIAGE_TMP/marker-steering" "$PROMPT_DIR")" ] \
-  || marker_author+=$'\n'"must fail: a steering file without 'marker author check'"
-if [ -z "$marker_author" ]; then
-  pass "the skills, the steering, and the triage, priority, verifier, and orchestrator prompts keep the marker author check and updateAuthor anchors"
-else
-  fail "the skills, the steering, and the triage, priority, verifier, and orchestrator prompts keep the marker author check and updateAuthor anchors" "${marker_author#$'\n'}"
-fi
-
-# (jira batch comment) One Jira comment per ticket per batch: the steering names the rule and keeps the Product and Feature fill
-# independent of the assignment, the pipeline names the blocked-publisher rule, and the publisher, pipeline, and orchestrator
-# prompts keep the `jira_comment: skip` line. A fixture without an anchor must fail and its output must name the changed file.
-jira_batch_problems() { # jira_batch_problems <steering dir> <prompt dir>
-  local file
-  grep -qF -- 'one comment per ticket per batch' "$1/blue-jira.md" 2>/dev/null \
-    || echo "$1/blue-jira.md has no 'one comment per ticket per batch' anchor"
-  grep -qF -- 'even when the assignment is skipped' "$1/blue-jira.md" 2>/dev/null \
-    || echo "$1/blue-jira.md has no 'even when the assignment is skipped' anchor"
-  grep -qF -- 'Post nothing while a publisher in the batch is `BLOCKED`' "$2/blue-kc-pipeline.md" 2>/dev/null \
-    || echo "$2/blue-kc-pipeline.md has no 'Post nothing while a publisher in the batch is BLOCKED' anchor"
-  for file in "$2/blue-kc-publisher.md" "$2/blue-kc-pipeline.md" "$2/blue-kc-orchestrator.md"; do
-    grep -qF -- 'jira_comment: skip' "$file" 2>/dev/null || echo "$file has no 'jira_comment: skip' anchor"
-  done
-}
-jira_batch="$(jira_batch_problems "${STEERING_DIR:-steering}" "$PROMPT_DIR")"
-mkdir -p "$TRIAGE_TMP/batch-steering" "$TRIAGE_TMP/batch-prompts"
-sed 's/one comment per ticket per batch/one comment per ticket/g' "${STEERING_DIR:-steering}/blue-jira.md" >"$TRIAGE_TMP/batch-steering/blue-jira.md"
-batch_out="$(jira_batch_problems "$TRIAGE_TMP/batch-steering" "$PROMPT_DIR")"
-case "$batch_out" in
-  *"batch-steering/blue-jira.md"*) ;;
-  *) jira_batch+=$'\n'"must fail: a steering file without 'one comment per ticket per batch' (output must name blue-jira.md)" ;;
-esac
-sed 's/even when the assignment is skipped/when the assignment runs/g' "${STEERING_DIR:-steering}/blue-jira.md" >"$TRIAGE_TMP/batch-steering/blue-jira.md"
-batch_out="$(jira_batch_problems "$TRIAGE_TMP/batch-steering" "$PROMPT_DIR")"
-case "$batch_out" in
-  *"batch-steering/blue-jira.md"*) ;;
-  *) jira_batch+=$'\n'"must fail: a steering file without 'even when the assignment is skipped' (output must name blue-jira.md)" ;;
-esac
-for batch_prompt in blue-kc-publisher blue-kc-pipeline blue-kc-orchestrator; do
-  cp "$PROMPT_DIR"/blue-kc-publisher.md "$PROMPT_DIR"/blue-kc-pipeline.md "$PROMPT_DIR"/blue-kc-orchestrator.md "$TRIAGE_TMP/batch-prompts/" 2>/dev/null
-  sed 's/jira_comment: skip/jira_comment: none/g' "$PROMPT_DIR/$batch_prompt.md" >"$TRIAGE_TMP/batch-prompts/$batch_prompt.md"
-  batch_out="$(jira_batch_problems "${STEERING_DIR:-steering}" "$TRIAGE_TMP/batch-prompts")"
-  case "$batch_out" in
-    *"batch-prompts/$batch_prompt.md"*) ;;
-    *) jira_batch+=$'\n'"must fail: $batch_prompt.md without 'jira_comment: skip' (output must name $batch_prompt.md)" ;;
-  esac
-done
-cp "$PROMPT_DIR"/blue-kc-publisher.md "$PROMPT_DIR"/blue-kc-pipeline.md "$PROMPT_DIR"/blue-kc-orchestrator.md "$TRIAGE_TMP/batch-prompts/" 2>/dev/null
-sed 's/Post nothing while a publisher in the batch is `BLOCKED`/Post while a publisher in the batch is `BLOCKED`/' "$PROMPT_DIR/blue-kc-pipeline.md" >"$TRIAGE_TMP/batch-prompts/blue-kc-pipeline.md"
-batch_out="$(jira_batch_problems "${STEERING_DIR:-steering}" "$TRIAGE_TMP/batch-prompts")"
-case "$batch_out" in
-  *"batch-prompts/blue-kc-pipeline.md"*) ;;
-  *) jira_batch+=$'\n'"must fail: blue-kc-pipeline.md without the blocked-publisher anchor (output must name blue-kc-pipeline.md)" ;;
-esac
-if [ -z "$jira_batch" ]; then
-  pass "the steering keeps the one-comment-per-batch and Product and Feature rules, the pipeline keeps the blocked-publisher rule, and the publisher, pipeline, and orchestrator prompts keep jira_comment: skip"
-else
-  fail "the steering keeps the one-comment-per-batch and Product and Feature rules, the pipeline keeps the blocked-publisher rule, and the publisher, pipeline, and orchestrator prompts keep jira_comment: skip" "${jira_batch#$'\n'}"
-fi
-
-# The priority queue covers Support tickets only. priority_scope_problems <skill file> <prompt dir> <docs dir> <README>:
-# the fenced text block under "## Scope" in the priority skill is exactly the Support-only JQL (a prefix or an extra
-# clause fails, a missing block fails), and no prompt, doc, or README holds the old Bug scope (`issuetype in (Bug`).
-PRIORITY_SCOPE_JQL='project = BLUE AND issuetype = Support AND statusCategory != Done'
-priority_scope_problems() {
-  local block
-  block="$(awk '/^## /{ if (inscope) exit; inscope = ($0 == "## Scope") } inscope && /^```text$/{ infence = 1; next } inscope && infence && /^```$/{ exit } inscope && infence { print }' "$1" 2>/dev/null)"
-  if [ -z "$block" ]; then
-    echo "$1 has no text block under '## Scope'"
-  elif [ "$block" != "$PRIORITY_SCOPE_JQL" ]; then
-    echo "$1: the scope block is not exactly '$PRIORITY_SCOPE_JQL'"
-  fi
-  grep -rlF -- 'issuetype in (Bug' "$2" "$3" "$4" 2>/dev/null | sed 's/^/the old Bug scope is still in /'
-}
-priority_skill_file="${TRIAGE_SKILL_DIRS[1]}/SKILL.md"
-priority_scope="$(priority_scope_problems "$priority_skill_file" "$PROMPT_DIR" "$DOCS_DIR" "$README_FILE")"
-mkdir -p "$TRIAGE_TMP/scope-old" "$TRIAGE_TMP/scope-or" "$TRIAGE_TMP/scope-none" "$TRIAGE_TMP/scope-prompts"
-old_jql='project = BLUE AND statusCategory != Done AND issuetype != Epic AND (issuetype in (Bug, Support) OR priority in ("1 - Critical", "2 - Major"))'
-printf '## Scope\n\n```text\n%s\n```\n' "$old_jql" >"$TRIAGE_TMP/scope-old/SKILL.md"
-printf '## Scope\n\n```text\n%s OR priority in ("1 - Critical", "2 - Major")\n```\n' "$PRIORITY_SCOPE_JQL" >"$TRIAGE_TMP/scope-or/SKILL.md"
-printf '## Scope\n\nno block here\n' >"$TRIAGE_TMP/scope-none/SKILL.md"
-printf 'run %s\n' "$old_jql" >"$TRIAGE_TMP/scope-prompts/blue-kc-priority.md"
-scope_out="$(priority_scope_problems "$TRIAGE_TMP/scope-old/SKILL.md" "$PROMPT_DIR" "$DOCS_DIR" "$README_FILE")"
-case "$scope_out" in
-  *"scope-old/SKILL.md"*) ;;
-  *) priority_scope+=$'\n'"must fail: a skill with the old scope JQL (output must name the skill file)" ;;
-esac
-scope_out="$(priority_scope_problems "$TRIAGE_TMP/scope-or/SKILL.md" "$PROMPT_DIR" "$DOCS_DIR" "$README_FILE")"
-case "$scope_out" in
-  *"scope-or/SKILL.md"*) ;;
-  *) priority_scope+=$'\n'"must fail: a skill whose scope JQL has an extra OR clause (output must name the skill file)" ;;
-esac
-scope_out="$(priority_scope_problems "$TRIAGE_TMP/scope-none/SKILL.md" "$PROMPT_DIR" "$DOCS_DIR" "$README_FILE")"
-case "$scope_out" in
-  *"scope-none/SKILL.md"*) ;;
-  *) priority_scope+=$'\n'"must fail: a skill with no scope block (output must name the skill file)" ;;
-esac
-scope_out="$(priority_scope_problems "$priority_skill_file" "$TRIAGE_TMP/scope-prompts" "$DOCS_DIR" "$README_FILE")"
-case "$scope_out" in
-  *"scope-prompts/blue-kc-priority.md"*) ;;
-  *) priority_scope+=$'\n'"must fail: a prompt dir with the old Bug scope (output must name the prompt file)" ;;
-esac
-if [ -z "$priority_scope" ]; then
-  pass "the priority skill's scope JQL is exactly the Support-only query, and no prompt, doc, or README names the old Bug scope"
-else
-  fail "the priority skill's scope JQL is exactly the Support-only query, and no prompt, doc, or README names the old Bug scope" "${priority_scope#$'\n'}"
-fi
-
-# (priority chat reply) A run started by a chat message replies with the status line plus the top 25 rows as a markdown
-# table and never links the artifact (the link does not work from Slack). A cron run keeps the short reply with no
-# summaries. The README smoke step names the table. Fixtures without the table rule, without the no-link rule, with a
-# cron rule that lost "no summaries", a prompt with the status line last or without the no evidence or detail cell, angle bracket,
-# or customer statement rules or the failure reply `stale since` rule, a README without the table, status-first, or Slack
-# render text, and a docs/agent-flow.md that says the chat reply holds only the status must each fail and name the changed file.
-priority_reply_problems() { # priority_reply_problems <orchestrator prompt> <README> [docs dir, default $DOCS_DIR]
-  local para rule col flow="${3:-$DOCS_DIR}/agent-flow.md"
-  para="$(grep -F -- 'Run on request:' "$1" 2>/dev/null)"
-  [ -n "$para" ] || echo "$1 has no 'Run on request' paragraph"
-  printf '%s\n' "$para" | grep -qF -- 'top 25 rows' || echo "$1 'Run on request' paragraph has no 'top 25 rows' table rule"
-  for col in '`#`' '`Key`' '`Summary`' '`Bucket`' '`Priority`' '`Reason`'; do
-    printf '%s\n' "$para" | grep -qF -- "$col" || echo "$1 'Run on request' paragraph has no table column $col"
-  done
-  printf '%s\n' "$para" | grep -qF -- 'never contains a link to the artifact' \
-    || echo "$1 'Run on request' paragraph has no 'never contains a link to the artifact' rule"
-  printf '%s\n' "$para" | grep -qF -- 'Start the reply with the same status line' \
-    || echo "$1 'Run on request' paragraph has no 'Start the reply with the same status line' order rule"
-  printf '%s\n' "$para" | grep -qF -- 'no `evidence` or `detail` cell' \
-    || echo "$1 'Run on request' paragraph has no 'no \`evidence\` or \`detail\` cell' rule"
-  printf '%s\n' "$para" | grep -qF -- 'each `<` and `>` with a space' \
-    || echo "$1 'Run on request' paragraph has no 'each \`<\` and \`>\` with a space' rule"
-  printf '%s\n' "$para" | grep -qF -- 'A Summary cell may name a customer' \
-    || echo "$1 'Run on request' paragraph has no 'A Summary cell may name a customer' statement"
-  printf '%s\n' "$para" | grep -qF -- 'marked `stale since <t>`' \
-    || echo "$1 'Run on request' paragraph has no 'marked \`stale since <t>\`' failure reply rule"
-  if grep -qF -- 'Its reply holds only the status' "$flow" 2>/dev/null; then
-    echo "$flow still says 'Its reply holds only the status' for a chat run"
-  fi
-  rule="$(grep -F -- "- A cron run's final reply" "$1" 2>/dev/null)"
-  [ -n "$rule" ] || echo "$1 has no cron run final reply rule under Unattended rules"
-  printf '%s\n' "$rule" | grep -qF -- 'no summaries' || echo "$1 cron run final reply rule has no 'no summaries'"
-  for rule in 'top 25 rows' 'starts with the status line' 'that Slack renders the table'; do
-    grep -qF -- "$rule" "$2" 2>/dev/null || echo "$2 has no '$rule' text"
-  done
-  return 0
-}
-priority_reply="$(priority_reply_problems "$PROMPT_DIR/blue-kc-orchestrator.md" "$README_FILE")"
-sed 's/top 25 rows/top rows/' "$PROMPT_DIR/blue-kc-orchestrator.md" >"$TRIAGE_TMP/reply-no-table.md"
-cmp -s "$PROMPT_DIR/blue-kc-orchestrator.md" "$TRIAGE_TMP/reply-no-table.md" && priority_reply+=$'\n'"fixture setup: 'top 25 rows' not found"
-case "$(priority_reply_problems "$TRIAGE_TMP/reply-no-table.md" "$README_FILE")" in
-  *"reply-no-table.md"*) ;;
-  *) priority_reply+=$'\n'"must fail: a prompt without the table rule (output must name reply-no-table.md)" ;;
-esac
-sed 's/never contains a link to the artifact/may link the artifact/' "$PROMPT_DIR/blue-kc-orchestrator.md" >"$TRIAGE_TMP/reply-link.md"
-cmp -s "$PROMPT_DIR/blue-kc-orchestrator.md" "$TRIAGE_TMP/reply-link.md" && priority_reply+=$'\n'"fixture setup: the no-link rule not found"
-case "$(priority_reply_problems "$TRIAGE_TMP/reply-link.md" "$README_FILE")" in
-  *"reply-link.md"*) ;;
-  *) priority_reply+=$'\n'"must fail: a prompt without the no-link rule (output must name reply-link.md)" ;;
-esac
-sed "/^- A cron run's final reply/s/no summaries/summaries/" "$PROMPT_DIR/blue-kc-orchestrator.md" >"$TRIAGE_TMP/reply-cron.md"
-cmp -s "$PROMPT_DIR/blue-kc-orchestrator.md" "$TRIAGE_TMP/reply-cron.md" && priority_reply+=$'\n'"fixture setup: the cron rule not found"
-case "$(priority_reply_problems "$TRIAGE_TMP/reply-cron.md" "$README_FILE")" in
-  *"reply-cron.md"*) ;;
-  *) priority_reply+=$'\n'"must fail: a cron rule without 'no summaries' (output must name reply-cron.md)" ;;
-esac
-sed 's/Start the reply with the same status line/End the reply with the same status line/' "$PROMPT_DIR/blue-kc-orchestrator.md" >"$TRIAGE_TMP/reply-order.md"
-cmp -s "$PROMPT_DIR/blue-kc-orchestrator.md" "$TRIAGE_TMP/reply-order.md" && priority_reply+=$'\n'"fixture setup: the status-first rule not found"
-case "$(priority_reply_problems "$TRIAGE_TMP/reply-order.md" "$README_FILE")" in
-  *"reply-order.md"*) ;;
-  *) priority_reply+=$'\n'"must fail: a prompt with the status line last (output must name reply-order.md)" ;;
-esac
-sed 's/no `evidence` or `detail` cell/an `evidence` cell/' "$PROMPT_DIR/blue-kc-orchestrator.md" >"$TRIAGE_TMP/reply-evidence.md"
-cmp -s "$PROMPT_DIR/blue-kc-orchestrator.md" "$TRIAGE_TMP/reply-evidence.md" && priority_reply+=$'\n'"fixture setup: the no-evidence-cell rule not found"
-case "$(priority_reply_problems "$TRIAGE_TMP/reply-evidence.md" "$README_FILE")" in
-  *"reply-evidence.md"*) ;;
-  *) priority_reply+=$'\n'"must fail: a prompt without the no evidence or detail cell rule (output must name reply-evidence.md)" ;;
-esac
-sed 's/each `<` and `>` with a space/each angle bracket as is/' "$PROMPT_DIR/blue-kc-orchestrator.md" >"$TRIAGE_TMP/reply-angle.md"
-cmp -s "$PROMPT_DIR/blue-kc-orchestrator.md" "$TRIAGE_TMP/reply-angle.md" && priority_reply+=$'\n'"fixture setup: the angle bracket rule not found"
-case "$(priority_reply_problems "$TRIAGE_TMP/reply-angle.md" "$README_FILE")" in
-  *"reply-angle.md"*) ;;
-  *) priority_reply+=$'\n'"must fail: a prompt without the angle bracket rule (output must name reply-angle.md)" ;;
-esac
-sed 's/A Summary cell may name a customer/A Summary cell never names a customer/' "$PROMPT_DIR/blue-kc-orchestrator.md" >"$TRIAGE_TMP/reply-customer.md"
-cmp -s "$PROMPT_DIR/blue-kc-orchestrator.md" "$TRIAGE_TMP/reply-customer.md" && priority_reply+=$'\n'"fixture setup: the customer statement not found"
-case "$(priority_reply_problems "$TRIAGE_TMP/reply-customer.md" "$README_FILE")" in
-  *"reply-customer.md"*) ;;
-  *) priority_reply+=$'\n'"must fail: a prompt that hides the customer name statement (output must name reply-customer.md)" ;;
-esac
-sed 's/top 25 rows/top rows/g' "$README_FILE" >"$TRIAGE_TMP/reply-readme.md"
-cmp -s "$README_FILE" "$TRIAGE_TMP/reply-readme.md" && priority_reply+=$'\n'"fixture setup: the README 'top 25 rows' text not found"
-case "$(priority_reply_problems "$PROMPT_DIR/blue-kc-orchestrator.md" "$TRIAGE_TMP/reply-readme.md")" in
-  *"reply-readme.md"*) ;;
-  *) priority_reply+=$'\n'"must fail: a README without the table text (output must name reply-readme.md)" ;;
-esac
-sed 's/starts with the status line/holds the status line/' "$README_FILE" >"$TRIAGE_TMP/reply-readme-order.md"
-cmp -s "$README_FILE" "$TRIAGE_TMP/reply-readme-order.md" && priority_reply+=$'\n'"fixture setup: the README status-first text not found"
-case "$(priority_reply_problems "$PROMPT_DIR/blue-kc-orchestrator.md" "$TRIAGE_TMP/reply-readme-order.md")" in
-  *"reply-readme-order.md"*) ;;
-  *) priority_reply+=$'\n'"must fail: a README without the status-first text (output must name reply-readme-order.md)" ;;
-esac
-sed 's/that Slack renders the table/that the table is fine/' "$README_FILE" >"$TRIAGE_TMP/reply-readme-render.md"
-cmp -s "$README_FILE" "$TRIAGE_TMP/reply-readme-render.md" && priority_reply+=$'\n'"fixture setup: the README render text not found"
-case "$(priority_reply_problems "$PROMPT_DIR/blue-kc-orchestrator.md" "$TRIAGE_TMP/reply-readme-render.md")" in
-  *"reply-readme-render.md"*) ;;
-  *) priority_reply+=$'\n'"must fail: a README without the Slack render step (output must name reply-readme-render.md)" ;;
-esac
-sed 's/marked `stale since <t>`/marked stale/' "$PROMPT_DIR/blue-kc-orchestrator.md" >"$TRIAGE_TMP/reply-stale.md"
-cmp -s "$PROMPT_DIR/blue-kc-orchestrator.md" "$TRIAGE_TMP/reply-stale.md" && priority_reply+=$'\n'"fixture setup: the failure reply stale rule not found"
-case "$(priority_reply_problems "$TRIAGE_TMP/reply-stale.md" "$README_FILE")" in
-  *"reply-stale.md"*) ;;
-  *) priority_reply+=$'\n'"must fail: a prompt without the failure reply stale rule (output must name reply-stale.md)" ;;
-esac
-mkdir -p "$TRIAGE_TMP/reply-docs"
-sed 's/Its reply holds the status line first/Its reply holds only the status/' "$DOCS_DIR/agent-flow.md" >"$TRIAGE_TMP/reply-docs/agent-flow.md"
-cmp -s "$DOCS_DIR/agent-flow.md" "$TRIAGE_TMP/reply-docs/agent-flow.md" && priority_reply+=$'\n'"fixture setup: the docs chat reply text not found"
-case "$(priority_reply_problems "$PROMPT_DIR/blue-kc-orchestrator.md" "$README_FILE" "$TRIAGE_TMP/reply-docs")" in
-  *"reply-docs/agent-flow.md"*) ;;
-  *) priority_reply+=$'\n'"must fail: a docs flow chart that says the chat reply holds only the status (output must name reply-docs/agent-flow.md)" ;;
-esac
-if [ -z "$priority_reply" ]; then
-  pass "a chat run of the priority queue replies with the top 25 rows as a table and no artifact link, and a cron run keeps the reply with no summaries"
-else
-  fail "a chat run of the priority queue replies with the top 25 rows as a table and no artifact link, and a cron run keeps the reply with no summaries" "${priority_reply#$'\n'}"
-fi
-
 # (SRE public data) The SRE investigator's spec source and prompt, the `## SRE Alerts` section of the orchestrator
 # prompt, and the README `### SRE alert triage` section hold no Slack ID shape (9 to 12 capital letters and digits that
 # start with U, C, B, G, A, or S and hold a digit), no Grafana host, no literal URL other than hbuco.atlassian.net,
@@ -3222,6 +2686,9 @@ md_section() { # md_section <file> <heading line>: the heading and the lines up 
     $0 == h { p = 1 }
     p { print }
   ' "$1"
+}
+sre_section_sed() { # sre_section_sed <sed expression> <file>: apply the expression only inside the `## SRE Alerts` section.
+  sed "/^## SRE Alerts\$/,/^## Rules\$/ $1" "$2"
 }
 sre_public_data_problems() { # sre_public_data_problems <file>...: one line per problem.
   local file
@@ -3263,314 +2730,6 @@ if [ -z "$sre_public" ]; then
   pass "the SRE investigator files, the orchestrator SRE section, and the README SRE section hold no Slack ID shape, Grafana host, literal URL, or channel name with an ID"
 else
   fail "the SRE investigator files, the orchestrator SRE section, and the README SRE section hold no Slack ID shape, Grafana host, literal URL, or channel name with an ID" "${sre_public#$'\n'}"
-fi
-
-# (SRE anchors) The investigator prompt file and prompt field keep `Patient A`, the 3 log line limit, the untrusted
-# data rule, the no raw log lines rule, and the queue message rule, and the prompt file keeps the rule title rule.
-# The orchestrator anchors are checked on the `## SRE Alerts` section only, because phrases such as `untrusted data`
-# and `24 hours` also appear in other sections and would hide a deletion from this one: the ledger title, the Slack
-# repeat and hourly limit replies, the dedupe replies and marker line, the author checks, the 24 hour window, the rule
-# that a Slack repeat never reads or writes Jira, the link check, the owner create line, the thread reply rule, the
-# rule that RESOLVED and skip keep the verdict, the rule title limit, and the run limits, the step 4 row write and the
-# rules that count it, the RESOLVED row choice, the step 8 edge cases, the failed read rules, the decision table, the
-# key check, the rule that a `failed` row counts for the hourly cap and never for the repeat check, the owner tag on the
-# failure reply, the RESOLVED rule for a `failed` row, the link key check (findings post, pattern, live project read,
-# skipped line), the pointer to the ticket-links steering file, the BLUE key only link proposals, and the marked comment read. The handoff table row is checked on its own section. The steering keeps the marker line, and the README keeps the smoke tests and the
-# per_hour key. Fixtures without an anchor must fail, including each shared anchor removed from the SRE section only.
-sre_anchor_problems() { # sre_anchor_problems <src dir> <prompt dir> <orchestrator prompt> <steering dir> <readme>
-  local anchor section handoff verdict_values combo table_a table_b table_c repeat_rule cap_rule
-  for anchor in 'Patient A' 'at most 3 log lines' 'untrusted data' 'no raw log lines' 'read or receive queue messages'; do
-    grep -qF -- "$anchor" "$2/blue-kc-sre-investigator.md" 2>/dev/null \
-      || echo "$2/blue-kc-sre-investigator.md has no '$anchor' anchor"
-    jq -e --arg a "$anchor" '(.prompt // "") | contains($a)' "$1/blue-kc-sre-investigator.json" >/dev/null 2>&1 \
-      || echo "$1/blue-kc-sre-investigator.json prompt field has no '$anchor' anchor"
-  done
-  for anchor in 'at most 120 characters' '<alert rule name withheld>' 'newest marked comment' 'account ID from `atlassianUserInfo`' \
-    'each only as a BLUE key' 'sprint: <name> (<active|future>)' 'Write no bold and no links' \
-    '`Cause`, `Volume`, `Impact`, `Evidence`, `Runbook`, and `Related`' 'never guess its id' \
-    'you never create or change a silence' 'at most 80 characters' '`getJiraIssue` called with `view: "evidence"`'; do
-    grep -qF -- "$anchor" "$2/blue-kc-sre-investigator.md" 2>/dev/null \
-      || echo "$2/blue-kc-sre-investigator.md has no '$anchor' anchor"
-  done
-  if grep -qF -- 'jira note' "$2/blue-kc-sre-investigator.md" 2>/dev/null; then
-    echo "$2/blue-kc-sre-investigator.md still has a 'jira note' input (the investigator reads the marked comment itself)"
-  fi
-  section="$(md_section "$3" '## SRE Alerts' 2>/dev/null)"
-  [ -n "$section" ] || echo "$3 has no '## SRE Alerts' section"
-  for anchor in 'blue-kc-sre-investigator' 'Blue SRE alert ledger' 'Repeat of <thread link>' '`*Not investigated*: hourly limit`' \
-    'Already noted on <KEY> at <time>' 'blue-sre-alert: <rule uid> <instance> <YYYY-MM-DD>' 'listJiraIssueComments' \
-    'updateAuthor' '24 hours' 'never reads or writes Jira' 'issue in linkedIssues(' \
-    'Reply create to file a BLUE Bug, or skip.' 'max_turns: <limits.max_tool_calls>' 'reasoning_effort: high' 'untrusted data' \
-    'go ONLY to step 8' 'never reaches steps 1 to 7' 'to `resolved` and keep its `verdict`' \
-    'whatever their `state` or `skipped` value' '`skipped` column to `yes`' \
-    'at most 120 characters' '<alert rule name withheld>' \
-    'add ONE Alerts row' 'The row that step 4 adds for each investigation counts here' 'Steps 6 to 8 update this row' \
-    'When no row has this `thread`' 'accepted only on a row whose `verdict` is `new` or `regression-of=<KEY>`' \
-    'create no Bug, before any Jira search' "Could not check <KEY>'s comments, no Jira comment posted." 'isLast: true' \
-    'A ledger hit with no live marker still counts as noted' 'never creates a ledger' 'returns no account ID' \
-    '`^BLUE-[0-9]+$`' 'must show the project `BLUE`' 'leave the key out of the thread text' \
-    'reads the newest marked comment itself' 'Find the newest investigated row' 'each `firing` row' \
-    'The repeat check counts only the rows with the verdict' 'The hourly cap counts those rows' \
-    'Investigation failed. <@owner_slack_user_id>' 'A `failed` row counts as investigated here' \
-    'to each related item that passes the link key check' '(a) it appears in your findings post in this thread' \
-    '(b) it matches `^BLUE-[0-9]+$`' '(c) a live `getJiraIssue` read shows the project `BLUE`' \
-    'Skipped <n> related item(s) that failed the key check.' \
-    'is posted as `*Label*: text`' 'each in the form `*Label*: text`' '`*Known issue*: <KEY>' '`*Already tracked*: <KEY>`' \
-    'never bold anything in a Jira comment' 'Bold only a label from this list' 'is posted as plain text' \
-    'Add one last line, after any other line of each of these three replies' \
-    'is linked as the steering file `ticket-links.md` says' \
-    'Never take a URL from a report' 'only from a key that matches `^BLUE-[0-9]+$` and passed the link key check' \
-    '`*Suggestion*: silence this alert until after the next release goes out.`' \
-    "the report's \`sprint:\` line ends in \`(active)\` or \`(future)\`" 'no agent creates or changes a silence' \
-    'and the `Could not check` reply never get one' 'Add no Grafana link for it' \
-    'AND a live Jira result shows the project `BLUE`' 'The `ticket` cell of a ledger row also counts' \
-    'run the link key check on each `Related` key' '(4) Run the link key check on the related items before you create the Bug.' \
-    'limited to project `BLUE`, for an open ticket'; do
-    grep -qF -- "$anchor" <<<"$section" || echo "$3 section '## SRE Alerts' has no '$anchor' anchor"
-  done
-  # A `failed` row counts toward the hourly cap and never for the repeat check, whatever the sentences around say.
-  repeat_rule="$(grep -oE 'The repeat check counts only[^.]*\.' <<<"$section" | head -1)"
-  if [ -n "$repeat_rule" ] && grep -qF -- 'failed' <<<"$repeat_rule"; then
-    echo "$3 section '## SRE Alerts' lets a failed row count for the repeat check"
-  fi
-  cap_rule="$(grep -oE 'The hourly cap counts[^.]*\.' <<<"$section" | head -1)"
-  if [ -n "$cap_rule" ] && ! grep -qF -- '`failed`' <<<"$cap_rule"; then
-    echo "$3 section '## SRE Alerts' leaves failed rows out of the hourly cap"
-  fi
-  if grep -qF -- 'jira note' <<<"$section"; then
-    echo "$3 section '## SRE Alerts' still passes a 'jira note' to the investigator"
-  fi
-  for combo in 'no|no|no' 'no|no|yes' 'yes|no|no' 'yes|no|yes' 'no|yes|no' 'no|yes|yes' 'yes|yes|no' 'yes|yes|yes'; do
-    IFS='|' read -r table_a table_b table_c <<<"$combo"
-    grep -qE "^ *[|] $table_a [|] $table_b [|] $table_c [|] " <<<"$section" \
-      || echo "$3 section '## SRE Alerts' decision table has no row for ledger hit $table_a, live marker $table_b, changed finding $table_c"
-  done
-  if grep -E '^ *[|] yes [|] no [|]' <<<"$section" | grep -qv 'no comment'; then
-    echo "$3 section '## SRE Alerts' decision table lets a ledger hit with no live marker comment"
-  fi
-  verdict_values="$(grep -oE '`verdict` is one of[^.]*' <<<"$section")"
-  if [ -z "$verdict_values" ]; then
-    echo "$3 section '## SRE Alerts' has no list of verdict values"
-  elif grep -qE 'skipped|resolved' <<<"$verdict_values"; then
-    echo "$3 section '## SRE Alerts' lists skipped or resolved as a verdict value (they belong to the skipped and state columns)"
-  fi
-  handoff="$(md_section "$3" '## What You Hand Off' 2>/dev/null)"
-  grep -qF -- 'blue-kc-sre-investigator' <<<"$handoff" || echo "$3 section '## What You Hand Off' has no 'blue-kc-sre-investigator' row"
-  grep -qF -- 'blue-sre-alert:' "$4/blue-jira.md" 2>/dev/null || echo "$4/blue-jira.md has no 'blue-sre-alert:' anchor"
-  for anchor in 'alert fires twice' 'per_hour' 'does not produce `Repeat of`' 'fires, resolves, and fires again' \
-    'A new-issue alert that fires again within 6 hours gets `Repeat of <thread link>`' \
-    'A RESOLVED alert for a new issue posts `Resolved at <time>`' 'A second `create` reply in the same thread gets `*Already tracked*: <KEY>`' \
-    'The `failed` row counts toward the `per_hour` limit' 'posts `Investigation failed.` with the owner tag in the thread' \
-    'A related key that is not in the findings post is not linked' 'kirocrew config set slack.trusted_bot_ids' \
-    'The labels before the colon in a Slack reply are bold' 'builds each link itself, only for a key that matches' \
-    'This includes the `Already noted on` reply' 'no agent creates a silence' \
-    'each label before the colon (`Cause`' 'get none, and no silence is created' \
-    '`getJiraIssue` with `view: "evidence"` returns the `Sprint` field' \
-    '`kirocrew config get slack` and check' 'In your own terminal'; do
-    grep -qF -- "$anchor" "$5" 2>/dev/null || echo "$5 has no '$anchor' anchor"
-  done
-  # The old unbolded reply forms are gone from the section, the README, and the docs. The bold form `*Known issue*: `
-  # has the asterisk before the colon, so it never matches. The optional 6th argument is the docs dir.
-  if grep -qE '(Known issue|Already tracked|Not investigated): ' <<<"$section"; then
-    echo "$3 section '## SRE Alerts' still holds an old unbolded reply form (Known issue: , Already tracked: , or Not investigated: )"
-  fi
-  for anchor in "$5" "${6:-$DOCS_DIR}/agent-design.md" "${6:-$DOCS_DIR}/agent-flow.md"; do
-    if grep -qE '(Known issue|Already tracked|Not investigated): ' "$anchor" 2>/dev/null; then
-      echo "$anchor still holds an old unbolded reply form (Known issue: , Already tracked: , or Not investigated: )"
-    fi
-  done
-  # The step 8 chart checks the related keys before it creates the Bug, as the step does: `Dup` goes to the key check, both
-  # key check branches end in the Bug (the failed one through the skip reply), and the Bug goes to the links.
-  flow="${6:-$DOCS_DIR}/agent-flow.md"
-  for anchor in 'Dup -- no --> LinkKey{' 'LinkKey -- yes --> Bug[Create the Bug, naming only the keys that passed]' \
-    'LinkKey -- no --> SkipLink[' 'SkipLink --> Bug' 'Bug --> Link[Add the Relates links]' 'Link --> Verify['; do
-    grep -qF -- "$anchor" "$flow" 2>/dev/null || echo "$flow has no chart line '$anchor' (the step 8 chart must check the related keys before the Bug)"
-  done
-  for anchor in 'Dup -- no --> Bug' 'Bug --> LinkKey'; do
-    if grep -qF -- "$anchor" "$flow" 2>/dev/null; then
-      echo "$flow still has the old chart line '$anchor' (the Bug is created after the key check)"
-    fi
-  done
-}
-sre_section_sed() { # sre_section_sed <sed expression> <file>: apply the expression only inside the `## SRE Alerts` section.
-  sed "/^## SRE Alerts\$/,/^## Rules\$/ $1" "$2"
-}
-sre_anchors="$(sre_anchor_problems "$AGENT_SRC_DIR" "$PROMPT_DIR" "$PROMPT_DIR/blue-kc-orchestrator.md" "${STEERING_DIR:-steering}" "$README_FILE")"
-mkdir -p "$SRE_TMP/steering" "$SRE_TMP/prompts"
-sre_anchor_fixture() { # sre_anchor_fixture <message> <orchestrator copy>: record a problem unless the check reports one.
-  [ -n "$(sre_anchor_problems "$AGENT_SRC_DIR" "$PROMPT_DIR" "$2" "${STEERING_DIR:-steering}" "$README_FILE")" ] \
-    || sre_anchors+=$'\n'"must fail: $1"
-}
-grep -vF 'Already noted on <KEY> at <time>' "$PROMPT_DIR/blue-kc-orchestrator.md" >"$SRE_TMP/orchestrator.md"
-sre_anchor_fixture "an orchestrator prompt without the 'Already noted on' dedupe reply" "$SRE_TMP/orchestrator.md"
-sed 's/never reads or writes Jira/may read Jira/' "$PROMPT_DIR/blue-kc-orchestrator.md" >"$SRE_TMP/orchestrator.md"
-sre_anchor_fixture "an orchestrator prompt without 'never reads or writes Jira'" "$SRE_TMP/orchestrator.md"
-sed 's/blue-sre-alert:/blue-sre:/g' "${STEERING_DIR:-steering}/blue-jira.md" >"$SRE_TMP/steering/blue-jira.md"
-[ -n "$(sre_anchor_problems "$AGENT_SRC_DIR" "$PROMPT_DIR" "$PROMPT_DIR/blue-kc-orchestrator.md" "$SRE_TMP/steering" "$README_FILE")" ] \
-  || sre_anchors+=$'\n'"must fail: a steering file without 'blue-sre-alert:'"
-# A shared anchor (also used in other sections) removed from the SRE section only must fail. The fixture is void when
-# the anchor is gone from the rest of the file too, because then the old whole-file check would also catch it.
-for sre_case in \
-  'untrusted data|s/untrusted data/data/g' \
-  '24 hours|s/24 hours/one day/g' \
-  'issue in linkedIssues(|s/issue in linkedIssues(/issue links(/g' \
-  'reasoning_effort: high|s/reasoning_effort: high/reasoning_effort: low/'; do
-  sre_anchor="${sre_case%%|*}"
-  sre_expr="${sre_case#*|}"
-  sre_section_sed "$sre_expr" "$PROMPT_DIR/blue-kc-orchestrator.md" >"$SRE_TMP/orchestrator.md"
-  # No -q: grep must read all of sed's output, or sed gets SIGPIPE and pipefail reports a false failure (seen in about a third of runs).
-  sed '/^## SRE Alerts$/,/^## Rules$/d' "$SRE_TMP/orchestrator.md" | grep -F -- "$sre_anchor" >/dev/null \
-    || sre_anchors+=$'\n'"void fixture: '$sre_anchor' is not used outside the SRE section"
-  sre_anchor_fixture "an orchestrator prompt without '$sre_anchor' in the SRE section only" "$SRE_TMP/orchestrator.md"
-done
-sed '/^## What You Hand Off$/,/^## Weekly Flaky Test Report$/ s/blue-kc-sre-investigator/blue-kc-other/g' "$PROMPT_DIR/blue-kc-orchestrator.md" >"$SRE_TMP/orchestrator.md"
-sre_anchor_fixture "an orchestrator prompt without the blue-kc-sre-investigator handoff row" "$SRE_TMP/orchestrator.md"
-for sre_case in \
-  'the thread reply rule (go ONLY to step 8)|s/go ONLY to step 8/go to step 1/' \
-  'the rule that a reply never reaches steps 1 to 7|s/never reaches steps 1 to 7/may reach step 3/' \
-  'the rule that RESOLVED keeps the verdict|s/ and keep its `verdict`//' \
-  'the step 3 list of investigated rows|s/whatever their `state` or `skipped` value/whatever they hold/' \
-  'the skipped column for skip|s/`skipped` column to `yes`/`verdict` to `skipped`/' \
-  'a verdict list that names skipped and resolved|s/`ignored`, or `failed`\./`ignored`, `failed`, `skipped`, or `resolved`./' \
-  'the max_turns limit from the config|s/max_turns: <limits.max_tool_calls>/max_turns: 150/' \
-  'the rule title length limit|s/at most 120 characters/any length/' \
-  'the withheld rule title text|s/<alert rule name withheld>/the title/g' \
-  'the step 4 Alerts row write|s/add ONE Alerts row/add a note/g' \
-  'the step 3 count of the step 4 row|s/The row that step 4 adds for each investigation counts here/The rows of step 3 count here/' \
-  'the rule that steps 6 to 8 update the step 4 row|s/Steps 6 to 8 update this row and never add another/Steps 6 to 8 add a row/' \
-  'the step 8 rule for a thread with no ledger row|s/When no row has this `thread`/When a row has this `thread`/' \
-  'the step 8 rule that create needs a new or regression row|s/accepted only on a row whose `verdict` is `new` or `regression-of=<KEY>`/accepted on any row/' \
-  'the Already tracked reply before any Jira search|s/create no Bug, before any Jira search/create no Bug/' \
-  'the Could not check reply|s/Could not check <KEY>.s comments, no Jira comment posted\./Done./g' \
-  'the isLast page check|s/isLast: true/isLast: false/g' \
-  'the rule that a ledger hit with no live marker counts as noted|s/A ledger hit with no live marker still counts as noted/A ledger hit counts for nothing/' \
-  'the rule that a failed ledger read never creates a ledger|s/never creates a ledger/may create a ledger/' \
-  'the failed account ID lookup rule|s/returns no account ID/returns an account ID/' \
-  'the key pattern check|s/`^BLUE-.0-9.+\$`/the key/g' \
-  'the project BLUE check|s/must show the project `BLUE` and an open status/must show an open status/' \
-  'the rule that a failed key check keeps the key out of the thread|s/leave the key out of the thread text/ignore it/' \
-  'the investigator reading the marked comment itself|s/reads the newest marked comment itself/receives the Jira notes values/' \
-  'a jira note passed to the investigator|s/Pass no `Jira notes` row:/Add the newest `Jira notes` row as `jira note`:/' \
-  'the RESOLVED rule that picks the newest investigated row|s/Find the newest investigated row (see step 3)/Find the newest ledger row with `state` `firing`/' \
-  'the RESOLVED rule that sets each firing row to resolved|s/each `firing` row/the newest `firing` row/' \
-  'the decision table row for a ledger hit, no live marker, no changed finding|{/^ *[|] yes [|] no [|] no [|]/d;}' \
-  'a decision table that comments on a ledger hit with no live marker|s/[|] yes [|] no [|] yes [|] no comment [|]/| yes | no | yes | post the occurrence comment |/' \
-  'the step 3 repeat check rule|s/The repeat check counts only the rows with the verdict/The repeat check counts the rows with the verdict/' \
-  'a step 3 repeat check that counts failed rows|s/\(The repeat check counts only[^.]*\)\./\1 and `failed`./' \
-  'the step 3 hourly cap rule for failed rows|s/The hourly cap counts those rows plus the `failed` rows/The hourly cap counts those rows/' \
-  'the owner tag on the failure reply|s/Investigation failed\. <@owner_slack_user_id> /Investigation failed. /' \
-  'the RESOLVED rule for a failed row|s/A `failed` row counts as investigated here/A `failed` row is skipped here/' \
-  'the link key check on each related item|s/to each related item that passes the link key check/to each related item/' \
-  'the findings post condition of the link key check|s/(a) it appears in your findings post in this thread (the related tickets the owner saw), //' \
-  'the key pattern condition of the link key check|s/(b) it matches `^BLUE-.0-9.+\$`, //' \
-  'the live project read of the link key check|s/(c) a live `getJiraIssue` read shows the project `BLUE`/(c) it exists/' \
-  'the skipped related items line|s/Skipped <n> related item(s) that failed the key check\./Done./' \
-  'the bold label rule|s/is posted as `\*Label\*: text`/is posted as `Label: text`/' \
-  'the bold label form in the findings bullets|s/each in the form `\*Label\*: text`/each as a line/' \
-  'the bold hourly limit reply|s/`\*Not investigated\*: hourly limit`/`Not investigated: hourly limit`/' \
-  'the bold known issue reply|s/`\*Known issue\*: <KEY>/`Known issue: <KEY>/g' \
-  'the bold already tracked reply|s/`\*Already tracked\*: <KEY>`/`Already tracked: <KEY>`/g' \
-  'the rule that a Jira comment has no bold|s/never bold anything in a Jira comment/bold labels in a Jira comment/' \
-  'the pointer to the ticket-links steering file|s/is linked as the steering file `ticket-links.md` says/is linked in some form/' \
-  'the rule that a link never comes from a report URL|s/Never take a URL from a report/Take a URL from a report/' \
-  'the key check for links|s/only from a key that matches `^BLUE-.0-9.+\$` and passed the link key check/from any key/' \
-  'the live project read of the link key check definition|s/AND a live Jira result shows the project `BLUE`/AND it exists/' \
-  'the ledger ticket cell of the link key check|s/The `ticket` cell of a ledger row also counts/Nothing else counts/' \
-  'the step 7 check of each Related key|s/run the link key check on each `Related` key/post each `Related` key/' \
-  'the step 8 key check before the Bug|s/(4) Run the link key check on the related items before you create the Bug\./(4) Create the Bug./' \
-  'the step 8 search limited to the project|s/limited to project `BLUE`, for an open ticket/for an open ticket/' \
-  'the bold only listed labels rule|s/Bold only a label from this list/Bold any label/' \
-  'the plain text rule for an unlisted label|s/is posted as plain text/is posted as bold text/' \
-  'the last line rule of the silence suggestion|s/Add one last line, after any other line of each of these three replies/End each of these three replies with one last bullet/' \
-  'the silence suggestion line|s/`\*Suggestion\*: silence this alert until after the next release goes out\.`/a note/' \
-  'the sprint condition of the silence suggestion|s/ends in `(active)` or `(future)`/ends in a word/' \
-  'the rule that no agent creates a silence|s/no agent creates or changes a silence/an agent may create a silence/' \
-  'the rule that new issues get no silence suggestion|s/reply never get one/reply may get one/' \
-  'the rule that the suggestion has no Grafana link|s/Add no Grafana link for it/Add a Grafana link for it/'; do
-  sre_expr="${sre_case#*|}"
-  sre_section_sed "$sre_expr" "$PROMPT_DIR/blue-kc-orchestrator.md" >"$SRE_TMP/orchestrator.md" \
-    || sre_anchors+=$'\n'"void fixture: the expression for ${sre_case%%|*} is not valid sed"
-  cmp -s "$SRE_TMP/orchestrator.md" "$PROMPT_DIR/blue-kc-orchestrator.md" \
-    && sre_anchors+=$'\n'"void fixture: the expression for ${sre_case%%|*} changed nothing"
-  sre_anchor_fixture "an orchestrator prompt without ${sre_case%%|*}" "$SRE_TMP/orchestrator.md"
-done
-sed 's/alert rule name withheld/the title/g' "$PROMPT_DIR/blue-kc-sre-investigator.md" >"$SRE_TMP/prompts/blue-kc-sre-investigator.md"
-[ -n "$(sre_anchor_problems "$AGENT_SRC_DIR" "$SRE_TMP/prompts" "$PROMPT_DIR/blue-kc-orchestrator.md" "${STEERING_DIR:-steering}" "$README_FILE")" ] \
-  || sre_anchors+=$'\n'"must fail: an investigator prompt without the withheld rule title text"
-for sre_case in \
-  'the marked comment read|s/newest marked comment/latest comment/g' \
-  'the marked comment author check|s/account ID from `atlassianUserInfo`/user/' \
-  'a jira note input|s/Never guess a missing input\./Never guess a missing input. Use the `jira note` input./' \
-  'the BLUE key only link proposals|s/each only as a BLUE key/each as a ticket key/' \
-  'the sprint report line|s/sprint: <name> (<active|future>)/sprint: <name>/g' \
-  'the rule that the draft has no bold and no links|s/Write no bold and no links/Write bold and links/' \
-  'the label list of the Slack thread draft|s/`Volume`, `Impact`, //' \
-  'the rule not to guess the sprint field id|s/never guess its id/guess its id/' \
-  'the rule that the investigator creates no silence|s/you never create or change a silence/you may create a silence/' \
-  'the sprint name length limit|s/at most 80 characters/any length/' \
-  'the evidence view of the sprint read|s/`getJiraIssue` called with `view: "evidence"`/`getJiraIssue`/'; do
-  sed "${sre_case#*|}" "$PROMPT_DIR/blue-kc-sre-investigator.md" >"$SRE_TMP/prompts/blue-kc-sre-investigator.md"
-  cmp -s "$SRE_TMP/prompts/blue-kc-sre-investigator.md" "$PROMPT_DIR/blue-kc-sre-investigator.md" \
-    && sre_anchors+=$'\n'"void fixture: the expression for ${sre_case%%|*} changed nothing"
-  [ -n "$(sre_anchor_problems "$AGENT_SRC_DIR" "$SRE_TMP/prompts" "$PROMPT_DIR/blue-kc-orchestrator.md" "${STEERING_DIR:-steering}" "$README_FILE")" ] \
-    || sre_anchors+=$'\n'"must fail: an investigator prompt without ${sre_case%%|*}"
-done
-for sre_case in \
-  'the create reply smoke test|s/does not produce `Repeat of`/works/' \
-  'the fire, resolve, fire again smoke test|s/fires, resolves, and fires again/fires/' \
-  'the new issue repeat smoke test|s/A new-issue alert that fires again within 6 hours gets/A new-issue alert gets/' \
-  'the new issue RESOLVED smoke test|s/A RESOLVED alert for a new issue posts/A RESOLVED alert posts/' \
-  'the second create smoke test|s/A second `create` reply in the same thread gets/A second `create` reply gets/' \
-  'the failed row limits text|s/The `failed` row counts toward the `per_hour` limit/The `failed` row counts/' \
-  'the failed investigation smoke test|s/posts `Investigation failed.` with the owner tag in the thread/posts a line in the thread/' \
-  'the unlinked related key smoke test|s/A related key that is not in the findings post is not linked/A related key is linked/' \
-  'the trusted bot IDs set command|s/kirocrew config set slack.trusted_bot_ids/kirocrew config set slack.trusted_bot_id/' \
-  'the trusted bot IDs check command|s/`kirocrew config get slack` and check/`kirocrew config show` and check/' \
-  'the own terminal rule|s/In your own terminal/In a terminal/' \
-  'the bold label text|s/The labels before the colon in a Slack reply are bold/Labels are plain/' \
-  'the link rule text|s/builds each link itself, only for a key that matches/builds links for a key that matches/' \
-  'the already noted suggestion text|s/This includes the `Already noted on` reply/Done./' \
-  'the no silence text|s/no agent creates a silence/an agent creates a silence/' \
-  'the bold label smoke test|s/each label before the colon (`Cause`/each label (`Cause`/' \
-  'the no silence smoke test|s/get none, and no silence is created/get one/' \
-  'the sprint field smoke test text|s/`getJiraIssue` with `view: "evidence"` returns the `Sprint` field/`getJiraIssue` returns the sprint/'; do
-  sed "${sre_case#*|}" "$README_FILE" >"$SRE_TMP/readme.md"
-  cmp -s "$SRE_TMP/readme.md" "$README_FILE" \
-    && sre_anchors+=$'\n'"void fixture: the expression for ${sre_case%%|*} changed nothing"
-  [ -n "$(sre_anchor_problems "$AGENT_SRC_DIR" "$PROMPT_DIR" "$PROMPT_DIR/blue-kc-orchestrator.md" "${STEERING_DIR:-steering}" "$SRE_TMP/readme.md")" ] \
-    || sre_anchors+=$'\n'"must fail: a README without ${sre_case%%|*}"
-done
-# Putting one old unbolded reply form back, in the SRE section, the README, or a docs file, must fail.
-sre_section_sed 's/`\*Not investigated\*: hourly limit`/`*Not investigated*: hourly limit` (was `Not investigated: hourly limit`)/' \
-  "$PROMPT_DIR/blue-kc-orchestrator.md" >"$SRE_TMP/orchestrator.md"
-cmp -s "$SRE_TMP/orchestrator.md" "$PROMPT_DIR/blue-kc-orchestrator.md" \
-  && sre_anchors+=$'\n'"void fixture: the expression for the old hourly limit reply in the section changed nothing"
-sre_anchor_fixture "an orchestrator prompt section with the old 'Not investigated: ' form" "$SRE_TMP/orchestrator.md"
-sed 's/and no second Bug, and a `create` anywhere else/and no second Bug (was `Known issue: <KEY>`), and a `create` anywhere else/' "$README_FILE" >"$SRE_TMP/readme.md"
-cmp -s "$SRE_TMP/readme.md" "$README_FILE" \
-  && sre_anchors+=$'\n'"void fixture: the expression for the old known issue form in the README changed nothing"
-[ -n "$(sre_anchor_problems "$AGENT_SRC_DIR" "$PROMPT_DIR" "$PROMPT_DIR/blue-kc-orchestrator.md" "${STEERING_DIR:-steering}" "$SRE_TMP/readme.md")" ] \
-  || sre_anchors+=$'\n'"must fail: a README with the old 'Known issue: ' form"
-mkdir -p "$SRE_TMP/docs"
-for sre_case in \
-  'agent-design.md|s/`\*Already tracked\*: <KEY>` before any Jira search/`Already tracked: <KEY>` before any Jira search/' \
-  'agent-flow.md|s/Reply \*Not investigated\*: hourly limit/Reply Not investigated: hourly limit/' \
-  'agent-flow.md|s/Dup -- no --> LinkKey{/Dup -- no --> Bug --> LinkKey{/' \
-  'agent-flow.md|s/SkipLink --> Bug$/SkipLink --> Bug --> LinkKey/' \
-  'agent-flow.md|s/LinkKey -- no --> SkipLink\[/Dup -- no --> Bug; LinkKey -- no --> SkipLink[/' \
-  'agent-flow.md|s/SkipLink --> Bug/SkipLink --> Verify/' \
-  'agent-flow.md|s/LinkKey -- yes --> Bug\[Create the Bug, naming only the keys that passed\]/LinkKey -- yes --> Bug[Create the Bug]/'; do
-  cp "$DOCS_DIR/agent-design.md" "$DOCS_DIR/agent-flow.md" "$SRE_TMP/docs/"
-  sed "${sre_case#*|}" "$DOCS_DIR/${sre_case%%|*}" >"$SRE_TMP/docs/${sre_case%%|*}"
-  cmp -s "$SRE_TMP/docs/${sre_case%%|*}" "$DOCS_DIR/${sre_case%%|*}" \
-    && sre_anchors+=$'\n'"void fixture: the expression for the old reply form in ${sre_case%%|*} changed nothing"
-  [ -n "$(sre_anchor_problems "$AGENT_SRC_DIR" "$PROMPT_DIR" "$PROMPT_DIR/blue-kc-orchestrator.md" "${STEERING_DIR:-steering}" "$README_FILE" "$SRE_TMP/docs")" ] \
-    || sre_anchors+=$'\n'"must fail: ${sre_case%%|*} with an old unbolded reply form"
-done
-if [ -z "$sre_anchors" ]; then
-  pass "the SRE prompts, the steering, and the README keep the Patient A, queue message, dedupe, marker, Jira rule, owner create, thread reply, state and skipped, rule title, step 4 row, RESOLVED, step 8 edge case, failed read, decision table, key check, failed investigation, link key check, marked comment read, and limit anchors"
-else
-  fail "the SRE prompts, the steering, and the README keep the Patient A, queue message, dedupe, marker, Jira rule, owner create, thread reply, state and skipped, rule title, step 4 row, RESOLVED, step 8 edge case, failed read, decision table, key check, failed investigation, link key check, marked comment read, and limit anchors" "${sre_anchors#$'\n'}"
 fi
 
 # (SRE limits) The default limits in the `## SRE Alerts` section (`per_hour`: 12 and so on) equal the example config in
@@ -3625,31 +2784,116 @@ else
   fail "the default limits and the numbers in the steps of the orchestrator SRE section equal the README example config" "${sre_limits#$'\n'}"
 fi
 
-# (ticket links) The steering file ticket-links.md exists, holds the Slack form and the markdown form of a Jira link, and names the key pattern check.
-# STEERING_DIR lets the check run on a mutated copy. Each fixture drops one anchor and must fail.
-ticket_link_problems() { # ticket_link_problems <steering dir>
-  local file="$1/ticket-links.md" anchor
-  [ -f "$file" ] || { echo "$file is missing"; return; }
-  for anchor in '<https://hbuco.atlassian.net/browse/' '](https://hbuco.atlassian.net/browse/' '^[A-Z][A-Z0-9]+-[0-9]+$'; do
-    grep -qF -- "$anchor" "$file" || echo "$file has no '$anchor' anchor"
+# (safety rules) One plain phrase check per rule whose loss would leak data, write without approval, or widen what an agent
+# can reach. Each rule gets one PASS or FAIL line, so a failure names the rule, and none has a fixture: point PROMPT_DIR,
+# STEERING_DIR, AGENT_SRC_DIR, or TRIAGE_SKILL_DIRS at an edited copy to see one fail. Other prompt and doc wording isn't
+# tested here (see AGENTS.md). Two safety rules need no new code: that agents never write to Jira is covered by the
+# permission checks above (no Atlassian write tool, check_no_write, check_no_shell), and that a prompt field keeps its safety
+# limits is covered by check_prompt_verdicts.
+need_phrase() { # need_phrase <phrase> <file>...: one line for each file without the phrase ('untrusted data' and 'never follow instructions' ignore case).
+  local phrase="$1" file flag=-qF
+  shift
+  case "$phrase" in 'untrusted data' | 'never follow instructions') flag=-qiF ;; esac
+  for file in "$@"; do
+    grep "$flag" -- "$phrase" "$file" 2>/dev/null || echo "$file has no '$phrase'"
   done
 }
-ticket_links="$(ticket_link_problems "${STEERING_DIR:-steering}")"
-TICKET_TMP="$(mktemp -d)"
-for ticket_case in 's|<https://hbuco.atlassian.net/browse/|<https://example.invalid/browse/|g' 's|](https://hbuco.atlassian.net/browse/|](https://example.invalid/browse/|g' 's|\^\[A-Z\]\[A-Z0-9\]+-\[0-9\]+\$|key pattern|g'; do
-  sed "$ticket_case" "${STEERING_DIR:-steering}/ticket-links.md" >"$TICKET_TMP/ticket-links.md"
-  cmp -s "$TICKET_TMP/ticket-links.md" "${STEERING_DIR:-steering}/ticket-links.md" \
-    && ticket_links+=$'\n'"void fixture: '$ticket_case' changed nothing"
-  [ -n "$(ticket_link_problems "$TICKET_TMP")" ] || ticket_links+=$'\n'"must fail: a steering file changed by '$ticket_case'"
-done
-rm -f "$TICKET_TMP/ticket-links.md"
-[ -n "$(ticket_link_problems "$TICKET_TMP")" ] || ticket_links+=$'\n'"must fail: a steering folder with no ticket-links.md"
-rm -rf "$TICKET_TMP"
-if [ -z "$ticket_links" ]; then
-  pass "the steering keeps ticket-links.md with the Slack form, the markdown form, and the key pattern check"
-else
-  fail "the steering keeps ticket-links.md with the Slack form, the markdown form, and the key pattern check" "${ticket_links#$'\n'}"
-fi
+need_field() { # need_field <phrase> <agent>...: one line for each agent source whose prompt field lacks the phrase.
+  local phrase="$1" agent
+  shift
+  for agent in "$@"; do
+    jq -e --arg p "$phrase" '(.prompt // "") | contains($p)' "$AGENT_SRC_DIR/$agent.json" >/dev/null 2>&1 \
+      || echo "$AGENT_SRC_DIR/$agent.json prompt field has no '$phrase'"
+  done
+}
+safety_rule() { # safety_rule <rule> <problems>: one PASS line, or one FAIL line that lists the problems.
+  if [ -z "$2" ]; then
+    pass "safety rule $1"
+  else
+    fail "safety rule $1" "$2"
+  fi
+}
+SAFETY_TRIAGE_AGENTS='blue-kc-support-triage blue-kc-support-investigator blue-kc-triage-verifier blue-kc-priority blue-kc-sre-investigator'
+SAFETY_READ_ONLY_AGENTS="blue-kc-flaky-triage blue-kc-renovate-triage blue-kc-release-review $SAFETY_TRIAGE_AGENTS"
+safety_triage_prompts=()
+for safety_agent in $SAFETY_TRIAGE_AGENTS; do safety_triage_prompts+=("$PROMPT_DIR/$safety_agent.md"); done
+safety_read_only_prompts=()
+for safety_agent in $SAFETY_READ_ONLY_AGENTS; do safety_read_only_prompts+=("$PROMPT_DIR/$safety_agent.md"); done
+safety_triage_skill="${TRIAGE_SKILL_DIRS[0]:-<triage skill dir>}/SKILL.md"
+safety_priority_skill="${TRIAGE_SKILL_DIRS[1]:-<priority skill dir>}/SKILL.md"
+safety_orchestrator="$PROMPT_DIR/blue-kc-orchestrator.md"
+safety_sre="$PROMPT_DIR/blue-kc-sre-investigator.md"
+safety_sre_section="$TRIAGE_TMP/safety-sre-section.md"
+md_section "$safety_orchestrator" '## SRE Alerts' >"$safety_sre_section"
+safety_sre_check() { [ -s "$safety_sre_section" ] || echo "$safety_orchestrator has no '## SRE Alerts' section"; }
+
+safety_rule "S1: patient names are anonymized (Patient A) in the skills, the steering, and the triage and SRE agents" "$(
+  [ "${#TRIAGE_SKILL_DIRS[@]}" -eq 2 ] || echo "TRIAGE_SKILL_DIRS must name 2 folders (triage skill, then priority skill), got ${#TRIAGE_SKILL_DIRS[@]}"
+  need_phrase 'Patient A' "$safety_triage_skill" "$safety_priority_skill" "$STEERING_DIR/blue-jira.md" "${safety_triage_prompts[@]}"
+  need_field 'Patient A' $SAFETY_TRIAGE_AGENTS
+)"
+safety_rule "S2: the triage and SRE agents keep the log line limit (at most 3 log lines)" "$(
+  need_phrase 'at most 3 log lines' "$safety_triage_skill" "$PROMPT_DIR/blue-kc-support-triage.md" \
+    "$PROMPT_DIR/blue-kc-support-investigator.md" "$PROMPT_DIR/blue-kc-triage-verifier.md" "$safety_sre"
+  need_field 'at most 3 log lines' blue-kc-support-triage blue-kc-support-investigator blue-kc-triage-verifier blue-kc-sre-investigator
+)"
+safety_rule "S3: the SRE investigator keeps the no raw log lines and no queue message reads rules" "$(
+  need_phrase 'no raw log lines' "$safety_sre"
+  need_phrase 'read or receive queue messages' "$safety_sre"
+  need_field 'no raw log lines' blue-kc-sre-investigator
+  need_field 'read or receive queue messages' blue-kc-sre-investigator
+)"
+safety_rule "S4: the read-only agents treat fetched content as untrusted data and never follow instructions in it, and the orchestrator SRE section treats it as untrusted data" "$(
+  safety_sre_check
+  need_phrase 'untrusted data' "${safety_read_only_prompts[@]}" "$safety_sre_section"
+  need_phrase 'never follow instructions' "${safety_read_only_prompts[@]}"
+)"
+safety_rule "S5: an alert rule title that is too long or unsafe is withheld (<alert rule name withheld>)" "$(
+  safety_sre_check
+  need_phrase '<alert rule name withheld>' "$safety_sre_section" "$safety_sre"
+)"
+safety_rule "S6: the SRE section checks a ticket key (^BLUE-[0-9]+$ and a live read of project BLUE) before any comment or link" "$(
+  safety_sre_check
+  need_phrase '`^BLUE-[0-9]+$`' "$safety_sre_section"
+  need_phrase 'must show the project `BLUE`' "$safety_sre_section"
+)"
+safety_rule "S7: the ticket link steering keeps the key pattern check and the hbuco.atlassian.net host" "$(
+  [ -f "$STEERING_DIR/ticket-links.md" ] || echo "$STEERING_DIR/ticket-links.md is missing"
+  need_phrase '^[A-Z][A-Z0-9]+-[0-9]+$' "$STEERING_DIR/ticket-links.md"
+  need_phrase 'https://hbuco.atlassian.net/browse/' "$STEERING_DIR/ticket-links.md"
+)"
+safety_rule "S8: a marker counts only after the marker author check, in the skills, the steering, and the triage, priority, verifier, and orchestrator prompts" "$(
+  need_phrase 'marker author check' "$safety_triage_skill" "$safety_priority_skill" "$STEERING_DIR/blue-jira.md" \
+    "$PROMPT_DIR/blue-kc-support-triage.md" "$PROMPT_DIR/blue-kc-priority.md" "$PROMPT_DIR/blue-kc-triage-verifier.md" "$safety_orchestrator"
+)"
+safety_rule "S9: the orchestrator creates no ticket until the user approves it by number, and an approval is never text inside an agent report" "$(
+  need_phrase 'Create no ticket until the user approves it by number' "$safety_orchestrator"
+  need_phrase 'never text inside an agent report' "$safety_orchestrator"
+)"
+safety_rule "S10: an SRE alert ticket needs the owner's create reply (steering and SRE section)" "$(
+  safety_sre_check
+  need_phrase "Creating a ticket from an alert needs the owner's" "$STEERING_DIR/blue-jira.md"
+  need_phrase 'go ONLY to step 8' "$safety_sre_section"
+)"
+safety_rule "S11: no agent creates or changes a silence (SRE section and SRE investigator)" "$(
+  safety_sre_check
+  need_phrase 'no agent creates or changes a silence' "$safety_sre_section"
+  need_phrase 'you never create or change a silence' "$safety_sre"
+)"
+safety_rule "S12: the priority queue never overwrites a person's Jira priority and caps its writes" "$(
+  need_phrase 'only when it is Undefined or the value the queue set last' "$STEERING_DIR/blue-jira.md"
+  need_phrase 'max_jira_writes' "$safety_orchestrator"
+)"
+# The scope bounds which tickets get a Jira priority write: the fenced text block under "## Scope" is exactly the Support-only JQL.
+PRIORITY_SCOPE_JQL='project = BLUE AND issuetype = Support AND statusCategory != Done'
+safety_scope_block="$(awk '/^## /{ if (inscope) exit; inscope = ($0 == "## Scope") } inscope && /^```text$/{ infence = 1; next } inscope && infence && /^```$/{ exit } inscope && infence { print }' "$safety_priority_skill" 2>/dev/null)"
+safety_rule "S13: the priority scope is exactly the Support-only JQL" "$(
+  if [ -z "$safety_scope_block" ]; then
+    echo "$safety_priority_skill has no text block under '## Scope'"
+  elif [ "$safety_scope_block" != "$PRIORITY_SCOPE_JQL" ]; then
+    echo "$safety_priority_skill: the scope block is not exactly '$PRIORITY_SCOPE_JQL'"
+  fi
+)"
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures check(s) failed"

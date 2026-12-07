@@ -129,12 +129,12 @@ tests/
                           #   build --check, valid JSON, identical shared MCP entries, secret:// env values
                           #   V2 and V3 shell rule parity, the 1024-character V2 limit, exact command forms per agent
                           #   read-only limits per agent family (blue-planner, the triage agents, release review, priority)
-                          #   priority queue scope check (the priority skill scope is the Support-only JQL, no doc holds the old Bug scope, failing fixtures)
                           #   public-data shape check on the triage skills and config, config schema v2, release patterns
-                          #   prompt anchors and verdict names, CI watch wiring, test quality and Jira anchors
+                          #   prompt size and verdict names, CI watch wiring, no system Python, SRE limits equal the README example
+                          #   safety rules: one phrase check per rule (Patient A, log limits, untrusted data, key checks, approvals, priority scope), no fixtures
                           #   env overrides: TRIAGE_CONFIG, TRIAGE_SKILL_DIRS, STEERING_DIR, PROMPT_DIR, DOCS_DIR, CRON_DIR, INSTALL_SCRIPT, README_FILE,
                           #   AGENT_SRC_DIR, BLUE_SPEC, MISE_TOML, PRECOMMIT_CONFIG, PYTHON_VERSION_FILE
-                          #   SRE alert investigator: no shell, shared grafana and sumo entries, no Slack ID or host shape, prompt anchors (dedupe, ledger row, key check, step 8 edge cases), limits equal the README example
+                          #   SRE alert investigator: no shell, shared grafana and sumo entries, no Slack ID or host shape
 install.sh                # steering, agent, and prompt copy installer (no symlinks)
 README.md                 # setup for steering, agents, env vars, skills, and dev tools
 mise.toml / mise.lock     # dev tool pins, the uv and Python settings, and the unit and test tasks
@@ -218,7 +218,7 @@ npx skills update
 | Merging | PRs are squash-merged into `main` |
 | Markdown | `mdformat`, no line wrapping, GFM tables |
 | YAML | `yamlfix` |
-| Testing | `tests/agents.sh` (plain bash) and `mise run unit` (the flaky-tests and CI watch script tests on the Python in `.python-version`), both run in pre-commit; no coverage checks |
+| Testing | `tests/agents.sh` (plain bash) and `mise run unit` (the flaky-tests and CI watch script tests on the Python in `.python-version`), both run in pre-commit; no coverage checks; no sentence checks (see Gotchas) |
 
 ## Gotchas
 
@@ -248,3 +248,4 @@ npx skills update
 - `blue-kc-reviewer` may run the CodeRabbit CLI (`coderabbit review --agent`, `coderabbit auth status`), which uploads the diff to CodeRabbit. Its V2 regex allows only fixed review flags (not `--config`, `-c`, or `--api-key`), and a V3 deny backs it up. Login and logout aren't allowed. Details: [docs/agent-design.md](docs/agent-design.md#blue-kc-reviewer-and-the-coderabbit-cli).
 - KiroCrew keeps its own generated copies of agent specs in `~/.kiro/crew/mcp-gateway/agents/` and appears to regenerate them at startup (unconfirmed). Restart KiroCrew after changing agents.
 - `blue-kc-sre-investigator` is read-only (no shell, no write tool, reads only `~/.agents/skills/sumo/**`), and `blue-kc-orchestrator` does every Slack post and Jira write in its "SRE Alerts" section. The local config `~/.kiro/blue-sre-alerts.json` holds the real channel, bot, app, and owner IDs and the Grafana host: never commit it, and keep every ID, host, and channel name out of files, tests, commit messages, and PR text (use `<channel id>`, `<user id>`, `<grafana host>`, `<rule uid>`, `<instance>`, and synthetic fixtures). A known-bug Jira comment is deduped by its `blue-sre-alert:` marker line (author and `updateAuthor` checked, 24 hours from `created`), and it fails closed: a failed or incomplete comment read, or a failed ledger read, posts nothing. Step 4 adds the one ledger row of each investigation, and later steps update it. A `failed` investigation counts toward the hourly cap but not the 6 hour repeat check, and its thread reply tags the owner, so the next fire of the same alert is investigated again. Creating a ticket needs the owner's `create` reply in the thread of a `new` or `regression-of=<KEY>` row, and a related key that `create` links must also appear in the findings post the owner saw. A ticket key in a report is untrusted: it must match `^BLUE-[0-9]+$` and be in project `BLUE` before any comment or link. The investigator has no AWS server because `aws-pmp-prod` runs with `--read-only`: never remove that flag from its fragment. Details: [docs/agent-design.md](docs/agent-design.md#blue-kc-sre-investigator).
+- `tests/agents.sh` checks permissions, the generated specs, MCP entries and secrets, public-data shapes, the config schema, and a short `# (safety rules)` block. Don't add sentence checks (anchors that grep a prompt, doc, README, or steering file for wording, with must-fail fixtures): they prove the words exist, not that an agent follows them, and each wording change then costs edits to the prompt, the docs, the anchor, and its fixtures. Add a phrase to the safety rule block only for a rule whose loss would leak data, write without approval, or widen what an agent can reach, as one plain check with no fixture. The Mutation Check in `steering/tests.md` applies to new or changed checks in `tests/`. With the sentence checks removed, a prompt or doc wording change changes no test, so it hardly ever applies.
