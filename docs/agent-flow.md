@@ -40,7 +40,7 @@ flowchart LR
 | `blue-kc-support-triage` | Find untriaged BLUE Support tickets, QA regressions, and developer customer Bugs, check the requirements, propose links, and draft comments. Started by `blue-kc-orchestrator` on request | No |
 | `blue-kc-support-investigator` | Investigate one ticket per run: code, logs, the regression environment, the `new=` and customers values, and the comment and Bug drafts | No |
 | `blue-kc-triage-verifier` | Check every triage and investigation draft against the live pages, the config, and the skills before any Jira write, and in `priority` mode the changed priority classifications and the release table | No |
-| `blue-kc-priority` | Rank the open BLUE items into eight buckets (`classify`), or build the release table (`release-table`). Started by `blue-kc-orchestrator` on the priority queue cron or on request | No (the orchestrator writes the priority queue artifact) |
+| `blue-kc-priority` | Rank the open BLUE items into eight buckets (`classify`), or build the release table (`release-table`). Started by `blue-kc-orchestrator` on the priority queue cron or on request | No (the orchestrator writes the priority queue artifact and the Jira priority) |
 
 ## 2. The whole pipeline at a glance
 
@@ -309,13 +309,14 @@ flowchart TD
 
 ## 15. BLUE priority queue
 
-A cron (every 2 hours, added by hand after the smoke tests in `README.md`) or the user starts `blue-kc-orchestrator` with `artifact=<artifact id>`. It follows "BLUE Priority Queue" in `agents/prompts/blue-kc-orchestrator.md`. `blue-kc-priority` and `blue-kc-triage-verifier` only read and report. `blue-kc-orchestrator` writes only the priority queue artifact and, when the rule says so, one notification. Nothing is written to Jira or Slack.
+A cron (every 2 hours, added by hand after the smoke tests in `README.md`) starts `blue-kc-orchestrator` with `artifact=<artifact id>`, and a user message in a dashboard or Slack chat that asks to run the BLUE priority queue starts the same procedure with no `artifact=` value ("Run on request"). It follows "BLUE Priority Queue" in `agents/prompts/blue-kc-orchestrator.md`. `blue-kc-priority` and `blue-kc-triage-verifier` only read and report. `blue-kc-orchestrator` writes the priority queue artifact, when the rule says so one notification, and, only when the config's `priority.jira_writes` is `on`, the Jira priority of verified bucket 1 to 3 rows with one comment per change (step 7b). It writes nothing else to Jira, and nothing to Slack except the final reply to a chat message.
 
 ```mermaid
 flowchart TD
-    Cron([Cron or user, artifact=id]) --> KC[blue-kc-orchestrator reads the artifact]
+    Cron([Cron, artifact=id]) --> KC[blue-kc-orchestrator reads the artifact]
+    Chat([Slack or dashboard message:<br/>run the BLUE priority queue]) --> KC
     KC --> Lock{status: running since<br/>younger than 100 minutes?}
-    Lock -- yes --> Skip([Skip the run])
+    Lock -- yes --> Skip([Skip the run, a chat reply says it is already running])
     Lock -- no --> Set[Set status: running since now]
     Set --> Need{Release table missing, older than 24 hours,<br/>first run after 06:00,<br/>or deploy lists pending?}
     Need -- yes --> RT[blue-kc-priority<br/>mode release-table]
@@ -331,13 +332,23 @@ flowchart TD
     GH -- yes --> VC[blue-kc-triage-verifier<br/>mode priority: scope JQL once,<br/>key list, short rows, changed rows]
     VC --> Merge[pass stays, drop moves bucket 1 to 2,<br/>a rejected row or a short row with a new bucket<br/>keeps its whole previous row as unverified]
     Merge --> Write[artifact_update: ranking, changes, footer]
-    Write --> Notify{New bucket 1 key or<br/>top 5 changed?}
+    Write --> Jira{jira_writes?}
+    Jira -- off --> Notify
+    Jira -- dry-run --> Plan[Mark planned / held]
+    Jira -- on --> Step7b[Step 7b: read, owner check, edit, comment, confirm, cap 10]
+    Plan --> Notify
+    Step7b --> Notify{New bucket 1 key or<br/>top 5 changed?}
     Notify -- yes --> Send[send_notification with keys and buckets only]
     Notify -- no --> Clear
     Send --> Clear[Clear the lock]
     Stale --> Clear
 ```
 
+- `jira_writes` ships as `dry-run`: a dry run makes no Jira call, marks verified rows `planned <id>` or `held <id>`, and adds one sample comment to the footer. The user switches to `on` with a config PR after checking it. A `dry-run` word in a chat message forces dry run for that run only and never forces `on`.
+- Step 7b writes at most `max_jira_writes` (10) keys per run, comment retries first. The rest keep their cell and the footer says `jira writes deferred: <n>`.
+- A priority that a person set is never overwritten: the live value must be `Undefined` or the value the queue set last, otherwise the cell becomes `human <id>`. A `human` row is a candidate again only when its `updated` moved.
+- A failed edit sets `failed <n> <id>`, and 3 failures park the row until its `updated` moves or the target changes. A failed comment is retried in later runs and ends as `comment failed` after 3 failures. After 3 failed Jira calls in one run, step 7b stops. A Jira failure is never a run failure.
+- A chat run uses the same lock as the cron. Its reply holds only the status, the count per bucket, the changed keys with their buckets, and one `jira:` line.
 - The artifact is the only store, so the cron needs no persistent chat session. Its title is always exactly `BLUE priority queue`. When the message names no `artifact=` id, the orchestrator finds it by that exact title, creates it when none exists, stops when more than one exists, and reports its id.
 - The GitHub read check runs after both priority runs. A `release-table` run that fails it is handled like `PRIORITY_REPORT_FAILED`: the old block is kept.
 - A rejected or `read failed` row keeps its previous `updated` time, so the next run tries it again, at most 5 retried rows per run, until 3 failures in a row mark it `unverified (retry limit)`.
