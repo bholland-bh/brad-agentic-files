@@ -3275,7 +3275,7 @@ fi
 # rules that count it, the RESOLVED row choice, the step 8 edge cases, the failed read rules, the decision table, the
 # key check, the rule that a `failed` row counts for the hourly cap and never for the repeat check, the owner tag on the
 # failure reply, the RESOLVED rule for a `failed` row, the link key check (findings post, pattern, live project read,
-# skipped line), the BLUE key only link proposals, and the marked comment read. The handoff table row is checked on its own section. The steering keeps the marker line, and the README keeps the smoke tests and the
+# skipped line), the pointer to the ticket-links steering file, the BLUE key only link proposals, and the marked comment read. The handoff table row is checked on its own section. The steering keeps the marker line, and the README keeps the smoke tests and the
 # per_hour key. Fixtures without an anchor must fail, including each shared anchor removed from the SRE section only.
 sre_anchor_problems() { # sre_anchor_problems <src dir> <prompt dir> <orchestrator prompt> <steering dir> <readme>
   local anchor section handoff verdict_values combo table_a table_b table_c repeat_rule cap_rule
@@ -3286,7 +3286,9 @@ sre_anchor_problems() { # sre_anchor_problems <src dir> <prompt dir> <orchestrat
       || echo "$1/blue-kc-sre-investigator.json prompt field has no '$anchor' anchor"
   done
   for anchor in 'at most 120 characters' '<alert rule name withheld>' 'newest marked comment' 'account ID from `atlassianUserInfo`' \
-    'each only as a BLUE key'; do
+    'each only as a BLUE key' 'sprint: <name> (<active|future>)' 'Write no bold and no links' \
+    '`Cause`, `Volume`, `Impact`, `Evidence`, `Runbook`, and `Related`' 'never guess its id' \
+    'you never create or change a silence' 'at most 80 characters' '`getJiraIssue` called with `view: "evidence"`'; do
     grep -qF -- "$anchor" "$2/blue-kc-sre-investigator.md" 2>/dev/null \
       || echo "$2/blue-kc-sre-investigator.md has no '$anchor' anchor"
   done
@@ -3295,7 +3297,7 @@ sre_anchor_problems() { # sre_anchor_problems <src dir> <prompt dir> <orchestrat
   fi
   section="$(md_section "$3" '## SRE Alerts' 2>/dev/null)"
   [ -n "$section" ] || echo "$3 has no '## SRE Alerts' section"
-  for anchor in 'blue-kc-sre-investigator' 'Blue SRE alert ledger' 'Repeat of <thread link>' 'Not investigated: hourly limit' \
+  for anchor in 'blue-kc-sre-investigator' 'Blue SRE alert ledger' 'Repeat of <thread link>' '`*Not investigated*: hourly limit`' \
     'Already noted on <KEY> at <time>' 'blue-sre-alert: <rule uid> <instance> <YYYY-MM-DD>' 'listJiraIssueComments' \
     'updateAuthor' '24 hours' 'never reads or writes Jira' 'issue in linkedIssues(' \
     'Reply create to file a BLUE Bug, or skip.' 'max_turns: <limits.max_tool_calls>' 'reasoning_effort: high' 'untrusted data' \
@@ -3312,7 +3314,18 @@ sre_anchor_problems() { # sre_anchor_problems <src dir> <prompt dir> <orchestrat
     'Investigation failed. <@owner_slack_user_id>' 'A `failed` row counts as investigated here' \
     'to each related item that passes the link key check' '(a) it appears in your findings post in this thread' \
     '(b) it matches `^BLUE-[0-9]+$`' '(c) a live `getJiraIssue` read shows the project `BLUE`' \
-    'Skipped <n> related item(s) that failed the key check.'; do
+    'Skipped <n> related item(s) that failed the key check.' \
+    'is posted as `*Label*: text`' 'each in the form `*Label*: text`' '`*Known issue*: <KEY>' '`*Already tracked*: <KEY>`' \
+    'never bold anything in a Jira comment' 'Bold only a label from this list' 'is posted as plain text' \
+    'Add one last line, after any other line of each of these three replies' \
+    'is linked as the steering file `ticket-links.md` says' \
+    'Never take a URL from a report' 'only from a key that matches `^BLUE-[0-9]+$` and passed the link key check' \
+    '`*Suggestion*: silence this alert until after the next release goes out.`' \
+    "the report's \`sprint:\` line ends in \`(active)\` or \`(future)\`" 'no agent creates or changes a silence' \
+    'and the `Could not check` reply never get one' 'Add no Grafana link for it' \
+    'AND a live Jira result shows the project `BLUE`' 'The `ticket` cell of a ledger row also counts' \
+    'run the link key check on each `Related` key' '(4) Run the link key check on the related items before you create the Bug.' \
+    'limited to project `BLUE`, for an open ticket'; do
     grep -qF -- "$anchor" <<<"$section" || echo "$3 section '## SRE Alerts' has no '$anchor' anchor"
   done
   # A `failed` row counts toward the hourly cap and never for the repeat check, whatever the sentences around say.
@@ -3346,11 +3359,37 @@ sre_anchor_problems() { # sre_anchor_problems <src dir> <prompt dir> <orchestrat
   grep -qF -- 'blue-sre-alert:' "$4/blue-jira.md" 2>/dev/null || echo "$4/blue-jira.md has no 'blue-sre-alert:' anchor"
   for anchor in 'alert fires twice' 'per_hour' 'does not produce `Repeat of`' 'fires, resolves, and fires again' \
     'A new-issue alert that fires again within 6 hours gets `Repeat of <thread link>`' \
-    'A RESOLVED alert for a new issue posts `Resolved at <time>`' 'A second `create` reply in the same thread gets `Already tracked: <KEY>`' \
+    'A RESOLVED alert for a new issue posts `Resolved at <time>`' 'A second `create` reply in the same thread gets `*Already tracked*: <KEY>`' \
     'The `failed` row counts toward the `per_hour` limit' 'posts `Investigation failed.` with the owner tag in the thread' \
     'A related key that is not in the findings post is not linked' 'kirocrew config set slack.trusted_bot_ids' \
+    'The labels before the colon in a Slack reply are bold' 'builds each link itself, only for a key that matches' \
+    'This includes the `Already noted on` reply' 'no agent creates a silence' \
+    'each label before the colon (`Cause`' 'get none, and no silence is created' \
+    '`getJiraIssue` with `view: "evidence"` returns the `Sprint` field' \
     '`kirocrew config get slack` and check' 'In your own terminal'; do
     grep -qF -- "$anchor" "$5" 2>/dev/null || echo "$5 has no '$anchor' anchor"
+  done
+  # The old unbolded reply forms are gone from the section, the README, and the docs. The bold form `*Known issue*: `
+  # has the asterisk before the colon, so it never matches. The optional 6th argument is the docs dir.
+  if grep -qE '(Known issue|Already tracked|Not investigated): ' <<<"$section"; then
+    echo "$3 section '## SRE Alerts' still holds an old unbolded reply form (Known issue: , Already tracked: , or Not investigated: )"
+  fi
+  for anchor in "$5" "${6:-$DOCS_DIR}/agent-design.md" "${6:-$DOCS_DIR}/agent-flow.md"; do
+    if grep -qE '(Known issue|Already tracked|Not investigated): ' "$anchor" 2>/dev/null; then
+      echo "$anchor still holds an old unbolded reply form (Known issue: , Already tracked: , or Not investigated: )"
+    fi
+  done
+  # The step 8 chart checks the related keys before it creates the Bug, as the step does: `Dup` goes to the key check, both
+  # key check branches end in the Bug (the failed one through the skip reply), and the Bug goes to the links.
+  flow="${6:-$DOCS_DIR}/agent-flow.md"
+  for anchor in 'Dup -- no --> LinkKey{' 'LinkKey -- yes --> Bug[Create the Bug, naming only the keys that passed]' \
+    'LinkKey -- no --> SkipLink[' 'SkipLink --> Bug' 'Bug --> Link[Add the Relates links]' 'Link --> Verify['; do
+    grep -qF -- "$anchor" "$flow" 2>/dev/null || echo "$flow has no chart line '$anchor' (the step 8 chart must check the related keys before the Bug)"
+  done
+  for anchor in 'Dup -- no --> Bug' 'Bug --> LinkKey'; do
+    if grep -qF -- "$anchor" "$flow" 2>/dev/null; then
+      echo "$flow still has the old chart line '$anchor' (the Bug is created after the key check)"
+    fi
   done
 }
 sre_section_sed() { # sre_section_sed <sed expression> <file>: apply the expression only inside the `## SRE Alerts` section.
@@ -3425,7 +3464,29 @@ for sre_case in \
   'the findings post condition of the link key check|s/(a) it appears in your findings post in this thread (the related tickets the owner saw), //' \
   'the key pattern condition of the link key check|s/(b) it matches `^BLUE-.0-9.+\$`, //' \
   'the live project read of the link key check|s/(c) a live `getJiraIssue` read shows the project `BLUE`/(c) it exists/' \
-  'the skipped related items line|s/Skipped <n> related item(s) that failed the key check\./Done./'; do
+  'the skipped related items line|s/Skipped <n> related item(s) that failed the key check\./Done./' \
+  'the bold label rule|s/is posted as `\*Label\*: text`/is posted as `Label: text`/' \
+  'the bold label form in the findings bullets|s/each in the form `\*Label\*: text`/each as a line/' \
+  'the bold hourly limit reply|s/`\*Not investigated\*: hourly limit`/`Not investigated: hourly limit`/' \
+  'the bold known issue reply|s/`\*Known issue\*: <KEY>/`Known issue: <KEY>/g' \
+  'the bold already tracked reply|s/`\*Already tracked\*: <KEY>`/`Already tracked: <KEY>`/g' \
+  'the rule that a Jira comment has no bold|s/never bold anything in a Jira comment/bold labels in a Jira comment/' \
+  'the pointer to the ticket-links steering file|s/is linked as the steering file `ticket-links.md` says/is linked in some form/' \
+  'the rule that a link never comes from a report URL|s/Never take a URL from a report/Take a URL from a report/' \
+  'the key check for links|s/only from a key that matches `^BLUE-.0-9.+\$` and passed the link key check/from any key/' \
+  'the live project read of the link key check definition|s/AND a live Jira result shows the project `BLUE`/AND it exists/' \
+  'the ledger ticket cell of the link key check|s/The `ticket` cell of a ledger row also counts/Nothing else counts/' \
+  'the step 7 check of each Related key|s/run the link key check on each `Related` key/post each `Related` key/' \
+  'the step 8 key check before the Bug|s/(4) Run the link key check on the related items before you create the Bug\./(4) Create the Bug./' \
+  'the step 8 search limited to the project|s/limited to project `BLUE`, for an open ticket/for an open ticket/' \
+  'the bold only listed labels rule|s/Bold only a label from this list/Bold any label/' \
+  'the plain text rule for an unlisted label|s/is posted as plain text/is posted as bold text/' \
+  'the last line rule of the silence suggestion|s/Add one last line, after any other line of each of these three replies/End each of these three replies with one last bullet/' \
+  'the silence suggestion line|s/`\*Suggestion\*: silence this alert until after the next release goes out\.`/a note/' \
+  'the sprint condition of the silence suggestion|s/ends in `(active)` or `(future)`/ends in a word/' \
+  'the rule that no agent creates a silence|s/no agent creates or changes a silence/an agent may create a silence/' \
+  'the rule that new issues get no silence suggestion|s/reply never get one/reply may get one/' \
+  'the rule that the suggestion has no Grafana link|s/Add no Grafana link for it/Add a Grafana link for it/'; do
   sre_expr="${sre_case#*|}"
   sre_section_sed "$sre_expr" "$PROMPT_DIR/blue-kc-orchestrator.md" >"$SRE_TMP/orchestrator.md" \
     || sre_anchors+=$'\n'"void fixture: the expression for ${sre_case%%|*} is not valid sed"
@@ -3440,7 +3501,14 @@ for sre_case in \
   'the marked comment read|s/newest marked comment/latest comment/g' \
   'the marked comment author check|s/account ID from `atlassianUserInfo`/user/' \
   'a jira note input|s/Never guess a missing input\./Never guess a missing input. Use the `jira note` input./' \
-  'the BLUE key only link proposals|s/each only as a BLUE key/each as a ticket key/'; do
+  'the BLUE key only link proposals|s/each only as a BLUE key/each as a ticket key/' \
+  'the sprint report line|s/sprint: <name> (<active|future>)/sprint: <name>/g' \
+  'the rule that the draft has no bold and no links|s/Write no bold and no links/Write bold and links/' \
+  'the label list of the Slack thread draft|s/`Volume`, `Impact`, //' \
+  'the rule not to guess the sprint field id|s/never guess its id/guess its id/' \
+  'the rule that the investigator creates no silence|s/you never create or change a silence/you may create a silence/' \
+  'the sprint name length limit|s/at most 80 characters/any length/' \
+  'the evidence view of the sprint read|s/`getJiraIssue` called with `view: "evidence"`/`getJiraIssue`/'; do
   sed "${sre_case#*|}" "$PROMPT_DIR/blue-kc-sre-investigator.md" >"$SRE_TMP/prompts/blue-kc-sre-investigator.md"
   cmp -s "$SRE_TMP/prompts/blue-kc-sre-investigator.md" "$PROMPT_DIR/blue-kc-sre-investigator.md" \
     && sre_anchors+=$'\n'"void fixture: the expression for ${sre_case%%|*} changed nothing"
@@ -3458,12 +3526,46 @@ for sre_case in \
   'the unlinked related key smoke test|s/A related key that is not in the findings post is not linked/A related key is linked/' \
   'the trusted bot IDs set command|s/kirocrew config set slack.trusted_bot_ids/kirocrew config set slack.trusted_bot_id/' \
   'the trusted bot IDs check command|s/`kirocrew config get slack` and check/`kirocrew config show` and check/' \
-  'the own terminal rule|s/In your own terminal/In a terminal/'; do
+  'the own terminal rule|s/In your own terminal/In a terminal/' \
+  'the bold label text|s/The labels before the colon in a Slack reply are bold/Labels are plain/' \
+  'the link rule text|s/builds each link itself, only for a key that matches/builds links for a key that matches/' \
+  'the already noted suggestion text|s/This includes the `Already noted on` reply/Done./' \
+  'the no silence text|s/no agent creates a silence/an agent creates a silence/' \
+  'the bold label smoke test|s/each label before the colon (`Cause`/each label (`Cause`/' \
+  'the no silence smoke test|s/get none, and no silence is created/get one/' \
+  'the sprint field smoke test text|s/`getJiraIssue` with `view: "evidence"` returns the `Sprint` field/`getJiraIssue` returns the sprint/'; do
   sed "${sre_case#*|}" "$README_FILE" >"$SRE_TMP/readme.md"
   cmp -s "$SRE_TMP/readme.md" "$README_FILE" \
     && sre_anchors+=$'\n'"void fixture: the expression for ${sre_case%%|*} changed nothing"
   [ -n "$(sre_anchor_problems "$AGENT_SRC_DIR" "$PROMPT_DIR" "$PROMPT_DIR/blue-kc-orchestrator.md" "${STEERING_DIR:-steering}" "$SRE_TMP/readme.md")" ] \
     || sre_anchors+=$'\n'"must fail: a README without ${sre_case%%|*}"
+done
+# Putting one old unbolded reply form back, in the SRE section, the README, or a docs file, must fail.
+sre_section_sed 's/`\*Not investigated\*: hourly limit`/`*Not investigated*: hourly limit` (was `Not investigated: hourly limit`)/' \
+  "$PROMPT_DIR/blue-kc-orchestrator.md" >"$SRE_TMP/orchestrator.md"
+cmp -s "$SRE_TMP/orchestrator.md" "$PROMPT_DIR/blue-kc-orchestrator.md" \
+  && sre_anchors+=$'\n'"void fixture: the expression for the old hourly limit reply in the section changed nothing"
+sre_anchor_fixture "an orchestrator prompt section with the old 'Not investigated: ' form" "$SRE_TMP/orchestrator.md"
+sed 's/and no second Bug, and a `create` anywhere else/and no second Bug (was `Known issue: <KEY>`), and a `create` anywhere else/' "$README_FILE" >"$SRE_TMP/readme.md"
+cmp -s "$SRE_TMP/readme.md" "$README_FILE" \
+  && sre_anchors+=$'\n'"void fixture: the expression for the old known issue form in the README changed nothing"
+[ -n "$(sre_anchor_problems "$AGENT_SRC_DIR" "$PROMPT_DIR" "$PROMPT_DIR/blue-kc-orchestrator.md" "${STEERING_DIR:-steering}" "$SRE_TMP/readme.md")" ] \
+  || sre_anchors+=$'\n'"must fail: a README with the old 'Known issue: ' form"
+mkdir -p "$SRE_TMP/docs"
+for sre_case in \
+  'agent-design.md|s/`\*Already tracked\*: <KEY>` before any Jira search/`Already tracked: <KEY>` before any Jira search/' \
+  'agent-flow.md|s/Reply \*Not investigated\*: hourly limit/Reply Not investigated: hourly limit/' \
+  'agent-flow.md|s/Dup -- no --> LinkKey{/Dup -- no --> Bug --> LinkKey{/' \
+  'agent-flow.md|s/SkipLink --> Bug$/SkipLink --> Bug --> LinkKey/' \
+  'agent-flow.md|s/LinkKey -- no --> SkipLink\[/Dup -- no --> Bug; LinkKey -- no --> SkipLink[/' \
+  'agent-flow.md|s/SkipLink --> Bug/SkipLink --> Verify/' \
+  'agent-flow.md|s/LinkKey -- yes --> Bug\[Create the Bug, naming only the keys that passed\]/LinkKey -- yes --> Bug[Create the Bug]/'; do
+  cp "$DOCS_DIR/agent-design.md" "$DOCS_DIR/agent-flow.md" "$SRE_TMP/docs/"
+  sed "${sre_case#*|}" "$DOCS_DIR/${sre_case%%|*}" >"$SRE_TMP/docs/${sre_case%%|*}"
+  cmp -s "$SRE_TMP/docs/${sre_case%%|*}" "$DOCS_DIR/${sre_case%%|*}" \
+    && sre_anchors+=$'\n'"void fixture: the expression for the old reply form in ${sre_case%%|*} changed nothing"
+  [ -n "$(sre_anchor_problems "$AGENT_SRC_DIR" "$PROMPT_DIR" "$PROMPT_DIR/blue-kc-orchestrator.md" "${STEERING_DIR:-steering}" "$README_FILE" "$SRE_TMP/docs")" ] \
+    || sre_anchors+=$'\n'"must fail: ${sre_case%%|*} with an old unbolded reply form"
 done
 if [ -z "$sre_anchors" ]; then
   pass "the SRE prompts, the steering, and the README keep the Patient A, queue message, dedupe, marker, Jira rule, owner create, thread reply, state and skipped, rule title, step 4 row, RESOLVED, step 8 edge case, failed read, decision table, key check, failed investigation, link key check, marked comment read, and limit anchors"
