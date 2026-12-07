@@ -70,6 +70,20 @@ blue-triage: <requirements-missing|investigated|bug-filed|needs-human> <YYYY-MM-
 
 A marker counts only when the comment's author is the account the agents post with or a team member (the marker author check in the `blue-support-triage` skill). A marker anyone else writes is ignored.
 
+## BLUE Priority Queue
+
+A priority change by the BLUE priority queue, and its comment, don't count as modifying the ticket. They don't trigger the Product and Feature rule: the queue never fills `customfield_10311` and reads no ticket text for it.
+
+The comment follows "Jira Comments". Its marker line comes just before the KiroCrew line:
+
+```text
+blue-priority: <priority id> bucket=<1|2|3|none> <YYYY-MM-DD> was=<priority id>
+```
+
+`bucket=none` marks a late comment, which the queue posts when the ticket's bucket changed before the comment for an earlier priority change could be posted. The owner check reads only the first priority ID of the line, so `none` doesn't change it.
+
+The comment holds no customer names, and patient names are anonymized (`Patient A`). The queue changes a priority only when it is Undefined or the value the queue set last. Every other value is a person's choice.
+
 ## Work Types
 
 When creating tickets in the **BLUE** project, only use these work types (`issueTypeName`):
@@ -89,7 +103,7 @@ When creating tickets in the **BLUE** project, only use these work types (`issue
 When creating or interacting with any non-Epic ticket in the **BLUE** project, ensure `customfield_10311` ("Product and Feature") is set. Include `customfield_10311` in the `fields` array when fetching.
 
 - **Epics are excluded.** Don't set, check, or report on `customfield_10311` for issues where `issuetype` is `Epic`.
-- When creating or modifying the ticket, set the field if it's empty.
+- When creating or modifying the ticket, set the field if it's empty (a change by the BLUE priority queue doesn't count, see BLUE Priority Queue).
 - When only reading the ticket, don't edit it. Tell the user the field is missing.
 
 Only these five values are valid for BLUE. Never use any other option in the field:

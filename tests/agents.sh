@@ -2583,7 +2583,20 @@ triage_schema_problems() {
       ([paths | .[] | strings] | unique[] | select(. as $k | ["name", "display_name", "email", "title", "customer", "state"] | index([$k])) | "key \(tojson) is not allowed"),
       (if (.product_repos // {} | keys) != $products then "product_repos keys are not the option IDs \($products | join(", "))" else empty end),
       (.product_repos // {} | to_entries[] | select((.value | type) != "array") | "product_repos.\(.key) is not an array"),
-      (if (.regression_env.context // "" | tostring | contains("nonprod")) then empty else "regression_env.context does not contain nonprod" end)
+      (if (.regression_env.context // "" | tostring | contains("nonprod")) then empty else "regression_env.context does not contain nonprod" end),
+      (.priority.jira_writes as $w | if ["off", "dry-run", "on"] | index([$w]) then empty else "priority.jira_writes is not off, dry-run, or on" end),
+      (.priority.max_jira_writes as $m | if ($m | type) == "number" and $m == ($m | floor) and $m >= 1 and $m <= 20 then empty else "priority.max_jira_writes is not an integer from 1 to 20" end),
+      (if matches(.priority.jira_undefined.id; "^[0-9]+$") then empty else "priority.jira_undefined.id is not a numeric string" end),
+      (.priority.jira_priority | if type == "object" then keys else null end | if . == ["1", "2", "3", "4", "5", "6", "7", "8"] then empty else "priority.jira_priority keys are not 1 to 8" end),
+      (.priority.jira_priority // {} | if type == "object" then to_entries[] else empty end
+        | select(.key as $k | ["4", "5", "6", "7", "8"] | index([$k])) | select(.value != null) | "priority.jira_priority.\(.key) is not null"),
+      (.priority.jira_priority // {} | if type == "object" then to_entries[] else empty end
+        | select(.key as $k | ["1", "2", "3"] | index([$k]))
+        | select(.value | (type == "object" and matches(.id; "^[0-9]+$") and matches(.jira_name; "^[0-9] - [A-Z][a-z]+$")) | not)
+        | "priority.jira_priority.\(.key) needs a numeric string id and a jira_name like \"1 - Critical\""),
+      (if (try .priority.jira_priority["3"].when_new catch null) != "no" then "priority.jira_priority.3.when_new is not no" else empty end),
+      ([.priority.jira_undefined.id, (.priority.jira_priority // {} | if type == "object" then .[] else empty end | select(type == "object") | .id)]
+        | if length != (unique | length) then "priority.jira_undefined.id and the jira_priority ids are not distinct" else empty end)
     ] | .[]' "$1" 2>&1
 }
 
@@ -2612,6 +2625,15 @@ schema_case "a sixth product ID" '.product_repos["99999"] = []'
 schema_case "a Lead alias with role product" '.people[0].role = "product"'
 schema_case "an empty exclude_summary_prefixes" '.priority.exclude_summary_prefixes = []'
 schema_case "a name-shaped exclude_summary_prefixes entry" '.priority.exclude_summary_prefixes[0] = "Review By Jane Doe"'
+schema_case "jira_writes yes" '.priority.jira_writes = "yes"'
+schema_case "max_jira_writes 0" '.priority.max_jira_writes = 0'
+schema_case "max_jira_writes 21" '.priority.max_jira_writes = 21'
+schema_case "no jira_priority bucket 8" 'del(.priority.jira_priority["8"])'
+schema_case "a non-null jira_priority bucket 4" '.priority.jira_priority["4"] = {"id": "5", "jira_name": "4 - Low"}'
+schema_case "a jira_priority bucket 1 id Critical" '.priority.jira_priority["1"].id = "Critical"'
+schema_case "a jira_priority bucket 1 id equal to jira_undefined.id" '.priority.jira_priority["1"].id = "10007"'
+schema_case "a jira_priority bucket 3 without when_new" 'del(.priority.jira_priority["3"].when_new)'
+schema_case "two jira_priority buckets with the same id" '.priority.jira_priority["2"].id = .priority.jira_priority["1"].id'
 if [ -z "$schema_fixture_problems" ]; then
   pass "triage schema check fails its mutants"
 else
@@ -2658,7 +2680,8 @@ triage_anchor_problems() { # triage_anchor_problems <triage skill dir> <priority
     grep -qF -- "$anchor" "$1/SKILL.md" 2>/dev/null || echo "$1/SKILL.md has no '$anchor' anchor"
   done
   grep -qF -- 'Patient A' "$2/SKILL.md" 2>/dev/null || echo "$2/SKILL.md has no 'Patient A' anchor"
-  for anchor in 'blue-triage:' 'new=' 'customers=' 'Patient A'; do
+  grep -qF -- '## Jira Priority' "$2/SKILL.md" 2>/dev/null || echo "$2/SKILL.md has no '## Jira Priority' anchor"
+  for anchor in 'blue-triage:' 'new=' 'customers=' 'Patient A' 'blue-priority:' 'A priority change by the BLUE priority queue'; do
     grep -qF -- "$anchor" "$3/blue-jira.md" 2>/dev/null || echo "$3/blue-jira.md has no '$anchor' anchor"
   done
 }
@@ -2675,11 +2698,52 @@ if [ "${#TRIAGE_SKILL_DIRS[@]}" -eq 2 ]; then
   sed 's/Patient A/Patient X/g' "${TRIAGE_SKILL_DIRS[1]}/SKILL.md" >"$TRIAGE_TMP/anchor/SKILL.md"
   [ -n "$(triage_anchor_problems "${TRIAGE_SKILL_DIRS[0]}" "$TRIAGE_TMP/anchor" "$STEERING_DIR")" ] \
     || anchors+=$'\n'"must fail: a priority skill without 'Patient A'"
+  mkdir -p "$TRIAGE_TMP/anchor-steering"
+  sed 's/blue-priority:/blue-queue:/g' "$STEERING_DIR/blue-jira.md" >"$TRIAGE_TMP/anchor-steering/blue-jira.md"
+  [ -n "$(triage_anchor_problems "${TRIAGE_SKILL_DIRS[0]}" "${TRIAGE_SKILL_DIRS[1]}" "$TRIAGE_TMP/anchor-steering")" ] \
+    || anchors+=$'\n'"must fail: a steering file without 'blue-priority:'"
 fi
 if [ -z "$anchors" ]; then
   pass "patient data and marker anchors stay in the triage skills and steering"
 else
   fail "patient data and marker anchors stay in the triage skills and steering" "${anchors#$'\n'}"
+fi
+
+# (late comment marker) The steering states the `blue-priority:` marker line with its bucket alternatives
+# (`bucket=<1|2|3|none>`: `none` marks a late comment). The check builds an ERE from the alternatives it finds in the
+# steering and applies it to marker lines that must match and lines that must not, so a steering line that drops `none`
+# or allows another bucket fails. Fixtures: no `none`, an extra `4`, and an empty alternative must each fail.
+late_marker_problems() { # late_marker_problems <steering dir>
+  local alt re line
+  alt="$(grep -E '^blue-priority: <priority id> bucket=<[^>]*> ' "$1/blue-jira.md" 2>/dev/null | head -n 1 \
+    | sed -e 's/^[^=]*bucket=<//' -e 's/>.*$//')"
+  if [ -z "$alt" ]; then
+    echo "$1/blue-jira.md has no blue-priority marker line with bucket alternatives"
+    return 0
+  fi
+  re="^blue-priority: [0-9]+ bucket=($alt) [0-9]{4}-[0-9]{2}-[0-9]{2} was=[0-9]+\$"
+  for line in 'blue-priority: 3 bucket=2 2026-12-06 was=10007' 'blue-priority: 3 bucket=none 2026-12-06 was=10007'; do
+    printf '%s\n' "$line" | grep -Eq -- "$re" || echo "marker regex rejects '$line'"
+  done
+  for line in 'blue-priority: 3 bucket=4 2026-12-06 was=10007' 'blue-priority: 3 bucket= 2026-12-06 was=10007' \
+    'blue-priority: 3 bucket=none2 2026-12-06 was=10007'; do
+    printf '%s\n' "$line" | grep -Eq -- "$re" && echo "marker regex accepts '$line'"
+  done
+  return 0
+}
+late_marker="$(late_marker_problems "$STEERING_DIR")"
+mkdir -p "$TRIAGE_TMP/late-marker"
+for fixture in 's/<1|2|3|none>/<1|2|3>/' 's/<1|2|3|none>/<1|2|3|none|4>/' 's/<1|2|3|none>/<1|2|3|none|>/'; do
+  sed "$fixture" "$STEERING_DIR/blue-jira.md" >"$TRIAGE_TMP/late-marker/blue-jira.md"
+  cmp -s "$STEERING_DIR/blue-jira.md" "$TRIAGE_TMP/late-marker/blue-jira.md" \
+    && late_marker+=$'\n'"fixture setup: '$fixture' did not change the steering file"
+  [ -n "$(late_marker_problems "$TRIAGE_TMP/late-marker")" ] \
+    || late_marker+=$'\n'"must fail: a steering marker line changed by '$fixture'"
+done
+if [ -z "$late_marker" ]; then
+  pass "the steering marker line accepts bucket 1, 2, 3, and none, and rejects every other bucket value"
+else
+  fail "the steering marker line accepts bucket 1, 2, 3, and none, and rejects every other bucket value" "${late_marker#$'\n'}"
 fi
 
 # (support triage agent files) The sources and prompt files of the three support triage agents and the priority
@@ -2757,6 +2821,24 @@ fi
 # cron (the user adds it by hand, as README.md says). README_FILE (default README.md) lets the check run on a
 # copy, and a fixture orchestrator prompt without the lock line must fail.
 README_FILE="${README_FILE:-README.md}"
+# The step 7b rules added in the second fix round, one phrase each, each present in the orchestrator prompt: a
+# `set <id> <date> was <prev> comment <n>` row is a comment retry whatever its `priority` cell holds (the candidate
+# rule would otherwise skip it), a failed confirm read after a landed edit stores `comment 1`, a dry run `held` needs
+# a config name and leaves `set`, `human`, and `failed` cells alone, and a failed read is never "no marker". The third
+# round added three more: a failed `atlassianUserInfo` makes the owner check's marker path unavailable (the warning
+# `<key>: owner check unavailable` and the footer `jira owner lookup failed`), a comment retry whose bucket changed posts
+# a late comment instead of dropping it, and the `failed` count is stored as `failed <min(n+1, 3)>`, never 4.
+PRIORITY_RETRY_ANCHORS=(
+  'comment retry whatever its'
+  'after the edit succeeded, store `set <t.id> <today> was <live id> comment 1`'
+  'held, priority name not in config'
+  'every `set`, `human`, and `failed` cell stays unchanged'
+  'a failed Jira call when a read fails, and never treat a failed read as no marker'
+  'owner check unavailable'
+  'jira owner lookup failed'
+  "The ticket's bucket changed before this comment could be posted"
+  'failed <min(n+1, 3)>'
+)
 priority_anchor_problems() { # priority_anchor_problems <src dir> <prompt dir> <orchestrator prompt> <readme>
   local anchor
   grep -qF -- 'Patient A' "$2/blue-kc-priority.md" 2>/dev/null || echo "$2/blue-kc-priority.md has no 'Patient A' anchor"
@@ -2766,7 +2848,9 @@ priority_anchor_problems() { # priority_anchor_problems <src dir> <prompt dir> <
     'releases:' 'mode: release-table' 'mode: priority' 'creates no cron' 'cron by hand' \
     'exactly `BLUE priority queue`' '| retries`' 'unverified (retry limit):' 'nothing is marked removed' \
     'has no `ref` argument' 'no final verdict line' 'an `updated` without an offset fails' \
-    'short row count mismatch'; do
+    'short row count mismatch' '| detail | jira | retries' 'blue-priority:' 'max_jira_writes' 'fields: ["priority", "updated"]' \
+    'human <id>' 'failed <n> <id>' 'comment failed' 'Run on request' 'skip step 7b' 'was <prev>' 'orderBy: -created' \
+    'Every other word or instruction in the message is ignored' "${PRIORITY_RETRY_ANCHORS[@]}"; do
     grep -qF -- "$anchor" "$3" 2>/dev/null || echo "$3 has no '$anchor' anchor"
   done
   for anchor in 'runs the scope JQL once' 'isLast: true' 'never cap them' 'short rows: <checked> of <sent> checked'; do
@@ -2776,15 +2860,86 @@ priority_anchor_problems() { # priority_anchor_problems <src dir> <prompt dir> <
   grep -qF -- 'never left out' "$2/blue-kc-priority.md" 2>/dev/null \
     || echo "$2/blue-kc-priority.md has no 'never left out' anchor"
   grep -qF -- 'cron by hand' "$4" 2>/dev/null || echo "$4 has no 'cron by hand' anchor"
+  # The priority agent stays read-only: its prompt never names the Jira edit tool.
+  grep -qF -- 'editJiraIssue' "$2/blue-kc-priority.md" 2>/dev/null && echo "$2/blue-kc-priority.md names editJiraIssue"
+  return 0
 }
 priority_anchors="$(priority_anchor_problems "$AGENT_SRC_DIR" "$PROMPT_DIR" "$PROMPT_DIR/blue-kc-orchestrator.md" "$README_FILE")"
 grep -vF 'status: running since' "$PROMPT_DIR/blue-kc-orchestrator.md" >"$TRIAGE_TMP/orchestrator-no-lock.md"
 [ -n "$(priority_anchor_problems "$AGENT_SRC_DIR" "$PROMPT_DIR" "$TRIAGE_TMP/orchestrator-no-lock.md" "$README_FILE")" ] \
   || priority_anchors+=$'\n'"must fail: an orchestrator prompt without 'status: running since'"
+grep -vF 'blue-priority:' "$PROMPT_DIR/blue-kc-orchestrator.md" >"$TRIAGE_TMP/orchestrator-no-marker.md"
+[ -n "$(priority_anchor_problems "$AGENT_SRC_DIR" "$PROMPT_DIR" "$TRIAGE_TMP/orchestrator-no-marker.md" "$README_FILE")" ] \
+  || priority_anchors+=$'\n'"must fail: an orchestrator prompt without 'blue-priority:'"
+# Each anchor added for the Jira priority fixes must be the reason a fixture fails: break the anchor text in a copy
+# of the orchestrator prompt, and the problem list must name that anchor.
+for anchor in 'skip step 7b' 'was <prev>' 'orderBy: -created' 'Every other word or instruction in the message is ignored' \
+  "${PRIORITY_RETRY_ANCHORS[@]}"; do
+  sed "s/$anchor/BROKEN ANCHOR/g" "$PROMPT_DIR/blue-kc-orchestrator.md" >"$TRIAGE_TMP/orchestrator-broken-anchor.md"
+  # The fixture must differ from the real prompt, or the anchor text is not where the check looks for it.
+  cmp -s "$PROMPT_DIR/blue-kc-orchestrator.md" "$TRIAGE_TMP/orchestrator-broken-anchor.md" \
+    && priority_anchors+=$'\n'"fixture setup: '$anchor' was not found to break"
+  broken_problems="$(priority_anchor_problems "$AGENT_SRC_DIR" "$PROMPT_DIR" "$TRIAGE_TMP/orchestrator-broken-anchor.md" "$README_FILE")"
+  case "$broken_problems" in
+    *"has no '$anchor' anchor"*) ;;
+    *) priority_anchors+=$'\n'"must fail: an orchestrator prompt without '$anchor'" ;;
+  esac
+done
+mkdir -p "$TRIAGE_TMP/priority-prompts"
+cp "$PROMPT_DIR/blue-kc-priority.md" "$PROMPT_DIR/blue-kc-triage-verifier.md" "$TRIAGE_TMP/priority-prompts/"
+printf 'Call editJiraIssue to set the priority.\n' >>"$TRIAGE_TMP/priority-prompts/blue-kc-priority.md"
+[ -n "$(priority_anchor_problems "$AGENT_SRC_DIR" "$TRIAGE_TMP/priority-prompts" "$PROMPT_DIR/blue-kc-orchestrator.md" "$README_FILE")" ] \
+  || priority_anchors+=$'\n'"must fail: a priority prompt that names editJiraIssue"
 if [ -z "$priority_anchors" ]; then
   pass "priority prompts keep the Patient A anchor, and the orchestrator and README keep the priority queue anchors"
 else
   fail "priority prompts keep the Patient A anchor, and the orchestrator and README keep the priority queue anchors" "${priority_anchors#$'\n'}"
+fi
+
+# (priority jira cell and sections) The `jira` cell regex in the orchestrator prompt (step 5 row checks) is taken from
+# the prompt itself and applied with grep -E to cells that must match and cells that must not, so a regex regression
+# fails. The Release Reviews section must not name "Run on request", which exists only in "BLUE Priority Queue".
+# Fixtures: a regex without the `was <prev>` part, a regex that allows 4 failures, and a Release Reviews section that
+# names "Run on request" must each fail.
+priority_text_problems() { # priority_text_problems <orchestrator prompt>
+  local re cell section
+  re="$(grep -oE 'its `jira` cell must match `\^\(none[^`]*`' "$1" 2>/dev/null | sed -e 's/^.*must match `//' -e 's/`$//')"
+  if [ -z "$re" ] || [ "$(printf '%s\n' "$re" | wc -l | tr -d ' ')" != 1 ]; then
+    echo "$1 has not exactly one jira cell regex"
+  else
+    for cell in 'none' 'planned 3' 'held 3' 'set 3 2026-12-06' 'set 3 2026-12-06 was 10007 comment 1' \
+      'set 3 2026-12-06 was 10007 comment failed' 'human 3' 'failed 2 3'; do
+      printf '%s\n' "$cell" | grep -Eq -- "$re" || echo "jira cell regex rejects '$cell'"
+    done
+    for cell in 'set 3 2026-12-06 comment 1' 'set x 2026-12-06' 'failed 4 3' 'human' 'none ' 'planned' \
+      'set 3 2026-12-06 was 10007 comment 3' 'set 3 2026-12-06 was 10007 comment 1 '; do
+      printf '%s\n' "$cell" | grep -Eq -- "$re" && echo "jira cell regex accepts '$cell'"
+    done
+  fi
+  section="$(awk '/^## /{on = ($0 == "## Release Reviews")} on' "$1")"
+  [ -n "$section" ] || echo "$1 has no Release Reviews section"
+  printf '%s\n' "$section" | grep -qF -- 'Run on request' && echo "the Release Reviews section names 'Run on request'"
+  return 0
+}
+priority_text="$(priority_text_problems "$PROMPT_DIR/blue-kc-orchestrator.md")"
+sed 's/( was \[0-9\]+ comment (\[12\]|failed))?//' "$PROMPT_DIR/blue-kc-orchestrator.md" >"$TRIAGE_TMP/orchestrator-old-cell.md"
+cmp -s "$PROMPT_DIR/blue-kc-orchestrator.md" "$TRIAGE_TMP/orchestrator-old-cell.md" \
+  && priority_text+=$'\n'"fixture setup: the jira cell regex has no 'was' part to remove"
+[ -n "$(priority_text_problems "$TRIAGE_TMP/orchestrator-old-cell.md")" ] \
+  || priority_text+=$'\n'"must fail: a jira cell regex without the 'was <prev>' part"
+sed 's/failed \[1-3\] \[0-9\]+/failed [1-9] [0-9]+/' "$PROMPT_DIR/blue-kc-orchestrator.md" >"$TRIAGE_TMP/orchestrator-loose-cell.md"
+[ -n "$(priority_text_problems "$TRIAGE_TMP/orchestrator-loose-cell.md")" ] \
+  || priority_text+=$'\n'"must fail: a jira cell regex that allows 4 failures"
+sed 's/^A cron or the user starts this\. It is not a pipeline run\. The review follows/A cron or the user (see "Run on request") starts this. It is not a pipeline run. The review follows/' \
+  "$PROMPT_DIR/blue-kc-orchestrator.md" >"$TRIAGE_TMP/orchestrator-release-run-on-request.md"
+cmp -s "$PROMPT_DIR/blue-kc-orchestrator.md" "$TRIAGE_TMP/orchestrator-release-run-on-request.md" \
+  && priority_text+=$'\n'"fixture setup: the Release Reviews intro line was not found"
+[ -n "$(priority_text_problems "$TRIAGE_TMP/orchestrator-release-run-on-request.md")" ] \
+  || priority_text+=$'\n'"must fail: a Release Reviews section that names 'Run on request'"
+if [ -z "$priority_text" ]; then
+  pass "the orchestrator's jira cell regex accepts and rejects the sample cells, and the Release Reviews section never names Run on request"
+else
+  fail "the orchestrator's jira cell regex accepts and rejects the sample cells, and the Release Reviews section never names Run on request" "${priority_text#$'\n'}"
 fi
 
 # (marker author check) A blue-triage: marker counts only when its comment's author is the posting account or a team
