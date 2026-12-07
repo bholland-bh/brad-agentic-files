@@ -2857,10 +2857,11 @@ safety_rule "S6: the SRE section checks a ticket key (^BLUE-[0-9]+$ and a live r
   need_phrase '`^BLUE-[0-9]+$`' "$safety_sre_section"
   need_phrase 'must show the project `BLUE`' "$safety_sre_section"
 )"
-safety_rule "S7: the ticket link steering keeps the key pattern check and the hbuco.atlassian.net host" "$(
+safety_rule "S7: the ticket link steering keeps the key pattern check, the hbuco.atlassian.net host, and the Thinking block rule" "$(
   [ -f "$STEERING_DIR/ticket-links.md" ] || echo "$STEERING_DIR/ticket-links.md is missing"
   need_phrase '^[A-Z][A-Z0-9]+-[0-9]+$' "$STEERING_DIR/ticket-links.md"
   need_phrase 'https://hbuco.atlassian.net/browse/' "$STEERING_DIR/ticket-links.md"
+  need_phrase 'the "Thinking" block is a Slack message' "$STEERING_DIR/ticket-links.md"
 )"
 safety_rule "S8: a marker counts only after the marker author check, in the skills, the steering, and the triage, priority, verifier, and orchestrator prompts" "$(
   need_phrase 'marker author check' "$safety_triage_skill" "$safety_priority_skill" "$STEERING_DIR/blue-jira.md" \

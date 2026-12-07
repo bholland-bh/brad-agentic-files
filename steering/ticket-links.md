@@ -1,6 +1,7 @@
 # Ticket Links
 
 - Write every Jira key (such as `BLUE-123` or `CAB-45`) as a hyperlink in text you write to Slack (messages, replies, notifications) and in a Jira description or comment (create, edit, comment). This includes a key in a table cell or a list.
+- Reasoning text that is posted to Slack counts as text you write to Slack. In a Slack thread, the "Thinking" block is a Slack message, so a key in it gets the Slack form like any other key, after the same check below. A key that has not passed the check stays plain text or is left out.
 - Always use the host `hbuco.atlassian.net`.
 - Slack form (mrkdwn): `<https://hbuco.atlassian.net/browse/BLUE-123|BLUE-123>`. Don't use it in Jira.
 - Jira description and comment form (markdown): `[BLUE-123](https://hbuco.atlassian.net/browse/BLUE-123)`. Don't use it in Slack.
