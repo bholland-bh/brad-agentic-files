@@ -102,6 +102,7 @@ docs/
 steering/                 # Kiro steering files, copied into ~/.kiro/steering
   blue-jira.md            # BLUE Jira ticket workflow and field rules, Jira comment lines, and the SRE alert marker
   coderabbit.md           # CodeRabbit review threads: who finds, fixes, dismisses, and replies
+  english-only.md         # all replies and interactions MUST be in English
   git.md                  # branch base and staying up to date with main
   public-repo.md          # check commits and PR text against a repo's Public Repository Rules
   tests.md                # test and coverage rules
