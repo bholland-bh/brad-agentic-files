@@ -211,7 +211,8 @@
         "blue-kc-support-triage",
         "blue-kc-support-investigator",
         "blue-kc-triage-verifier",
-        "blue-kc-priority"
+        "blue-kc-priority",
+        "blue-kc-sre-investigator"
       ],
       "trustedAgents": [
         "blue-kc-planner",
@@ -227,7 +228,8 @@
         "blue-kc-support-triage",
         "blue-kc-support-investigator",
         "blue-kc-triage-verifier",
-        "blue-kc-priority"
+        "blue-kc-priority",
+        "blue-kc-sre-investigator"
       ]
     }
   },
