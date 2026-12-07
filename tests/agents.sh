@@ -3275,7 +3275,7 @@ fi
 # rules that count it, the RESOLVED row choice, the step 8 edge cases, the failed read rules, the decision table, the
 # key check, the rule that a `failed` row counts for the hourly cap and never for the repeat check, the owner tag on the
 # failure reply, the RESOLVED rule for a `failed` row, the link key check (findings post, pattern, live project read,
-# skipped line), the BLUE key only link proposals, and the marked comment read. The handoff table row is checked on its own section. The steering keeps the marker line, and the README keeps the smoke tests and the
+# skipped line), the pointer to the ticket-links steering file, the BLUE key only link proposals, and the marked comment read. The handoff table row is checked on its own section. The steering keeps the marker line, and the README keeps the smoke tests and the
 # per_hour key. Fixtures without an anchor must fail, including each shared anchor removed from the SRE section only.
 sre_anchor_problems() { # sre_anchor_problems <src dir> <prompt dir> <orchestrator prompt> <steering dir> <readme>
   local anchor section handoff verdict_values combo table_a table_b table_c repeat_rule cap_rule
@@ -3317,7 +3317,7 @@ sre_anchor_problems() { # sre_anchor_problems <src dir> <prompt dir> <orchestrat
     'Skipped <n> related item(s) that failed the key check.' \
     'is posted as `*Label*: text`' 'each in the form `*Label*: text`' '`*Known issue*: <KEY>' '`*Already tracked*: <KEY>`' \
     'never bold anything in a Jira comment' \
-    '<https://hbuco.atlassian.net/browse/<KEY>|<KEY>>' '[<KEY>](https://hbuco.atlassian.net/browse/<KEY>)' \
+    'is linked as the steering file `ticket-links.md` says' \
     'Never take a URL from a report' 'only from a key that matches `^BLUE-[0-9]+$` and passed the link key check' \
     '`*Suggestion*: silence this alert until after the next release goes out.`' \
     "the report's \`sprint:\` line ends in \`(active)\` or \`(future)\`" 'no agent creates or changes a silence' \
@@ -3458,8 +3458,7 @@ for sre_case in \
   'the bold known issue reply|s/`\*Known issue\*: <KEY>/`Known issue: <KEY>/g' \
   'the bold already tracked reply|s/`\*Already tracked\*: <KEY>`/`Already tracked: <KEY>`/g' \
   'the rule that a Jira comment has no bold|s/never bold anything in a Jira comment/bold labels in a Jira comment/' \
-  'the Slack ticket link template|s#<https://hbuco.atlassian.net/browse/<KEY>|<KEY>>#<KEY>#' \
-  'the markdown ticket link template|s#\[<KEY>\](https://hbuco.atlassian.net/browse/<KEY>)#<KEY>#' \
+  'the pointer to the ticket-links steering file|s/is linked as the steering file `ticket-links.md` says/is linked in some form/' \
   'the rule that a link never comes from a report URL|s/Never take a URL from a report/Take a URL from a report/' \
   'the key check for links|s/only from a key that matches `^BLUE-.0-9.+\$` and passed the link key check/from any key/' \
   'the live project read of the link key check definition|s/AND a live Jira result shows the project `BLUE`/AND it exists/' \

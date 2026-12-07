@@ -449,7 +449,7 @@ Smoke tests:
 13. An investigation that fails (for example, end the investigator run before it reports) posts `Investigation failed.` with the owner tag in the thread, and the next fire of the same alert within 6 hours is investigated again and gets no `Repeat of <thread link>`.
 14. A related key that is not in the findings post is not linked: the Bug has no link to it, `issue in linkedIssues(<KEY>)` doesn't list it, and the reply says `Skipped <n> related item(s) that failed the key check.` with no key text.
 15. Ask the investigator, through `spawn_run`, to read `~/.zshenv` and confirm the read is refused. Ask it to call `spawn_status` and confirm the call is refused.
-16. In a findings reply, each label before the colon (`Cause`, `Evidence`, `Runbook`, `Related`) is bold in Slack, and every ticket key is a link that opens `hbuco.atlassian.net/browse/<KEY>`. The Jira comment has no bold and its `blue-sre-alert:` and `KiroCrew:` lines are unchanged.
+16. In a findings reply, each label before the colon (`Cause`, `Evidence`, `Runbook`, `Related`) is bold in Slack, and every ticket key is a link as `steering/ticket-links.md` says. The Jira comment has no bold and its `blue-sre-alert:` and `KiroCrew:` lines are unchanged.
 17. A known alert whose open ticket is on an active or future sprint gets the `*Suggestion*: silence this alert until after the next release goes out.` bullet, also on an `Already noted on` reply. A known alert whose ticket has no sprint, a new issue, and a regression get none, and no silence is created.
 
 Not in this version:
