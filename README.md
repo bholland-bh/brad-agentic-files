@@ -321,7 +321,7 @@ What a reader of the artifact sees:
 
 - The artifact's title is always exactly `BLUE priority queue`. A run with no `artifact=` value, and a user-started Support Triage, find it by that exact title, and stop when more than one artifact has it.
 - Each ranking row has a bucket, a reason, the customer detail (customer names appear only in `detail`), a `jira` cell for the state of the Jira priority write (`none`, `planned`, `held`, `set`, `human`, or `failed`), and an internal `retries` count. A row the verifier rejected keeps its previous row and shows `unverified:` until it passes or reaches the retry limit. After a failure the last ranking stays, marked `stale since <t>`. The footer reports parked keys, deferred rows, and any `jira` warning.
-- The exact cell values, retry rules, owner check, dry run, and size limits are in "BLUE Priority Queue" in `agents/prompts/blue-kc-orchestrator.md` (step 5 and step 7b) and in `skills/blue-priority/SKILL.md`. The marker author check is in the `blue-support-triage` skill.
+- The exact cell values are in "The `jira` cells" table, the retry rules are in step 7, and the owner check and dry run are in step 7b, all under "BLUE Priority Queue" in `agents/prompts/blue-kc-orchestrator.md`. The size limits are in step 8 of `agents/prompts/blue-kc-priority.md` and in "Report size" in `skills/blue-priority/SKILL.md`. The marker author check is in the `blue-support-triage` skill.
 
 This repo creates no cron for it. Add the cron by hand after the smoke tests below pass.
 

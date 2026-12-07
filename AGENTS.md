@@ -73,7 +73,7 @@ agents/                   # Kiro agent configs, generated from agents/src/ and c
   blue-kc-ci-reviewer.json  # reads GitHub, Jenkins, and Codecov results for the PR
   blue-kc-flaky-triage.json # weekly read-only flaky test triage; its only shell command is the flaky-tests script; drafts one ticket per application
   blue-kc-renovate-triage.json # read-only stale Renovate PR triage; no shell and no write tool; reads only its skill folder; drafts one ticket per root cause
-  blue-kc-release-review.json # read-only pre- and post-release review research; fixed read-only shell forms; read allow list; writes only /tmp/BLUE-*/ drafts
+  blue-kc-release-review.json # read-only pre- and post-release review research; fixed read-only shell forms; read allow list; writes only `drafts/`, `manifest.txt`, and `deployed.tsv` under /tmp/BLUE-*/
   blue-kc-support-triage.json # read-only BLUE Support triage; no shell, no write tool; atlassian read tools only
   blue-kc-support-investigator.json # read-only investigation of one ticket per run; shell only `kubectl --context <ctx> -n <ns> get`
   blue-kc-triage-verifier.json # read-only check of every triage and priority draft before any Jira write; no shell, no write tool

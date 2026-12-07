@@ -22,8 +22,8 @@ Run the script ONCE with the shell tool's maximum timeout (1800000 ms), because 
 
 | Option | Default | Meaning |
 | -- | -- | -- |
-| `--owner` | required | GitHub owner in Codecov. |
-| `--repos a,b` | discover | Repos to scan. Without it, the script scans the active repos that have a failure or error row inside the window. |
+| `--owner` | required | GitHub owner in Codecov. Letters, digits, `.`, `_` and `-` only, and not only dots. |
+| `--repos a,b` | discover | Repos to scan, with the same name rules as `--owner`. Discovery is skipped. Without it, the script scans the active repos that have a failure or error row inside the window. An empty value is a usage error. |
 | `--days` | 14 | Look-back window, 1 to 90 |
 | `--max-commits` | 100 | Newest failing commits per repo whose passes are fetched. The `truncated` flag shows when more existed |
 | `--min-always-fail` | 3 | Distinct failing commits needed to call a test always failing |

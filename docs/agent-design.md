@@ -105,7 +105,7 @@ Rebase and update rules:
 - `blue-kc-dev` keeps its V3 deny on `update_pull_request_branch`, and no `blue-kc-dev` deny blocks `git rebase`, `git fetch`, or `git merge --ff-only`, so it can rebase or amend an unpublished branch. It rebases a published one only when the user approved a force-push, which the user runs.
 - Signing a rebase needs the gpg agent reachable from the publisher's shell. That is unverified until a first run.
 
-The publisher can still put a local file into public GitHub text: `add_issue_comment`, `add_reply_to_pull_request_comment`, and `update_pull_request` publish any text they are given, `gh pr create` and `gh pr edit` publish the body file, and it has the `read`, `grep`, and `glob` tools. Its prompt must never read or quote files outside the repo, except the one body file path `blue-kc-orchestrator` gave it, and must put only PR facts in GitHub text.
+The publisher can still put a local file into public GitHub text: `add_issue_comment`, `add_reply_to_pull_request_comment`, `create_pull_request`, and `update_pull_request` publish any text they are given, `gh pr create` and `gh pr edit` publish the body file, and it has the `read`, `grep`, and `glob` tools. Its prompt must never read or quote files outside the repo, except the one body file path `blue-kc-orchestrator` gave it, and must put only PR facts in GitHub text. The prompt forbids calling `create_pull_request`, but the V2 and V3 permissions still allow it, until the user decides whether to narrow them.
 
 ### blue-kc-reviewer and the CodeRabbit CLI
 

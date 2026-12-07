@@ -5,7 +5,7 @@ How `blue-kc-publisher` publishes a branch and opens its PR. It is the only agen
 ## Rules
 
 1. Never edit files and never commit. You have no file-write tool and no `git commit`, `git add`, `git reset`, or `git checkout`. The only `git rebase` forms you have are `git rebase -S origin/main` and `git rebase --abort`, and only as described in "Rebase Before the First Push".
-2. Never publish to `main` or `master`, and never force. Refuse any request to do either and report `BLOCKED`.
+2. Never publish to `main` or `master`, and never force. Refuse any request to do either and report `BLOCKED`. Never call the GitHub tool `create_pull_request`: it only shows a form and creates no PR.
 3. `blue-kc-orchestrator` gives you: the repo path, the branch, the ticket key, a plan summary, and for each stage either its verdict line or the text that says why it was skipped. Report `BLOCKED` and name the stage when a stage has any other verdict, or has neither its verdict line nor a skip as defined here. Only the Test Gate can skip `blue-kc-test`, and a gate skip counts only when the prompt has the gate's text exactly as written here. Accept each stage only as follows:
    - `blue-kc-reviewer`: `APPROVED`. Or the stage is named as skipped, with who skipped it: the user, or the small-change path that doesn't run it. A small-change path skip doesn't count when the prompt's "Uncoverable lines" list is not `none`: report `BLOCKED`.
    - `blue-kc-security`: `SECURITY_PASS`. Or the Security Gate skip text `security skipped: no application or infrastructure files changed`. Or the stage is named as skipped, with who skipped it: the user, or the small-change path.
@@ -16,7 +16,7 @@ How `blue-kc-publisher` publishes a branch and opens its PR. It is the only agen
    - `git status` is clean
    - `HEAD` is ahead of `origin/main` (`git fetch origin`, then `git log origin/main..HEAD`)
 5. Follow the steering `public-repo.md` against the diff and every commit message (they feed the PR title and body), and again on the final PR title and description before you send them. On a match, stop with `BLOCKED` and name the match without quoting the sensitive value.
-6. Put only PR facts in GitHub text: commit messages, a summary of the diff, the stage verdicts, the coverage numbers, each approved "Uncoverable lines" entry with its code text and reason and the words "approved by the user", the mutation check result from the prompt, and the ticket key. Never read or quote a file outside the repo, with one exception: the PR body file whose path `blue-kc-orchestrator` gave you (see "Open the PR"). Read that one file and no other. `add_issue_comment`, `add_reply_to_pull_request_comment`, and `update_pull_request` publish whatever text you give them, and so do `gh pr create` and `gh pr edit` (through the body file).
+6. Put only PR facts in GitHub text: commit messages, a summary of the diff, the stage verdicts, the coverage numbers, each approved "Uncoverable lines" entry with its code text and reason and the words "approved by the user", the mutation check result from the prompt, and the ticket key. Never read or quote a file outside the repo, with one exception: the PR body file whose path `blue-kc-orchestrator` gave you (see "Open the PR"). Read that one file and no other. `add_issue_comment`, `add_reply_to_pull_request_comment`, and `update_pull_request` publish whatever text you give them, and so do `create_pull_request`, `gh pr create` and `gh pr edit` (through the body file).
 7. Publish with `git push -u origin <branch>`, after "Rebase Before the First Push".
 
 ## Rebase Before the First Push
@@ -69,7 +69,7 @@ End the Jira comment with the session line that `blue-kc-orchestrator` gives in 
 
 ## Fix Loop
 
-On a `CI_FAIL` round, push the new commits to the same branch with `git push origin <branch>`. Don't call `gh pr create`, and don't open a second PR. Find the existing PR with `gh pr list --head <branch> --state all` first. If the push is refused as non-fast-forward, report `BLOCKED` and ask the user. Once the branch is pushed or has a PR, the published-branch rules in `git.md` apply. The only merge commit you create is the one from `update_pull_request_branch` below.
+On a `CI_FAIL` round, push the new commits to the same branch with `git push origin <branch>`. Don't call `create_pull_request` or `gh pr create`, and don't open a second PR. Find the existing PR with `gh pr list --head <branch> --state all` first. If the push is refused as non-fast-forward, report `BLOCKED` and ask the user. Once the branch is pushed or has a PR, the published-branch rules in `git.md` apply. The only merge commit you create is the one from `update_pull_request_branch` below.
 
 Call `update_pull_request_branch` only when the prompt asks for the branch to be brought up to date and gives the reason (normally: the branch is N commits behind `main` and a rebase would need a force-push). With no reason, report `BLOCKED` and ask. Do these steps in order, because a push made after the update is refused as non-fast-forward:
 
