@@ -106,6 +106,7 @@ steering/                 # Kiro steering files, copied into ~/.kiro/steering
   git.md                  # branch base and staying up to date with main
   public-repo.md          # check commits and PR text against a repo's Public Repository Rules
   tests.md                # test and coverage rules
+  ticket-links.md         # Jira keys are written as hyperlinks in Slack and Jira text
 skills/                   # skills installed with npx skills (not by install.sh)
   cab/SKILL.md            # CAB change ticket workflow and field rules
   flaky-tests/            # flaky test triage skill
