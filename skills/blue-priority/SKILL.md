@@ -5,7 +5,7 @@ description: Rank open BLUE work into eight priority buckets and build the relea
 
 # BLUE Priority
 
-The procedure the priority and verifier agents follow. It reads Jira, Confluence, and GitHub and ranks the open BLUE items. The priority agent writes nothing: it returns the ranking in its report, and the orchestrator stores it in a KiroCrew artifact, the priority queue artifact. The orchestrator stores the ranking and, per [Jira Priority](#jira-priority), sets the Jira priority and posts one comment per change.
+The procedure the priority and verifier agents follow. It reads Jira, Confluence, and GitHub and ranks the open BLUE items. The priority agent writes nothing: it returns the ranking in its report, and the orchestrator stores it in a KiroCrew artifact, the priority queue artifact. The orchestrator also sets the Jira priority and posts one comment per change, per [Jira Priority](#jira-priority).
 
 All IDs, groups, people, and limits come from the triage config, [blue-triage.json](../blue-support-triage/config/blue-triage.json), described in [config.md](../blue-support-triage/references/config.md). Use `hbuco.atlassian.net` as the cloud ID for every Atlassian call.
 
@@ -112,6 +112,8 @@ The orchestrator, not the priority agent, sets the Jira priority of verified row
 - A person's priority always wins. The queue changes a priority only when it is Undefined or the value the queue set last. Any other value is a person's choice and is never written again.
 - At most `priority.max_jira_writes` keys are handled per run. A deferred key keeps its state and is reached in a later run.
 - Modes, from `priority.jira_writes`: `off` writes nothing. `dry-run` makes no Jira call and records what `on` would do. `on` writes the priority with `editJiraIssue` (the `priority` field only), posts one comment per change, and confirms by reading the ticket again. A priority change doesn't count as modifying the ticket: the queue never fills `customfield_10311` and reads no ticket text for it.
+- A dry run rewrites only `none`, `planned`, and `held` cells. A `set`, `human`, or `failed` cell stays unchanged, also when a chat `dry-run` word forces the dry run on an `on` config. A `held` needs an ID from the config for the row's priority name, so a name the config doesn't list keeps the row's cell and adds a footer warning.
+- In `on` mode, a read that fails before an edit skips the key, keeps its state, and counts as a failed Jira call, and a failed read is never treated as "no marker". When the edit lands but the confirm read fails, the row records `set <id> <date> was <prev> comment 1`, so the queue keeps ownership and retries the comment. A comment retry runs whatever the row's `priority` cell holds and doesn't compare `updated`: it checks only that the live priority ID is still the written one. Posting the comment moves the ticket's `updated`, so the next incremental run reclassifies each written ticket once more (accepted).
 - After a lost artifact, the next run is a full pass with no memory of its writes: an Undefined value is written normally, and any other value is checked for the newest `blue-priority:` marker line written by the agents' own account.
 
 The comment is plain text, one per change, built only from validated fields. It never names a customer, and patient names stay anonymized (`Patient A`).
