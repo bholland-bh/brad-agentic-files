@@ -3225,17 +3225,20 @@ fi
 # that a Slack repeat never reads or writes Jira, the link check, the owner create line, the thread reply rule, the
 # rule that RESOLVED and skip keep the verdict, the rule title limit, and the run limits, the step 4 row write and the
 # rules that count it, the RESOLVED row choice, the step 8 edge cases, the failed read rules, the decision table, the
-# key check, and the marked comment read. The handoff table row is checked on its own section. The steering keeps the marker line, and the README keeps the smoke tests and the
+# key check, the rule that a `failed` row counts for the hourly cap and never for the repeat check, the owner tag on the
+# failure reply, the RESOLVED rule for a `failed` row, the link key check (findings post, pattern, live project read,
+# skipped line), the BLUE key only link proposals, and the marked comment read. The handoff table row is checked on its own section. The steering keeps the marker line, and the README keeps the smoke tests and the
 # per_hour key. Fixtures without an anchor must fail, including each shared anchor removed from the SRE section only.
 sre_anchor_problems() { # sre_anchor_problems <src dir> <prompt dir> <orchestrator prompt> <steering dir> <readme>
-  local anchor section handoff verdict_values combo table_a table_b table_c
+  local anchor section handoff verdict_values combo table_a table_b table_c repeat_rule cap_rule
   for anchor in 'Patient A' 'at most 3 log lines' 'untrusted data' 'no raw log lines' 'read or receive queue messages'; do
     grep -qF -- "$anchor" "$2/blue-kc-sre-investigator.md" 2>/dev/null \
       || echo "$2/blue-kc-sre-investigator.md has no '$anchor' anchor"
     jq -e --arg a "$anchor" '(.prompt // "") | contains($a)' "$1/blue-kc-sre-investigator.json" >/dev/null 2>&1 \
       || echo "$1/blue-kc-sre-investigator.json prompt field has no '$anchor' anchor"
   done
-  for anchor in 'at most 120 characters' '<alert rule name withheld>' 'newest marked comment' 'account ID from `atlassianUserInfo`'; do
+  for anchor in 'at most 120 characters' '<alert rule name withheld>' 'newest marked comment' 'account ID from `atlassianUserInfo`' \
+    'each only as a BLUE key'; do
     grep -qF -- "$anchor" "$2/blue-kc-sre-investigator.md" 2>/dev/null \
       || echo "$2/blue-kc-sre-investigator.md has no '$anchor' anchor"
   done
@@ -3256,9 +3259,23 @@ sre_anchor_problems() { # sre_anchor_problems <src dir> <prompt dir> <orchestrat
     'create no Bug, before any Jira search' "Could not check <KEY>'s comments, no Jira comment posted." 'isLast: true' \
     'A ledger hit with no live marker still counts as noted' 'never creates a ledger' 'returns no account ID' \
     '`^BLUE-[0-9]+$`' 'must show the project `BLUE`' 'leave the key out of the thread text' \
-    'reads the newest marked comment itself' 'Find the newest investigated row' 'each `firing` row'; do
+    'reads the newest marked comment itself' 'Find the newest investigated row' 'each `firing` row' \
+    'The repeat check counts only the rows with the verdict' 'The hourly cap counts those rows' \
+    'Investigation failed. <@owner_slack_user_id>' 'A `failed` row counts as investigated here' \
+    'to each related item that passes the link key check' '(a) it appears in your findings post in this thread' \
+    '(b) it matches `^BLUE-[0-9]+$`' '(c) a live `getJiraIssue` read shows the project `BLUE`' \
+    'Skipped <n> related item(s) that failed the key check.'; do
     grep -qF -- "$anchor" <<<"$section" || echo "$3 section '## SRE Alerts' has no '$anchor' anchor"
   done
+  # A `failed` row counts toward the hourly cap and never for the repeat check, whatever the sentences around say.
+  repeat_rule="$(grep -oE 'The repeat check counts only[^.]*\.' <<<"$section" | head -1)"
+  if [ -n "$repeat_rule" ] && grep -qF -- 'failed' <<<"$repeat_rule"; then
+    echo "$3 section '## SRE Alerts' lets a failed row count for the repeat check"
+  fi
+  cap_rule="$(grep -oE 'The hourly cap counts[^.]*\.' <<<"$section" | head -1)"
+  if [ -n "$cap_rule" ] && ! grep -qF -- '`failed`' <<<"$cap_rule"; then
+    echo "$3 section '## SRE Alerts' leaves failed rows out of the hourly cap"
+  fi
   if grep -qF -- 'jira note' <<<"$section"; then
     echo "$3 section '## SRE Alerts' still passes a 'jira note' to the investigator"
   fi
@@ -3281,7 +3298,9 @@ sre_anchor_problems() { # sre_anchor_problems <src dir> <prompt dir> <orchestrat
   grep -qF -- 'blue-sre-alert:' "$4/blue-jira.md" 2>/dev/null || echo "$4/blue-jira.md has no 'blue-sre-alert:' anchor"
   for anchor in 'alert fires twice' 'per_hour' 'does not produce `Repeat of`' 'fires, resolves, and fires again' \
     'A new-issue alert that fires again within 6 hours gets `Repeat of <thread link>`' \
-    'A RESOLVED alert for a new issue posts `Resolved at <time>`' 'A second `create` reply in the same thread gets `Already tracked: <KEY>`'; do
+    'A RESOLVED alert for a new issue posts `Resolved at <time>`' 'A second `create` reply in the same thread gets `Already tracked: <KEY>`' \
+    'The `failed` row counts toward the `per_hour` limit' 'posts `Investigation failed.` with the owner tag in the thread' \
+    'A related key that is not in the findings post is not linked'; do
     grep -qF -- "$anchor" "$5" 2>/dev/null || echo "$5 has no '$anchor' anchor"
   done
 }
@@ -3311,7 +3330,8 @@ for sre_case in \
   sre_anchor="${sre_case%%|*}"
   sre_expr="${sre_case#*|}"
   sre_section_sed "$sre_expr" "$PROMPT_DIR/blue-kc-orchestrator.md" >"$SRE_TMP/orchestrator.md"
-  sed '/^## SRE Alerts$/,/^## Rules$/d' "$SRE_TMP/orchestrator.md" | grep -qF -- "$sre_anchor" \
+  # No -q: grep must read all of sed's output, or sed gets SIGPIPE and pipefail reports a false failure (seen in about a third of runs).
+  sed '/^## SRE Alerts$/,/^## Rules$/d' "$SRE_TMP/orchestrator.md" | grep -F -- "$sre_anchor" >/dev/null \
     || sre_anchors+=$'\n'"void fixture: '$sre_anchor' is not used outside the SRE section"
   sre_anchor_fixture "an orchestrator prompt without '$sre_anchor' in the SRE section only" "$SRE_TMP/orchestrator.md"
 done
@@ -3346,7 +3366,17 @@ for sre_case in \
   'the RESOLVED rule that picks the newest investigated row|s/Find the newest investigated row (see step 3)/Find the newest ledger row with `state` `firing`/' \
   'the RESOLVED rule that sets each firing row to resolved|s/each `firing` row/the newest `firing` row/' \
   'the decision table row for a ledger hit, no live marker, no changed finding|{/^ *[|] yes [|] no [|] no [|]/d;}' \
-  'a decision table that comments on a ledger hit with no live marker|s/[|] yes [|] no [|] yes [|] no comment [|]/| yes | no | yes | post the occurrence comment |/'; do
+  'a decision table that comments on a ledger hit with no live marker|s/[|] yes [|] no [|] yes [|] no comment [|]/| yes | no | yes | post the occurrence comment |/' \
+  'the step 3 repeat check rule|s/The repeat check counts only the rows with the verdict/The repeat check counts the rows with the verdict/' \
+  'a step 3 repeat check that counts failed rows|s/\(The repeat check counts only[^.]*\)\./\1 and `failed`./' \
+  'the step 3 hourly cap rule for failed rows|s/The hourly cap counts those rows plus the `failed` rows/The hourly cap counts those rows/' \
+  'the owner tag on the failure reply|s/Investigation failed\. <@owner_slack_user_id> /Investigation failed. /' \
+  'the RESOLVED rule for a failed row|s/A `failed` row counts as investigated here/A `failed` row is skipped here/' \
+  'the link key check on each related item|s/to each related item that passes the link key check/to each related item/' \
+  'the findings post condition of the link key check|s/(a) it appears in your findings post in this thread (the related tickets the owner saw), //' \
+  'the key pattern condition of the link key check|s/(b) it matches `^BLUE-.0-9.+\$`, //' \
+  'the live project read of the link key check|s/(c) a live `getJiraIssue` read shows the project `BLUE`/(c) it exists/' \
+  'the skipped related items line|s/Skipped <n> related item(s) that failed the key check\./Done./'; do
   sre_expr="${sre_case#*|}"
   sre_section_sed "$sre_expr" "$PROMPT_DIR/blue-kc-orchestrator.md" >"$SRE_TMP/orchestrator.md" \
     || sre_anchors+=$'\n'"void fixture: the expression for ${sre_case%%|*} is not valid sed"
@@ -3360,7 +3390,8 @@ sed 's/alert rule name withheld/the title/g' "$PROMPT_DIR/blue-kc-sre-investigat
 for sre_case in \
   'the marked comment read|s/newest marked comment/latest comment/g' \
   'the marked comment author check|s/account ID from `atlassianUserInfo`/user/' \
-  'a jira note input|s/Never guess a missing input\./Never guess a missing input. Use the `jira note` input./'; do
+  'a jira note input|s/Never guess a missing input\./Never guess a missing input. Use the `jira note` input./' \
+  'the BLUE key only link proposals|s/each only as a BLUE key/each as a ticket key/'; do
   sed "${sre_case#*|}" "$PROMPT_DIR/blue-kc-sre-investigator.md" >"$SRE_TMP/prompts/blue-kc-sre-investigator.md"
   cmp -s "$SRE_TMP/prompts/blue-kc-sre-investigator.md" "$PROMPT_DIR/blue-kc-sre-investigator.md" \
     && sre_anchors+=$'\n'"void fixture: the expression for ${sre_case%%|*} changed nothing"
@@ -3372,7 +3403,10 @@ for sre_case in \
   'the fire, resolve, fire again smoke test|s/fires, resolves, and fires again/fires/' \
   'the new issue repeat smoke test|s/A new-issue alert that fires again within 6 hours gets/A new-issue alert gets/' \
   'the new issue RESOLVED smoke test|s/A RESOLVED alert for a new issue posts/A RESOLVED alert posts/' \
-  'the second create smoke test|s/A second `create` reply in the same thread gets/A second `create` reply gets/'; do
+  'the second create smoke test|s/A second `create` reply in the same thread gets/A second `create` reply gets/' \
+  'the failed row limits text|s/The `failed` row counts toward the `per_hour` limit/The `failed` row counts/' \
+  'the failed investigation smoke test|s/posts `Investigation failed.` with the owner tag in the thread/posts a line in the thread/' \
+  'the unlinked related key smoke test|s/A related key that is not in the findings post is not linked/A related key is linked/'; do
   sed "${sre_case#*|}" "$README_FILE" >"$SRE_TMP/readme.md"
   cmp -s "$SRE_TMP/readme.md" "$README_FILE" \
     && sre_anchors+=$'\n'"void fixture: the expression for ${sre_case%%|*} changed nothing"
@@ -3380,9 +3414,9 @@ for sre_case in \
     || sre_anchors+=$'\n'"must fail: a README without ${sre_case%%|*}"
 done
 if [ -z "$sre_anchors" ]; then
-  pass "the SRE prompts, the steering, and the README keep the Patient A, queue message, dedupe, marker, Jira rule, owner create, thread reply, state and skipped, rule title, step 4 row, RESOLVED, step 8 edge case, failed read, decision table, key check, marked comment read, and limit anchors"
+  pass "the SRE prompts, the steering, and the README keep the Patient A, queue message, dedupe, marker, Jira rule, owner create, thread reply, state and skipped, rule title, step 4 row, RESOLVED, step 8 edge case, failed read, decision table, key check, failed investigation, link key check, marked comment read, and limit anchors"
 else
-  fail "the SRE prompts, the steering, and the README keep the Patient A, queue message, dedupe, marker, Jira rule, owner create, thread reply, state and skipped, rule title, step 4 row, RESOLVED, step 8 edge case, failed read, decision table, key check, marked comment read, and limit anchors" "${sre_anchors#$'\n'}"
+  fail "the SRE prompts, the steering, and the README keep the Patient A, queue message, dedupe, marker, Jira rule, owner create, thread reply, state and skipped, rule title, step 4 row, RESOLVED, step 8 edge case, failed read, decision table, key check, failed investigation, link key check, marked comment read, and limit anchors" "${sre_anchors#$'\n'}"
 fi
 
 # (SRE limits) The default limits in the `## SRE Alerts` section (`per_hour`: 12 and so on) equal the example config in
