@@ -40,6 +40,7 @@ This applies to every comment an agent adds to a Jira ticket: the post-PR commen
 - The `runs` list names the `spawn_run` runs that produced the work the comment describes, each as the agent name and its run id. Leave out a run whose id you don't have. Never invent an id. If no run id is known, write only `KiroCrew: chat <session_key>`.
 - Outside KiroCrew (plain Kiro CLI, `blue`, `blue-planner`), add no such line.
 - The line holds identifiers only: no transcript text, paths, or other session content.
+- SRE alert comments, which `blue-kc-orchestrator` writes on an open BLUE ticket that an alert matched, need no approval. Creating a ticket from an alert needs the owner's `create` reply in the alert thread. Each SRE alert comment carries one marker line, `blue-sre-alert: <rule uid> <instance> <YYYY-MM-DD>`, optionally followed by ` changed`. It is the line before the KiroCrew line. A marker counts only when the comment's author, and its `updateAuthor` when returned, is the account the agents post with (the marker author check). An SRE alert comment doesn't count as modifying the ticket, so it doesn't trigger the Product and Feature rule.
 
 ## After a PR Is Submitted
 
