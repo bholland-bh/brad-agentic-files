@@ -368,39 +368,53 @@ A Grafana alert post in the alerts channel opens a KiroCrew thread session on `b
 ```mermaid
 flowchart TD
     Msg([Message in the alerts channel]) --> IsReply{Reply in an alert thread?<br/>its ts differs from the parent ts}
-    IsReply -- yes --> R8{Step 8 checks: parent post passes the sender checks,<br/>reply from owner_slack_user_id,<br/>text exactly create or skip?}
+    IsReply -- yes --> R8{Step 8 checks: parent post passes the sender checks,<br/>reply from owner_slack_user_id,<br/>text exactly create or skip,<br/>a ledger row has this thread?}
     R8 -- no --> Ignore2([Ignore: no reply, no write])
     R8 -- yes --> Owner{create or skip}
     IsReply -- no, top-level post --> Gate[KiroCrew gateway: trusted bot IDs only]
     Gate --> Sender{Orchestrator sender checks:<br/>bot, app, top level, title shape,<br/>owner label, field patterns?}
     Sender -- no --> Ignore([No investigation, no reply])
     Sender -- yes --> State{FIRING or RESOLVED?}
-    State -- RESOLVED --> Res[Reply Resolved at t in the FIRING thread,<br/>set only the row's state to resolved,<br/>keep its verdict, stop]
+    State -- RESOLVED --> Res[Find the newest investigated row for the rule and instance.<br/>Reply Resolved at t in ITS thread when it is firing.<br/>Set state to resolved on every firing row for the rule and instance,<br/>keep every verdict, stop]
     State -- FIRING --> Rep{Investigated row for the same rule and instance<br/>within slack_repeat_hours? Verdict known, new,<br/>regression-of, or failed, any state or skipped value}
     Rep -- yes --> Repeat[Reply Repeat of thread link, stop:<br/>no Jira read or write]
     Rep -- no --> Cap{per_hour investigations<br/>in the last 60 minutes?}
     Cap -- yes --> Limited[Reply Not investigated: hourly limit, stop]
     Cap -- no --> Inv[blue-kc-sre-investigator<br/>max_turns = max_tool_calls, default 150, reasoning_effort high]
-    Inv -- ALERT_INVESTIGATION_FAILED --> Failed[Reply Investigation failed, stop]
-    Inv -- ALERT_INVESTIGATION_READY --> Checks[Report checks: strip secrets, hosts, PHI,<br/>Slack IDs, and raw log lines]
+    Inv -- ALERT_INVESTIGATION_FAILED --> Failed[Add ONE Alerts row, verdict failed,<br/>reply Investigation failed, stop]
+    Inv -- ALERT_INVESTIGATION_READY --> Row[Add ONE Alerts row: ts, rule uid, instance, env,<br/>state firing, thread, the report's verdict]
+    Row --> Checks[Report checks: strip secrets, hosts, PHI,<br/>Slack IDs, and raw log lines]
     Checks --> Kind{Verdict}
-    Kind -- known=KEY --> Open{Ticket still open?}
+    Kind -- known=KEY --> Valid{Key is BLUE and digits only,<br/>getJiraIssue shows project BLUE?}
+    Valid -- no --> New
+    Valid -- yes --> Open{Ticket still open?}
     Open -- no --> New
-    Open -- yes --> Marker{Counted marker comment<br/>in the last 24 hours?}
-    Marker -- no --> Occ[Post the occurrence comment]
-    Marker -- yes, changed finding, no changed marker --> Chg[Post one changed comment]
-    Marker -- otherwise --> Noted[Reply Already noted, no comment]
-    Kind -- new or regression-of=KEY --> New[Reply with findings, tag the owner,<br/>Reply create to file a BLUE Bug, or skip]
+    Open -- yes --> Read{Comments read to isLast true,<br/>and the agents' account ID known?}
+    Read -- no --> NoCheck[Post no comment,<br/>reply Could not check KEY's comments, no Jira comment posted]
+    Read -- yes --> Marker{Decision table: ledger hit,<br/>live marker, changed finding}
+    Marker -- no hit, no marker --> Occ[Post the occurrence comment,<br/>update the row's ticket, write the Jira notes row]
+    Marker -- live marker, changed finding, no changed comment in the window --> Chg[Post one changed comment,<br/>update the row's ticket, write the Jira notes row]
+    Marker -- otherwise, a ledger hit with no live marker included --> Noted[Reply Already noted, no comment]
+    Kind -- new or regression-of=KEY --> New[Update the same row's verdict,<br/>reply with findings, tag the owner,<br/>Reply create to file a BLUE Bug, or skip]
     New -.-> Later([The owner replies later in the thread]) -.-> Msg
-    Owner -- create --> Dup{Open ticket already<br/>names this instance and rule?}
+    Owner -- create --> Acc{Row verdict is new or regression-of=KEY?}
+    Acc -- no --> Ignore3([Do nothing: no reply, no write])
+    Acc -- yes --> Set{Row's ticket already set?}
+    Set -- yes --> Tracked0[Reply Already tracked KEY, no Bug,<br/>before any Jira search]
+    Set -- no --> Dup{Open ticket already<br/>names this instance and rule?}
     Dup -- yes --> Tracked[Reply Already tracked, run the known bug comment logic]
-    Dup -- no --> Bug[Create the Bug, add Relates links,<br/>verify with linkedIssues, reply with the key]
+    Dup -- no --> Bug[Create the Bug, add Relates links,<br/>verify with linkedIssues, set the row's ticket, reply with the key]
     Owner -- skip --> Skip[Set only the row's skipped column to yes,<br/>keep its verdict and state]
 ```
 
 - The marker line is `blue-sre-alert: <rule uid> <instance> <YYYY-MM-DD>`, with an optional ` changed`. A marker counts only when its comment's author and `updateAuthor` are the agents' account. The 24 hours run from the comment's `created` time.
 - A reply in an alert thread goes only to step 8 and never reaches steps 1 to 7. So the owner's `create` can't hit the repeat path, and a shared user's reply posts nothing and writes nothing.
-- The alerts ledger table has `state` (`firing` or `resolved`) and a `skipped` column apart from `verdict`. RESOLVED and `skip` change only those two, so the investigation still counts for the repeat check and the hourly limit. Verdicts that count as investigated are `known=<KEY>`, `new`, `regression-of=<KEY>`, and `failed`.
+- Step 4 adds ONE Alerts row for each investigation when the report returns: `ts`, rule uid, instance, env, `state` `firing`, `thread`, and the report's verdict. Steps 6 to 8 update that row and never add another. So a new issue or a regression counts for the repeat check and the hourly limit like a known bug, RESOLVED finds its row, and the owner's `create` and `skip` find it by thread. Steps 6 and 7 change the `verdict` only when a key check turns the reported verdict into `new` or `regression-of=<KEY>`.
+- The alerts ledger table has `state` (`firing` or `resolved`) and a `skipped` column apart from `verdict`. RESOLVED and `skip` change only those two, so the investigation still counts for the repeat check and the hourly limit. Verdicts that count as investigated are `known=<KEY>`, `new`, `regression-of=<KEY>`, and `failed`. RESOLVED posts `Resolved at <time>` in the thread of the newest investigated row, never of a `repeat` or `limited` row, and sets `state` to `resolved` on every `firing` row for that rule uid and instance.
+- A failed `artifact_list` or `artifact_get` never creates a ledger and never counts as none: the run stops and posts nothing. Only a successful `artifact_list` with no exact title match creates the ledger.
+- The key in a `known=<KEY>` or `regression-of=<KEY>` verdict comes from an untrusted report. It must match `^BLUE-[0-9]+$` and `getJiraIssue` must show project `BLUE` (and an open status for `known=`) before any comment or link. Otherwise the alert takes the new issue path with no comment on that key, and the key stays out of the thread text.
+- The Jira comment dedupe fails closed. When `listJiraIssueComments` fails, or the pages run out without `isLast: true`, or the agents' account ID is unknown, no comment is posted and the reply is `Could not check <KEY>'s comments, no Jira comment posted.` A ledger hit with no live marker still counts as noted, so only the `changed` path can comment then, under its own rules. The investigator reads the newest marked comment of the ticket itself to compare the error classes and the peak count.
+- In step 8, a thread with no ledger row (a RESOLVED-only thread has none) gets nothing. `create` is accepted only on a row with the verdict `new` or `regression-of=<KEY>`. When that row's `ticket` is already set, the reply is `Already tracked: <KEY>` before any Jira search, and the Jira search for an open ticket is the second guard.
 - A rule title longer than 120 characters, or with a backtick, a line break, `@`, `<`, or `](`, is shown as `<alert rule name withheld>`. The rule uid and the instance still identify the alert.
 - A ticket gets at most two comments for a rule uid and instance in 24 hours: one occurrence comment and one `changed` comment.
 - Jira comments need no approval. Creating a ticket needs the owner's `create` reply, from the owner's user ID, in the alert thread.
