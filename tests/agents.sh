@@ -3523,6 +3523,32 @@ else
   fail "the default limits and the numbers in the steps of the orchestrator SRE section equal the README example config" "${sre_limits#$'\n'}"
 fi
 
+# (ticket links) The steering file ticket-links.md exists, holds the Slack form and the markdown form of a Jira link, and names the key pattern check.
+# STEERING_DIR lets the check run on a mutated copy. Each fixture drops one anchor and must fail.
+ticket_link_problems() { # ticket_link_problems <steering dir>
+  local file="$1/ticket-links.md" anchor
+  [ -f "$file" ] || { echo "$file is missing"; return; }
+  for anchor in '<https://hbuco.atlassian.net/browse/' '](https://hbuco.atlassian.net/browse/' '^[A-Z][A-Z0-9]+-[0-9]+$'; do
+    grep -qF -- "$anchor" "$file" || echo "$file has no '$anchor' anchor"
+  done
+}
+ticket_links="$(ticket_link_problems "${STEERING_DIR:-steering}")"
+TICKET_TMP="$(mktemp -d)"
+for ticket_case in 's|<https://hbuco.atlassian.net/browse/|<https://example.invalid/browse/|g' 's|](https://hbuco.atlassian.net/browse/|](https://example.invalid/browse/|g' 's|\^\[A-Z\]\[A-Z0-9\]+-\[0-9\]+\$|key pattern|g'; do
+  sed "$ticket_case" "${STEERING_DIR:-steering}/ticket-links.md" >"$TICKET_TMP/ticket-links.md"
+  cmp -s "$TICKET_TMP/ticket-links.md" "${STEERING_DIR:-steering}/ticket-links.md" \
+    && ticket_links+=$'\n'"void fixture: '$ticket_case' changed nothing"
+  [ -n "$(ticket_link_problems "$TICKET_TMP")" ] || ticket_links+=$'\n'"must fail: a steering file changed by '$ticket_case'"
+done
+rm -f "$TICKET_TMP/ticket-links.md"
+[ -n "$(ticket_link_problems "$TICKET_TMP")" ] || ticket_links+=$'\n'"must fail: a steering folder with no ticket-links.md"
+rm -rf "$TICKET_TMP"
+if [ -z "$ticket_links" ]; then
+  pass "the steering keeps ticket-links.md with the Slack form, the markdown form, and the key pattern check"
+else
+  fail "the steering keeps ticket-links.md with the Slack form, the markdown form, and the key pattern check" "${ticket_links#$'\n'}"
+fi
+
 if [ "$failures" -gt 0 ]; then
   echo "$failures check(s) failed"
   exit 1
