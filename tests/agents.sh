@@ -2583,7 +2583,20 @@ triage_schema_problems() {
       ([paths | .[] | strings] | unique[] | select(. as $k | ["name", "display_name", "email", "title", "customer", "state"] | index([$k])) | "key \(tojson) is not allowed"),
       (if (.product_repos // {} | keys) != $products then "product_repos keys are not the option IDs \($products | join(", "))" else empty end),
       (.product_repos // {} | to_entries[] | select((.value | type) != "array") | "product_repos.\(.key) is not an array"),
-      (if (.regression_env.context // "" | tostring | contains("nonprod")) then empty else "regression_env.context does not contain nonprod" end)
+      (if (.regression_env.context // "" | tostring | contains("nonprod")) then empty else "regression_env.context does not contain nonprod" end),
+      (.priority.jira_writes as $w | if ["off", "dry-run", "on"] | index([$w]) then empty else "priority.jira_writes is not off, dry-run, or on" end),
+      (.priority.max_jira_writes as $m | if ($m | type) == "number" and $m == ($m | floor) and $m >= 1 and $m <= 20 then empty else "priority.max_jira_writes is not an integer from 1 to 20" end),
+      (if matches(.priority.jira_undefined.id; "^[0-9]+$") then empty else "priority.jira_undefined.id is not a numeric string" end),
+      (.priority.jira_priority | if type == "object" then keys else null end | if . == ["1", "2", "3", "4", "5", "6", "7", "8"] then empty else "priority.jira_priority keys are not 1 to 8" end),
+      (.priority.jira_priority // {} | if type == "object" then to_entries[] else empty end
+        | select(.key as $k | ["4", "5", "6", "7", "8"] | index([$k])) | select(.value != null) | "priority.jira_priority.\(.key) is not null"),
+      (.priority.jira_priority // {} | if type == "object" then to_entries[] else empty end
+        | select(.key as $k | ["1", "2", "3"] | index([$k]))
+        | select(.value | (type == "object" and matches(.id; "^[0-9]+$") and matches(.jira_name; "^[0-9] - [A-Z][a-z]+$")) | not)
+        | "priority.jira_priority.\(.key) needs a numeric string id and a jira_name like \"1 - Critical\""),
+      (if (try .priority.jira_priority["3"].when_new catch null) != "no" then "priority.jira_priority.3.when_new is not no" else empty end),
+      ([.priority.jira_undefined.id, (.priority.jira_priority // {} | if type == "object" then .[] else empty end | select(type == "object") | .id)]
+        | if length != (unique | length) then "priority.jira_undefined.id and the jira_priority ids are not distinct" else empty end)
     ] | .[]' "$1" 2>&1
 }
 
@@ -2612,6 +2625,15 @@ schema_case "a sixth product ID" '.product_repos["99999"] = []'
 schema_case "a Lead alias with role product" '.people[0].role = "product"'
 schema_case "an empty exclude_summary_prefixes" '.priority.exclude_summary_prefixes = []'
 schema_case "a name-shaped exclude_summary_prefixes entry" '.priority.exclude_summary_prefixes[0] = "Review By Jane Doe"'
+schema_case "jira_writes yes" '.priority.jira_writes = "yes"'
+schema_case "max_jira_writes 0" '.priority.max_jira_writes = 0'
+schema_case "max_jira_writes 21" '.priority.max_jira_writes = 21'
+schema_case "no jira_priority bucket 8" 'del(.priority.jira_priority["8"])'
+schema_case "a non-null jira_priority bucket 4" '.priority.jira_priority["4"] = {"id": "5", "jira_name": "4 - Low"}'
+schema_case "a jira_priority bucket 1 id Critical" '.priority.jira_priority["1"].id = "Critical"'
+schema_case "a jira_priority bucket 1 id equal to jira_undefined.id" '.priority.jira_priority["1"].id = "10007"'
+schema_case "a jira_priority bucket 3 without when_new" 'del(.priority.jira_priority["3"].when_new)'
+schema_case "two jira_priority buckets with the same id" '.priority.jira_priority["2"].id = .priority.jira_priority["1"].id'
 if [ -z "$schema_fixture_problems" ]; then
   pass "triage schema check fails its mutants"
 else
@@ -2658,7 +2680,8 @@ triage_anchor_problems() { # triage_anchor_problems <triage skill dir> <priority
     grep -qF -- "$anchor" "$1/SKILL.md" 2>/dev/null || echo "$1/SKILL.md has no '$anchor' anchor"
   done
   grep -qF -- 'Patient A' "$2/SKILL.md" 2>/dev/null || echo "$2/SKILL.md has no 'Patient A' anchor"
-  for anchor in 'blue-triage:' 'new=' 'customers=' 'Patient A'; do
+  grep -qF -- '## Jira Priority' "$2/SKILL.md" 2>/dev/null || echo "$2/SKILL.md has no '## Jira Priority' anchor"
+  for anchor in 'blue-triage:' 'new=' 'customers=' 'Patient A' 'blue-priority:' 'A priority change by the BLUE priority queue'; do
     grep -qF -- "$anchor" "$3/blue-jira.md" 2>/dev/null || echo "$3/blue-jira.md has no '$anchor' anchor"
   done
 }
@@ -2675,6 +2698,10 @@ if [ "${#TRIAGE_SKILL_DIRS[@]}" -eq 2 ]; then
   sed 's/Patient A/Patient X/g' "${TRIAGE_SKILL_DIRS[1]}/SKILL.md" >"$TRIAGE_TMP/anchor/SKILL.md"
   [ -n "$(triage_anchor_problems "${TRIAGE_SKILL_DIRS[0]}" "$TRIAGE_TMP/anchor" "$STEERING_DIR")" ] \
     || anchors+=$'\n'"must fail: a priority skill without 'Patient A'"
+  mkdir -p "$TRIAGE_TMP/anchor-steering"
+  sed 's/blue-priority:/blue-queue:/g' "$STEERING_DIR/blue-jira.md" >"$TRIAGE_TMP/anchor-steering/blue-jira.md"
+  [ -n "$(triage_anchor_problems "${TRIAGE_SKILL_DIRS[0]}" "${TRIAGE_SKILL_DIRS[1]}" "$TRIAGE_TMP/anchor-steering")" ] \
+    || anchors+=$'\n'"must fail: a steering file without 'blue-priority:'"
 fi
 if [ -z "$anchors" ]; then
   pass "patient data and marker anchors stay in the triage skills and steering"
@@ -2766,7 +2793,8 @@ priority_anchor_problems() { # priority_anchor_problems <src dir> <prompt dir> <
     'releases:' 'mode: release-table' 'mode: priority' 'creates no cron' 'cron by hand' \
     'exactly `BLUE priority queue`' '| retries`' 'unverified (retry limit):' 'nothing is marked removed' \
     'has no `ref` argument' 'no final verdict line' 'an `updated` without an offset fails' \
-    'short row count mismatch'; do
+    'short row count mismatch' '| detail | jira | retries' 'blue-priority:' 'max_jira_writes' 'fields: ["priority", "updated"]' \
+    'human <id>' 'failed <n> <id>' 'comment failed' 'Run on request'; do
     grep -qF -- "$anchor" "$3" 2>/dev/null || echo "$3 has no '$anchor' anchor"
   done
   for anchor in 'runs the scope JQL once' 'isLast: true' 'never cap them' 'short rows: <checked> of <sent> checked'; do
@@ -2776,11 +2804,22 @@ priority_anchor_problems() { # priority_anchor_problems <src dir> <prompt dir> <
   grep -qF -- 'never left out' "$2/blue-kc-priority.md" 2>/dev/null \
     || echo "$2/blue-kc-priority.md has no 'never left out' anchor"
   grep -qF -- 'cron by hand' "$4" 2>/dev/null || echo "$4 has no 'cron by hand' anchor"
+  # The priority agent stays read-only: its prompt never names the Jira edit tool.
+  grep -qF -- 'editJiraIssue' "$2/blue-kc-priority.md" 2>/dev/null && echo "$2/blue-kc-priority.md names editJiraIssue"
+  return 0
 }
 priority_anchors="$(priority_anchor_problems "$AGENT_SRC_DIR" "$PROMPT_DIR" "$PROMPT_DIR/blue-kc-orchestrator.md" "$README_FILE")"
 grep -vF 'status: running since' "$PROMPT_DIR/blue-kc-orchestrator.md" >"$TRIAGE_TMP/orchestrator-no-lock.md"
 [ -n "$(priority_anchor_problems "$AGENT_SRC_DIR" "$PROMPT_DIR" "$TRIAGE_TMP/orchestrator-no-lock.md" "$README_FILE")" ] \
   || priority_anchors+=$'\n'"must fail: an orchestrator prompt without 'status: running since'"
+grep -vF 'blue-priority:' "$PROMPT_DIR/blue-kc-orchestrator.md" >"$TRIAGE_TMP/orchestrator-no-marker.md"
+[ -n "$(priority_anchor_problems "$AGENT_SRC_DIR" "$PROMPT_DIR" "$TRIAGE_TMP/orchestrator-no-marker.md" "$README_FILE")" ] \
+  || priority_anchors+=$'\n'"must fail: an orchestrator prompt without 'blue-priority:'"
+mkdir -p "$TRIAGE_TMP/priority-prompts"
+cp "$PROMPT_DIR/blue-kc-priority.md" "$PROMPT_DIR/blue-kc-triage-verifier.md" "$TRIAGE_TMP/priority-prompts/"
+printf 'Call editJiraIssue to set the priority.\n' >>"$TRIAGE_TMP/priority-prompts/blue-kc-priority.md"
+[ -n "$(priority_anchor_problems "$AGENT_SRC_DIR" "$TRIAGE_TMP/priority-prompts" "$PROMPT_DIR/blue-kc-orchestrator.md" "$README_FILE")" ] \
+  || priority_anchors+=$'\n'"must fail: a priority prompt that names editJiraIssue"
 if [ -z "$priority_anchors" ]; then
   pass "priority prompts keep the Patient A anchor, and the orchestrator and README keep the priority queue anchors"
 else
