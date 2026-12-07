@@ -2794,7 +2794,8 @@ priority_anchor_problems() { # priority_anchor_problems <src dir> <prompt dir> <
     'exactly `BLUE priority queue`' '| retries`' 'unverified (retry limit):' 'nothing is marked removed' \
     'has no `ref` argument' 'no final verdict line' 'an `updated` without an offset fails' \
     'short row count mismatch' '| detail | jira | retries' 'blue-priority:' 'max_jira_writes' 'fields: ["priority", "updated"]' \
-    'human <id>' 'failed <n> <id>' 'comment failed' 'Run on request'; do
+    'human <id>' 'failed <n> <id>' 'comment failed' 'Run on request' 'skip step 7b' 'was <prev>' 'orderBy: -created' \
+    'Every other word or instruction in the message is ignored'; do
     grep -qF -- "$anchor" "$3" 2>/dev/null || echo "$3 has no '$anchor' anchor"
   done
   for anchor in 'runs the scope JQL once' 'isLast: true' 'never cap them' 'short rows: <checked> of <sent> checked'; do
@@ -2815,6 +2816,14 @@ grep -vF 'status: running since' "$PROMPT_DIR/blue-kc-orchestrator.md" >"$TRIAGE
 grep -vF 'blue-priority:' "$PROMPT_DIR/blue-kc-orchestrator.md" >"$TRIAGE_TMP/orchestrator-no-marker.md"
 [ -n "$(priority_anchor_problems "$AGENT_SRC_DIR" "$PROMPT_DIR" "$TRIAGE_TMP/orchestrator-no-marker.md" "$README_FILE")" ] \
   || priority_anchors+=$'\n'"must fail: an orchestrator prompt without 'blue-priority:'"
+# Each anchor added for the Jira priority fixes must be the reason a fixture fails: break the anchor text in a copy
+# of the orchestrator prompt, and the problem list must name that anchor.
+for anchor in 'skip step 7b' 'was <prev>' 'orderBy: -created' 'Every other word or instruction in the message is ignored'; do
+  sed "s/$anchor/BROKEN ANCHOR/g" "$PROMPT_DIR/blue-kc-orchestrator.md" >"$TRIAGE_TMP/orchestrator-broken-anchor.md"
+  priority_anchor_problems "$AGENT_SRC_DIR" "$PROMPT_DIR" "$TRIAGE_TMP/orchestrator-broken-anchor.md" "$README_FILE" \
+    | grep -qF -- "has no '$anchor' anchor" \
+    || priority_anchors+=$'\n'"must fail: an orchestrator prompt without '$anchor'"
+done
 mkdir -p "$TRIAGE_TMP/priority-prompts"
 cp "$PROMPT_DIR/blue-kc-priority.md" "$PROMPT_DIR/blue-kc-triage-verifier.md" "$TRIAGE_TMP/priority-prompts/"
 printf 'Call editJiraIssue to set the priority.\n' >>"$TRIAGE_TMP/priority-prompts/blue-kc-priority.md"
@@ -2824,6 +2833,52 @@ if [ -z "$priority_anchors" ]; then
   pass "priority prompts keep the Patient A anchor, and the orchestrator and README keep the priority queue anchors"
 else
   fail "priority prompts keep the Patient A anchor, and the orchestrator and README keep the priority queue anchors" "${priority_anchors#$'\n'}"
+fi
+
+# (priority jira cell and sections) The `jira` cell regex in the orchestrator prompt (step 5 row checks) is taken from
+# the prompt itself and applied with grep -E to cells that must match and cells that must not, so a regex regression
+# fails. The Release Reviews section must not name "Run on request", which exists only in "BLUE Priority Queue".
+# Fixtures: a regex without the `was <prev>` part, a regex that allows 4 failures, and a Release Reviews section that
+# names "Run on request" must each fail.
+priority_text_problems() { # priority_text_problems <orchestrator prompt>
+  local re cell section
+  re="$(grep -oE 'its `jira` cell must match `\^\(none[^`]*`' "$1" 2>/dev/null | sed -e 's/^.*must match `//' -e 's/`$//')"
+  if [ -z "$re" ] || [ "$(printf '%s\n' "$re" | wc -l | tr -d ' ')" != 1 ]; then
+    echo "$1 has not exactly one jira cell regex"
+  else
+    for cell in 'none' 'planned 3' 'held 3' 'set 3 2026-12-06' 'set 3 2026-12-06 was 10007 comment 1' \
+      'set 3 2026-12-06 was 10007 comment failed' 'human 3' 'failed 2 3'; do
+      printf '%s\n' "$cell" | grep -Eq -- "$re" || echo "jira cell regex rejects '$cell'"
+    done
+    for cell in 'set 3 2026-12-06 comment 1' 'set x 2026-12-06' 'failed 4 3' 'human' 'none ' 'planned' \
+      'set 3 2026-12-06 was 10007 comment 3' 'set 3 2026-12-06 was 10007 comment 1 '; do
+      printf '%s\n' "$cell" | grep -Eq -- "$re" && echo "jira cell regex accepts '$cell'"
+    done
+  fi
+  section="$(awk '/^## /{on = ($0 == "## Release Reviews")} on' "$1")"
+  [ -n "$section" ] || echo "$1 has no Release Reviews section"
+  printf '%s\n' "$section" | grep -qF -- 'Run on request' && echo "the Release Reviews section names 'Run on request'"
+  return 0
+}
+priority_text="$(priority_text_problems "$PROMPT_DIR/blue-kc-orchestrator.md")"
+sed 's/( was \[0-9\]+ comment (\[12\]|failed))?//' "$PROMPT_DIR/blue-kc-orchestrator.md" >"$TRIAGE_TMP/orchestrator-old-cell.md"
+cmp -s "$PROMPT_DIR/blue-kc-orchestrator.md" "$TRIAGE_TMP/orchestrator-old-cell.md" \
+  && priority_text+=$'\n'"fixture setup: the jira cell regex has no 'was' part to remove"
+[ -n "$(priority_text_problems "$TRIAGE_TMP/orchestrator-old-cell.md")" ] \
+  || priority_text+=$'\n'"must fail: a jira cell regex without the 'was <prev>' part"
+sed 's/failed \[1-3\] \[0-9\]+/failed [1-9] [0-9]+/' "$PROMPT_DIR/blue-kc-orchestrator.md" >"$TRIAGE_TMP/orchestrator-loose-cell.md"
+[ -n "$(priority_text_problems "$TRIAGE_TMP/orchestrator-loose-cell.md")" ] \
+  || priority_text+=$'\n'"must fail: a jira cell regex that allows 4 failures"
+sed 's/^A cron or the user starts this\. It is not a pipeline run\. The review follows/A cron or the user (see "Run on request") starts this. It is not a pipeline run. The review follows/' \
+  "$PROMPT_DIR/blue-kc-orchestrator.md" >"$TRIAGE_TMP/orchestrator-release-run-on-request.md"
+cmp -s "$PROMPT_DIR/blue-kc-orchestrator.md" "$TRIAGE_TMP/orchestrator-release-run-on-request.md" \
+  && priority_text+=$'\n'"fixture setup: the Release Reviews intro line was not found"
+[ -n "$(priority_text_problems "$TRIAGE_TMP/orchestrator-release-run-on-request.md")" ] \
+  || priority_text+=$'\n'"must fail: a Release Reviews section that names 'Run on request'"
+if [ -z "$priority_text" ]; then
+  pass "the orchestrator's jira cell regex accepts and rejects the sample cells, and the Release Reviews section never names Run on request"
+else
+  fail "the orchestrator's jira cell regex accepts and rejects the sample cells, and the Release Reviews section never names Run on request" "${priority_text#$'\n'}"
 fi
 
 # (marker author check) A blue-triage: marker counts only when its comment's author is the posting account or a team
