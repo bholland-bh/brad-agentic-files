@@ -2821,7 +2821,7 @@ fi
 # cron (the user adds it by hand, as README.md says). README_FILE (default README.md) lets the check run on a
 # copy, and a fixture orchestrator prompt without the lock line must fail.
 README_FILE="${README_FILE:-README.md}"
-# The step 7b rules added in the second fix round, one phrase each, each written once in the orchestrator prompt: a
+# The step 7b rules added in the second fix round, one phrase each, each present in the orchestrator prompt: a
 # `set <id> <date> was <prev> comment <n>` row is a comment retry whatever its `priority` cell holds (the candidate
 # rule would otherwise skip it), a failed confirm read after a landed edit stores `comment 1`, a dry run `held` needs
 # a config name and leaves `set`, `human`, and `failed` cells alone, and a failed read is never "no marker". The third
