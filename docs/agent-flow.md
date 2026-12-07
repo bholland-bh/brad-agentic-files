@@ -403,18 +403,18 @@ flowchart TD
     Set -- yes --> Tracked0[Reply Already tracked KEY, no Bug,<br/>before any Jira search]
     Set -- no --> Dup{Open ticket already<br/>names this instance and rule?}
     Dup -- yes --> Tracked[Reply Already tracked, run the known bug comment logic]
-    Dup -- no --> Bug[Create the Bug]
-    Bug --> LinkKey{Each related key: in the findings post,<br/>matches BLUE and digits, and a live getJiraIssue<br/>read shows project BLUE?}
-    LinkKey -- yes --> Link[Add the Relates link]
+    Dup -- no --> LinkKey{Each related key: in the findings post,<br/>matches BLUE and digits, and a live getJiraIssue<br/>read shows project BLUE?}
+    LinkKey -- yes --> Bug[Create the Bug, naming only the keys that passed]
     LinkKey -- no --> SkipLink[Skip the key, reply Skipped n related items<br/>that failed the key check, no key text]
+    SkipLink --> Bug
+    Bug --> Link[Add the Relates links]
     Link --> Verify[Verify with linkedIssues, set the row's ticket, reply with the key]
-    SkipLink --> Verify
     Owner -- skip --> Skip[Set only the row's skipped column to yes,<br/>keep its verdict and state]
 ```
 
 - The marker line is `blue-sre-alert: <rule uid> <instance> <YYYY-MM-DD>`, with an optional ` changed`. A marker counts only when its comment's author and `updateAuthor` are the agents' account. The 24 hours run from the comment's `created` time.
 - Reply format: the label before the colon in a Slack reply is bold (`*Cause*: text`), and every ticket key is a link as `steering/ticket-links.md` says. The investigator writes plain `<Label>: <text>` bullets and plain keys, and the orchestrator adds the bold and builds each link itself, only for a key that matches `^BLUE-[0-9]+$` and passed the link key check (a live Jira result shows project `BLUE`). Nothing in a Jira comment is bold.
-- Silence suggestion: a `known=<KEY>` reply for an open ticket whose `sprint:` line says active or future ends with the bullet `*Suggestion*: silence this alert until after the next release goes out.` It is a suggestion only. No agent creates a silence, and the user creates it in Grafana.
+- Silence suggestion: a `known=<KEY>` reply for an open ticket whose `sprint:` line says active or future ends with the line `*Suggestion*: silence this alert until after the next release goes out.` It is a suggestion only. No agent creates a silence, and the user creates it in Grafana.
 - A reply in an alert thread goes only to step 8 and never reaches steps 1 to 7. So the owner's `create` can't hit the repeat path, and a shared user's reply posts nothing and writes nothing.
 - Step 4 adds ONE Alerts row for each investigation when the report returns: `ts`, rule uid, instance, env, `state` `firing`, `thread`, and the report's verdict. Steps 6 to 8 update that row and never add another. So a new issue or a regression counts for the repeat check and the hourly limit like a known bug, RESOLVED finds its row, and the owner's `create` and `skip` find it by thread. Steps 6 and 7 change the `verdict` only when a key check turns the reported verdict into `new` or `regression-of=<KEY>`.
 - The alerts ledger table has `state` (`firing` or `resolved`) and a `skipped` column apart from `verdict`. RESOLVED and `skip` change only those two, so the investigation still counts for the repeat check and the hourly limit. The repeat check counts only the verdicts `known=<KEY>`, `new`, and `regression-of=<KEY>`. The hourly limit counts those and `failed`. A `repeat`, `limited`, or `ignored` row is counted by neither. RESOLVED posts `Resolved at <time>` in the thread of the newest investigated row, a `failed` row included and a `repeat` or `limited` row never, and sets `state` to `resolved` on every `firing` row for that rule uid and instance.

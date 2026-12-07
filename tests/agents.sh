@@ -3316,7 +3316,8 @@ sre_anchor_problems() { # sre_anchor_problems <src dir> <prompt dir> <orchestrat
     '(b) it matches `^BLUE-[0-9]+$`' '(c) a live `getJiraIssue` read shows the project `BLUE`' \
     'Skipped <n> related item(s) that failed the key check.' \
     'is posted as `*Label*: text`' 'each in the form `*Label*: text`' '`*Known issue*: <KEY>' '`*Already tracked*: <KEY>`' \
-    'never bold anything in a Jira comment' \
+    'never bold anything in a Jira comment' 'Bold only a label from this list' 'is posted as plain text' \
+    'Add one last line, after any other line of each of these three replies' \
     'is linked as the steering file `ticket-links.md` says' \
     'Never take a URL from a report' 'only from a key that matches `^BLUE-[0-9]+$` and passed the link key check' \
     '`*Suggestion*: silence this alert until after the next release goes out.`' \
@@ -3376,6 +3377,18 @@ sre_anchor_problems() { # sre_anchor_problems <src dir> <prompt dir> <orchestrat
   for anchor in "$5" "${6:-$DOCS_DIR}/agent-design.md" "${6:-$DOCS_DIR}/agent-flow.md"; do
     if grep -qE '(Known issue|Already tracked|Not investigated): ' "$anchor" 2>/dev/null; then
       echo "$anchor still holds an old unbolded reply form (Known issue: , Already tracked: , or Not investigated: )"
+    fi
+  done
+  # The step 8 chart checks the related keys before it creates the Bug, as the step does: `Dup` goes to the key check, both
+  # key check branches end in the Bug (the failed one through the skip reply), and the Bug goes to the links.
+  flow="${6:-$DOCS_DIR}/agent-flow.md"
+  for anchor in 'Dup -- no --> LinkKey{' 'LinkKey -- yes --> Bug[Create the Bug, naming only the keys that passed]' \
+    'LinkKey -- no --> SkipLink[' 'SkipLink --> Bug' 'Bug --> Link[Add the Relates links]' 'Link --> Verify['; do
+    grep -qF -- "$anchor" "$flow" 2>/dev/null || echo "$flow has no chart line '$anchor' (the step 8 chart must check the related keys before the Bug)"
+  done
+  for anchor in 'Dup -- no --> Bug' 'Bug --> LinkKey'; do
+    if grep -qF -- "$anchor" "$flow" 2>/dev/null; then
+      echo "$flow still has the old chart line '$anchor' (the Bug is created after the key check)"
     fi
   done
 }
@@ -3466,6 +3479,9 @@ for sre_case in \
   'the step 7 check of each Related key|s/run the link key check on each `Related` key/post each `Related` key/' \
   'the step 8 key check before the Bug|s/(4) Run the link key check on the related items before you create the Bug\./(4) Create the Bug./' \
   'the step 8 search limited to the project|s/limited to project `BLUE`, for an open ticket/for an open ticket/' \
+  'the bold only listed labels rule|s/Bold only a label from this list/Bold any label/' \
+  'the plain text rule for an unlisted label|s/is posted as plain text/is posted as bold text/' \
+  'the last line rule of the silence suggestion|s/Add one last line, after any other line of each of these three replies/End each of these three replies with one last bullet/' \
   'the silence suggestion line|s/`\*Suggestion\*: silence this alert until after the next release goes out\.`/a note/' \
   'the sprint condition of the silence suggestion|s/ends in `(active)` or `(future)`/ends in a word/' \
   'the rule that no agent creates a silence|s/no agent creates or changes a silence/an agent may create a silence/' \
@@ -3538,7 +3554,12 @@ cmp -s "$SRE_TMP/readme.md" "$README_FILE" \
 mkdir -p "$SRE_TMP/docs"
 for sre_case in \
   'agent-design.md|s/`\*Already tracked\*: <KEY>` before any Jira search/`Already tracked: <KEY>` before any Jira search/' \
-  'agent-flow.md|s/Reply \*Not investigated\*: hourly limit/Reply Not investigated: hourly limit/'; do
+  'agent-flow.md|s/Reply \*Not investigated\*: hourly limit/Reply Not investigated: hourly limit/' \
+  'agent-flow.md|s/Dup -- no --> LinkKey{/Dup -- no --> Bug --> LinkKey{/' \
+  'agent-flow.md|s/SkipLink --> Bug$/SkipLink --> Bug --> LinkKey/' \
+  'agent-flow.md|s/LinkKey -- no --> SkipLink\[/Dup -- no --> Bug; LinkKey -- no --> SkipLink[/' \
+  'agent-flow.md|s/SkipLink --> Bug/SkipLink --> Verify/' \
+  'agent-flow.md|s/LinkKey -- yes --> Bug\[Create the Bug, naming only the keys that passed\]/LinkKey -- yes --> Bug[Create the Bug]/'; do
   cp "$DOCS_DIR/agent-design.md" "$DOCS_DIR/agent-flow.md" "$SRE_TMP/docs/"
   sed "${sre_case#*|}" "$DOCS_DIR/${sre_case%%|*}" >"$SRE_TMP/docs/${sre_case%%|*}"
   cmp -s "$SRE_TMP/docs/${sre_case%%|*}" "$DOCS_DIR/${sre_case%%|*}" \
