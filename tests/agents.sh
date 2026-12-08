@@ -2896,6 +2896,12 @@ safety_rule "S13: the priority scope is exactly the Support-only JQL" "$(
   fi
 )"
 
+# The CI reviewer must read a Jenkins build from the job path in the check's target URL, because a guessed PR-<n> path gives a 404.
+safety_rule "S14: the CI reviewer takes the Jenkins job path from the check URL and never guesses PR-<n>" "$(
+  need_phrase "take the job path and build number from the check's target URL" "$PROMPT_DIR/blue-kc-ci-reviewer.md"
+  need_phrase 'Never guess `PR-<n>`' "$PROMPT_DIR/blue-kc-ci-reviewer.md"
+)"
+
 if [ "$failures" -gt 0 ]; then
   echo "$failures check(s) failed"
   exit 1
