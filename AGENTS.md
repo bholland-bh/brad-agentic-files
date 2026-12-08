@@ -99,6 +99,7 @@ agents/                   # Kiro agent configs, generated from agents/src/ and c
 docs/
   agent-flow.md           # flow charts of the blue-kc-orchestrator pipeline and the support, priority, and SRE alert flows
   agent-design.md         # why the specs are built this way: V2 and V3 rules, shared MCP entries, publisher rules
+  overview.md             # overview tables of the agents, steering files, and skills, for demos
 steering/                 # Kiro steering files, copied into ~/.kiro/steering
   blue-jira.md            # BLUE Jira ticket workflow and field rules, Jira comment lines, and the SRE alert marker
   coderabbit.md           # CodeRabbit review threads: who finds, fixes, dismisses, and replies
@@ -190,7 +191,7 @@ npx skills update
 | `.pre-commit-config.yaml` | `mise-lock` (blue-precommit-hooks 1.1.0), `trailing-whitespace`, `end-of-file-fixer`, `yamlfix` 1.19.1, `mdformat` 1.0.0, a local `agents-test` hook that runs `tests/agents.sh` on changes under `agents/`, `tests/`, `crons/`, `docs/`, `steering/`, `skills/blue-support-triage/`, or `skills/blue-priority/`, or to `install.sh`, `mise.toml`, `.pre-commit-config.yaml`, or `.python-version` (the files the system-Python check reads), and a local `flaky-tests-unit` hook (named `python unit tests`) that runs `mise run unit` on changes under `skills/flaky-tests/`, `crons/`, or `tests/`, or to `mise.toml` or `.python-version` |
 | `.mdformat.toml` | No line wrapping, numbered lists, LF endings, GFM, alerts, frontmatter, footnotes, compact tables |
 | `.yamlfix.toml` | Block-style sequences, line length 9999, single blank lines |
-| `mise.toml` / `mise.lock` | mdformat 1.0.0, yamlfix 1.19.1, yamllint 1.38.0, uv; `idiomatic_version_file_enable_tools = ["python"]` so mise reads `.python-version`; `UV_PYTHON_PREFERENCE = "only-system"` so uv uses mise's Python and downloads none; the `unit` task runs the unit tests (flaky-tests and CI watch scripts) with `uv run --no-project`, and the `test` task runs `tests/agents.sh` and `mise run unit` |
+| `mise.toml` / `mise.lock` | mdformat 1.0.0 with the plugins `mdformat-footnote`, `mdformat-frontmatter`, `mdformat-gfm`, and `mdformat-gfm-alerts` (the `with` option, the same list as the hook `additional_dependencies` in `.pre-commit-config.yaml`), yamlfix 1.19.1, yamllint 1.38.0, uv; `idiomatic_version_file_enable_tools = ["python"]` so mise reads `.python-version`; `UV_PYTHON_PREFERENCE = "only-system"` so uv uses mise's Python and downloads none; the `unit` task runs the unit tests (flaky-tests and CI watch scripts) with `uv run --no-project`, and the `test` task runs `tests/agents.sh` and `mise run unit` |
 | `.python-version` | `3.12`, the Python for the tests and the floor in the scripts' PEP 723 `requires-python` |
 | `.gitignore` | JetBrains, macOS, and VS Code files |
 | `agents/src/` | Agent sources and shared fragments that `agents/build.sh` turns into `agents/*.json` |

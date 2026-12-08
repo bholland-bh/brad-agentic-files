@@ -6,7 +6,10 @@ lockfile_version = 4
 version = "1.0.0"
 backend = "pipx:mdformat"
 specifiers = ["latest"]
-uv = { path = ".mise/locks/pipx-mdformat/1.0.0", digest = "sha256:c03228748322d6f1d249813786ae3323f52ffdbcf8fabe3375c32a7f12cc534d" }
+uv = { path = ".mise/locks/pipx-mdformat/1.0.0~7cd9b714", digest = "sha256:b27e902767c2e7461c4274bb0d2280ac74a6084f0a6a696ad92e99f933d70f89" }
+
+[tools."pipx:mdformat".options]
+with = '["mdformat-footnote","mdformat-frontmatter","mdformat-gfm","mdformat-gfm-alerts"]'
 
 [[tools."pipx:yamlfix"]]
 version = "1.19.1"

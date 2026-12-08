@@ -103,7 +103,7 @@ blue-kc-planner (questions, plan) -> blue-kc-orchestrator (relay to user, get ap
   -> blue-kc-reviewer + blue-kc-security -> blue-kc-test -> blue-kc-publisher (publish, PR) -> blue-kc-ci-reviewer
 ```
 
-`blue-kc-security` runs only when the diff touches application or infrastructure files, and `blue-kc-test` only when the repo has tests. `blue-kc-dev` owns pre-commit, linters, and formatters. The gates, verdicts, fix loops, and what each stage prompt must include are in [agents/prompts/blue-kc-pipeline.md](agents/prompts/blue-kc-pipeline.md), which only `blue-kc-orchestrator` loads. The flow charts are in [docs/agent-flow.md](docs/agent-flow.md).
+`blue-kc-security` runs only when the diff touches application or infrastructure files, and `blue-kc-test` only when the repo has tests. `blue-kc-dev` owns pre-commit, linters, and formatters. The gates, verdicts, fix loops, and what each stage prompt must include are in [agents/prompts/blue-kc-pipeline.md](agents/prompts/blue-kc-pipeline.md), which only `blue-kc-orchestrator` loads. The flow charts are in [docs/agent-flow.md](docs/agent-flow.md). A one-page overview of the agents, steering files, and skills is in [docs/overview.md](docs/overview.md).
 
 ### environment variables
 
@@ -497,7 +497,7 @@ ______________________________________________________________________
 
 mdformat is used to enforce style guides across markdown documents. Jenkins also enforces this.
 
-[mise](https://mise.jdx.dev) installs the dev tools pinned in `mise.toml` (mdformat, yamlfix, yamllint, and uv, with Python 3.12 from `.python-version`):
+[mise](https://mise.jdx.dev) installs the dev tools pinned in `mise.toml` (mdformat with its `gfm`, `gfm_alerts`, `frontmatter`, and `footnote` plugins, yamlfix, yamllint, and uv, with Python 3.12 from `.python-version`). Keep the plugin list in the `mdformat` entry of `mise.toml` the same as `additional_dependencies` in `.pre-commit-config.yaml`:
 
 ```shell
 curl -fsSL https://mise.run | sh
