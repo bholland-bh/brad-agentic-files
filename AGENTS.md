@@ -99,6 +99,7 @@ agents/                   # Kiro agent configs, generated from agents/src/ and c
 docs/
   agent-flow.md           # flow charts of the blue-kc-orchestrator pipeline and the support, priority, and SRE alert flows
   agent-design.md         # why the specs are built this way: V2 and V3 rules, shared MCP entries, publisher rules
+  overview.md             # overview tables of the agents, steering files, and skills, for demos
 steering/                 # Kiro steering files, copied into ~/.kiro/steering
   blue-jira.md            # BLUE Jira ticket workflow and field rules, Jira comment lines, and the SRE alert marker
   coderabbit.md           # CodeRabbit review threads: who finds, fixes, dismisses, and replies
