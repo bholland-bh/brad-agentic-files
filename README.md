@@ -497,7 +497,7 @@ ______________________________________________________________________
 
 mdformat is used to enforce style guides across markdown documents. Jenkins also enforces this.
 
-[mise](https://mise.jdx.dev) installs the dev tools pinned in `mise.toml` (mdformat, yamlfix, yamllint, and uv, with Python 3.12 from `.python-version`):
+[mise](https://mise.jdx.dev) installs the dev tools pinned in `mise.toml` (mdformat with its `gfm`, `gfm_alerts`, `frontmatter`, and `footnote` plugins, yamlfix, yamllint, and uv, with Python 3.12 from `.python-version`). Keep the plugin list in the `mdformat` entry of `mise.toml` the same as `additional_dependencies` in `.pre-commit-config.yaml`:
 
 ```shell
 curl -fsSL https://mise.run | sh
