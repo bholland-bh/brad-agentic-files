@@ -105,6 +105,7 @@ steering/                 # Kiro steering files, copied into ~/.kiro/steering
   coderabbit.md           # CodeRabbit review threads: who finds, fixes, dismisses, and replies
   english-only.md         # all replies and interactions MUST be in English
   git.md                  # branch base and staying up to date with main
+  github-rate-limits.md   # GitHub primary and secondary rate limits: check once, batch reads, serial writes, retry and stop rules
   public-repo.md          # check commits and PR text against a repo's Public Repository Rules
   tests.md                # test and coverage rules
   ticket-links.md         # Jira keys are written as hyperlinks in Slack (Thinking blocks too) and Jira text

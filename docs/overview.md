@@ -62,6 +62,7 @@ Steering files are rules for every agent. `./install.sh` copies them to `~/.kiro
 | `steering/public-repo.md` | Before any commit or PR text, check the repo's "Public Repository Rules" in `AGENTS.md`. | Every agent that commits or writes PR text |
 | `steering/ticket-links.md` | Every Jira key in Slack and Jira text is a link to `hbuco.atlassian.net`, but only after a key check. | Orchestrator, SRE and triage flows |
 | `steering/english-only.md` | Every reply and interaction is in English. | Every agent |
+| `steering/github-rate-limits.md` | GitHub primary and secondary limits: check `gh api rate_limit` once, batch reads, send writes serially, retry on 403 or 429 at most 3 times, then report a partial result. | Every agent |
 
 ## Skills
 
