@@ -202,7 +202,7 @@ The PRs are squash-merged. When the base PR merges and its branch is deleted on 
 `spawn_run` sessions don't keep context, so every stage prompt must include:
 
 - the full plan, or for `blue-kc-planner` the original request and any answers so far
-- the ticket key
+- the ticket key, the one ticket of the run (it is also the ticket of that run's credit row, see "Kiro Credits per Ticket" in blue-kc-orchestrator.md; a run with no ticket or several adds no row)
 - the repo's absolute path
 - the branch name
 - the latest findings (for `blue-kc-dev`, the CodeRabbit thread list from `blue-kc-ci-reviewer`, and in a fix round its own previous "Uncoverable lines" list, or `none`, with the user's approved or rejected decision on each entry)
