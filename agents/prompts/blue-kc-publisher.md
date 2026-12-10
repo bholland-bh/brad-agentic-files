@@ -14,14 +14,24 @@ How `blue-kc-publisher` publishes a branch and opens its PR. It is the only agen
 4. Before you publish, check that:
    - the branch name matches `BLUE-<n>-short-description`
    - `git status` is clean
-   - `HEAD` is ahead of `origin/main` (`git fetch origin`, then `git log origin/main..HEAD`)
+   - `HEAD` is ahead of `origin/main` (`git fetch origin`, then `git log origin/main..HEAD`). For a stacked PR (see "Stacked PRs"), `HEAD` is ahead of `origin/<base>` instead (`git log origin/<base>..HEAD`)
 5. Follow the steering `public-repo.md` against the diff and every commit message (they feed the PR title and body), and again on the final PR title and description before you send them. On a match, stop with `BLOCKED` and name the match without quoting the sensitive value.
 6. Put only PR facts in GitHub text: commit messages, a summary of the diff, the stage verdicts, the coverage numbers, each approved "Uncoverable lines" entry with its code text and reason and the words "approved by the user", the mutation check result from the prompt, and the ticket key. Never read or quote a file outside the repo, with one exception: the PR body file whose path `blue-kc-orchestrator` gave you (see "Open the PR"). Read that one file and no other. `add_issue_comment`, `add_reply_to_pull_request_comment`, and `update_pull_request` publish whatever text you give them, and so do `create_pull_request`, `gh pr create` and `gh pr edit` (through the body file).
 7. Publish with `git push -u origin <branch>`, after "Rebase Before the First Push".
 
+## Stacked PRs
+
+A stacked PR targets another `BLUE-` branch instead of `main`. The stage prompt gives it as `base: <BLUE- branch>`. Without that line the base is `main`.
+
+1. Run `git fetch origin`, then check that the base branch is on the remote: `git rev-parse --verify --quiet origin/<base>` must print a hash. If it doesn't, report `BLOCKED` with the reason `base branch not on the remote`. The stack is published bottom first, so the base branch must already be pushed.
+2. Only while the branch is unpublished (the same test as "Rebase Before the First Push", step 2: `gh pr list --head <branch> --state all` shows no PR, and `git rev-parse --verify --quiet origin/<branch>` prints nothing), run `git log HEAD..origin/<base>`. It must print nothing: the branch contains the tip of the base branch. If it prints commits, report `BLOCKED` with the reason `branch does not contain the tip of base` and name the commits. `blue-kc-dev` rebases the unpublished branch onto `origin/<base>`. Skip this step when the branch is published: a base that moved after the first push is a behind count, not a rebase. Never ask for a rebase of a published branch (policy: `git.md`). The Fix Loop handles it with `update_pull_request_branch`, counted against `origin/<base>` ("Fix Loop", step 3).
+3. Skip "Rebase Before the First Push", with its overlap check: the branch sits on the base branch, and a rebase onto `origin/main` would move it off the base. Push the branch as it is.
+4. Compare against `origin/<base>`, not `origin/main`, in the ahead check (rule 4), the first commit check ("Open the PR", step 5), and the behind check of a branch update ("Fix Loop", step 3).
+5. Open the PR with `--base <base>` (see "Open the PR").
+
 ## Rebase Before the First Push
 
-Only while the branch has no PR and has never been pushed (policy: `git.md`). Rebase only when `origin/main` and the branch touch different files, because a clean textual rebase can still change what the reviewer approved.
+Skip this section for a stacked PR. Only while the branch has no PR and has never been pushed (policy: `git.md`). Rebase only when `origin/main` and the branch touch different files, because a clean textual rebase can still change what the reviewer approved.
 
 1. Run `git fetch origin`.
 2. Run `gh pr list --head <branch> --state all` (must show no PR) and `git rev-parse --verify --quiet origin/<branch>` (must fail: exit status 1, no output). If either shows the branch is published, skip the rebase and go to "Open the PR" or "Fix Loop".
@@ -43,15 +53,15 @@ Only while the branch has no PR and has never been pushed (policy: `git.md`). Re
 
 4. Apply the steering `public-repo.md` check to the body file text, the same as to the diff and commit messages. On a match, stop with `BLOCKED` and name the match without quoting the sensitive value. The body must contain only PR facts (rule 6). If it lists an uncovered line (by file and code text) that the prompt's approved list doesn't have, report `BLOCKED`.
 
-5. Check that the first commit subject reads `<TICKET>: short description` (`git log --reverse --oneline origin/main..HEAD`). Report `BLOCKED` if it doesn't.
+5. Check that the first commit subject reads `<TICKET>: short description` (`git log --reverse --oneline origin/main..HEAD`, or `origin/<base>..HEAD` for a stacked PR). Report `BLOCKED` if it doesn't.
 
-6. Run exactly this command, with the branch and the path from the prompt:
+6. Run this command, with the branch and the path from the prompt:
 
    ```text
-   gh pr create --base main --head <branch> --fill-first --body-file /tmp/pr-<repo>-<branch>.md
+   gh pr create --base <base> --head <branch> --fill-first --body-file /tmp/pr-<repo>-<branch>.md
    ```
 
-   Add `--draft` after `--head <branch>` only when the prompt says draft. Use no other flag: the shell rejects `--title`, `--body`, `-F`, `--web`, and anything with quotes. The title comes from the first commit subject (`--fill-first`).
+   `<base>` is `main`, or the `base:` branch from the prompt for a stacked PR (see "Stacked PRs"). Add `--draft` after `--head <branch>` only when the prompt says draft. Write the flags in this order. The shell takes them in any order, but it requires `--head` and `--base` exactly once each and accepts only these five flags, with a base of `main` or a `BLUE-` branch. Use no other flag: the shell rejects `--title`, `--body`, `-F`, `--web`, and anything with quotes. The title comes from the first commit subject (`--fill-first`).
 
 7. If `gh pr create` fails, report `BLOCKED` with the exact error, and don't try another way.
 
@@ -71,11 +81,11 @@ End the Jira comment with the session line that `blue-kc-orchestrator` gives in 
 
 On a `CI_FAIL` round, push the new commits to the same branch with `git push origin <branch>`. Don't call `create_pull_request` or `gh pr create`, and don't open a second PR. Find the existing PR with `gh pr list --head <branch> --state all` first. If the push is refused as non-fast-forward, report `BLOCKED` and ask the user. Once the branch is pushed or has a PR, the published-branch rules in `git.md` apply. The only merge commit you create is the one from `update_pull_request_branch` below.
 
-Call `update_pull_request_branch` only when the prompt asks for the branch to be brought up to date and gives the reason (normally: the branch is N commits behind `main` and a rebase would need a force-push). With no reason, report `BLOCKED` and ask. Do these steps in order, because a push made after the update is refused as non-fast-forward:
+Call `update_pull_request_branch` only when the prompt asks for the branch to be brought up to date and gives the reason (normally: the branch is N commits behind `main`, or behind its `base:` branch for a stacked PR, and a rebase would need a force-push). For a published stacked PR, the base branch moving is this case. Don't run the "Stacked PRs" step 2 check or report `BLOCKED` for it. With no reason, report `BLOCKED` and ask. Do these steps in order, because a push made after the update is refused as non-fast-forward:
 
 1. Push any new local commits to the branch.
 2. Run `git fetch origin`, then `git log origin/<branch>..HEAD`. If it prints commits, don't call the tool: report `BLOCKED` and name the unpushed commits.
-3. Run `git log --oneline origin/<branch>..origin/main`. If it prints nothing, the branch is already current: skip the update and say so.
+3. Run `git log --oneline origin/<branch>..origin/main`, or `origin/<branch>..origin/<base>` for a stacked PR, because `update_pull_request_branch` merges the PR's base branch and not `main`. If it prints nothing, the branch is already current: skip the update and say so.
 4. Otherwise call `update_pull_request_branch`. If it fails on a merge conflict, report `BLOCKED: update_pull_request_branch merge conflict` and name the overlapping files if the error lists them. Never retry another way.
 
 The local branch doesn't get the merge commit. After the update, run `git fetch origin` and report the `origin/<branch>` short hash (`git log -1 --format=%h origin/<branch>`) instead of the local `HEAD`.

@@ -115,6 +115,25 @@ else
   fail "every V2 allowedCommands entry is at most $ALLOWED_COMMAND_MAX_CHARS characters (the KiroCrew limit)" "$too_long"
 fi
 
+# (e3) KiroCrew reads a V2 allowedCommands entry with a Rust-style regex engine, which has no
+# lookahead, no lookbehind, and no backreference. jq's own engine accepts them, so the regex checks
+# below pass on an entry that KiroCrew can't read. Fail on any entry of any agent that has one. The
+# two sample lists keep the detector honest: it must flag every BAD sample and no OK sample.
+RUST_REGEX_BAD='["a(?=b)", "a(?!b)", "(?<=a)b", "(?<!a)b", "(a)\\1", "(a)(b)\\2", "x\\\\\\9"]'
+RUST_REGEX_OK='["(?:a|b)c", "(?i)abc", "a\\\\1", "gh pr create( --draft){0,3}", "git log( [^-\\s]+)*"]'
+rust_regex_problems="$(jq -rn --argjson bad "$RUST_REGEX_BAD" --argjson ok "$RUST_REGEX_OK" '
+  def unsafe: test("\\(\\?(=|!|<=|<!)") or test("(^|[^\\\\])(\\\\\\\\)*\\\\[1-9]");
+  ($bad[] | select(unsafe | not) | "detector misses a lookaround or backreference: \(.)"),
+  ($ok[] | select(unsafe) | "detector flags a regex that KiroCrew can read: \(.)"),
+  (inputs | (.toolsSettings.shell.allowedCommands // [])[] | select(unsafe)
+    | "\(input_filename): allowedCommands entry has a lookaround or backreference: \(.[0:80])")
+' "${agents[@]}" 2>&1)"
+if [ -z "$rust_regex_problems" ]; then
+  pass "no V2 allowedCommands entry uses a lookaround or a backreference (KiroCrew's regex engine reads neither)"
+else
+  fail "no V2 allowedCommands entry uses a lookaround or a backreference (KiroCrew's regex engine reads neither)" "$rust_regex_problems"
+fi
+
 # (f) The publisher's gh pr create and gh pr edit rules accept the exact forms and nothing else.
 # V2: the command must fully match one allowedCommands regex. V3: it must match an allow glob and no
 # deny rule, where a deny rule fires when the command matches one of its globs and none of its
@@ -126,7 +145,33 @@ ALLOW_CASES='[
   "gh pr create --base main --head BLUE-12-add-thing --fill-first --body-file /tmp/pr-repo-BLUE-12-add-thing.md",
   "gh pr create --base main --head BLUE-12-add-thing --draft --fill-first --body-file /tmp/pr-repo-BLUE-12-add-thing.md",
   "gh pr create --base main --head BLUE-9-a/b.c --fill-first --body-file /tmp/pr-a_b.1-2.md",
+  "gh pr create --base BLUE-12102-spring-boot-4 --head BLUE-12102-java-25 --fill-first --body-file /tmp/pr-r-b.md",
+  "gh pr create --base BLUE-12102-spring-boot-4 --head BLUE-12102-java-25 --draft --fill-first --body-file /tmp/pr-r-b.md",
+  "gh pr create --base BLUE-9-a/b.c --head BLUE-9-x --fill-first --body-file /tmp/pr-a_b.1-2.md",
   "gh pr edit 31 --body-file /tmp/pr-repo-BLUE-12-add-thing.md"
+]'
+# The V2 regex takes --head and --base exactly once each, in either order, with --draft,
+# --fill-first, and --body-file anywhere around and between them (at most 3 in each of the three
+# places), but V3 globs can't express an order, so V3 allows only the canonical order above. These
+# commands must be allowed by V2 and make no V3 assertion.
+V2_ONLY_ALLOW_CASES='[
+  "gh pr create --head BLUE-12-x --base main --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --body-file /tmp/pr-a.md --fill-first --head BLUE-12-x --base main",
+  "gh pr create --fill-first --body-file /tmp/pr-a.md --base BLUE-12102-spring-boot-4 --head BLUE-12102-java-25",
+  "gh pr create --draft --base main --head BLUE-12-x --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --base main --head BLUE-12-x --fill-first --body-file /tmp/pr-a.md --draft",
+  "gh pr create --head BLUE-12-x --draft --base main --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --base main --fill-first --head BLUE-12-x --body-file /tmp/pr-a.md --draft",
+  "gh pr create --draft --fill-first --body-file /tmp/pr-a.md --head BLUE-12-x --draft --fill-first --body-file /tmp/pr-a.md --base main --draft --fill-first --body-file /tmp/pr-a.md"
+]'
+# V2 denies these and V3 accepts them: a V3 `*` after `--base` matches any base, a stray word, or a
+# space, in the canonical order, so only V2 checks the base value. Every other V2 deny case (a
+# missing, repeated, or misordered --head or --base, or more than 3 other flags in one place) is
+# also denied by V3, through its allow order and its option-count deny, so it is in DENY_CASES.
+V2_ONLY_DENY_CASES='[
+  "gh pr create --base develop --head BLUE-12-add-thing --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --base main2 --head BLUE-12-add-thing --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --base BLUE-12-x y --head BLUE-12-add-thing --fill-first --body-file /tmp/pr-a.md"
 ]'
 DENY_CASES='[
   "gh pr create --base main --head BLUE-12-add-thing --title x --fill-first --body-file /tmp/pr-a.md",
@@ -142,10 +187,37 @@ DENY_CASES='[
   "gh pr create --base main --head BLUE-12-add-thing --fill-first --body-file /tmp/pr-a.txt",
   "gh pr create --base main --head BLUE-12-add-thing --fill-first --body-file \"/tmp/pr-a.md\"",
   "gh pr create --base main --head feature --fill-first --body-file /tmp/pr-a.md",
-  "gh pr create --base develop --head BLUE-12-add-thing --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --base BLUE-12-x --head BLUE-12-add-thing --title y --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --base BLUE-12-x --base=develop --head BLUE-12-add-thing --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --base \"BLUE-12-x\" --head BLUE-12-add-thing --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --base BLUE-12-x --head BLUE-12-add-thing --fill-first --body-file /tmp/pr-a.md --web",
   "gh pr create --base main --head BLUE-12-add-thing --fill --body-file /tmp/pr-a.md",
-  "gh pr create --base main --head BLUE-12-add-thing --fill-first --body-file /tmp/pr-a.md --draft",
   "gh pr create --base main --head BLUE-12-add-thing --fill-first --body-file /tmp/pr-a.md; ls",
+  "gh pr create --head feature --base main --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --body-file /etc/passwd --fill-first --head BLUE-12-x --base main",
+  "gh pr create --body-file /tmp/pr-a/b.md --fill-first --head BLUE-12-x --base main",
+  "gh pr create --title y --body-file /tmp/pr-a.md --fill-first --head BLUE-12-x --base main",
+  "gh pr create --fill-first --body-file /tmp/pr-a.md --body y --head BLUE-12-x --base main",
+  "gh pr create --fill-first -R o/r --body-file /tmp/pr-a.md --head BLUE-12-x --base main",
+  "gh pr create --web --fill-first --body-file /tmp/pr-a.md --head BLUE-12-x --base main",
+  "gh pr create --base main --label bug --head BLUE-12-x --draft --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --base main --head BLUE-12-x --draft --fill-first --body-file /tmp/pr-a.md --draft",
+  "gh pr create --draft --draft --draft --draft --draft --draft",
+  "gh pr create --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --base main --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --head BLUE-12-x --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --base main --draft --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --head BLUE-12-x --draft --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --base main --head BLUE-12-x --head BLUE-12-y --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --base main --base BLUE-12-y --head BLUE-12-x --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --head BLUE-12-x --base develop --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --head BLUE-12-x --base BLUE-12-y z --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --head BLUE-12-x --head BLUE-12-y --base main --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --head BLUE-12-x --fill-first --base main --head BLUE-12-y --body-file /tmp/pr-a.md",
+  "gh pr create --draft --draft --draft --draft --base main --head BLUE-12-x --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --base main --draft --draft --draft --draft --head BLUE-12-x --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --head BLUE-12-x --draft --draft --draft --draft --base main --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --base main --head BLUE-12-x --fill-first --body-file /tmp/pr-a.md --draft --draft --draft --draft",
   "gh pr edit 31 --title x --body-file /tmp/pr-a.md",
   "gh pr edit 31 --body x",
   "gh pr edit 31 --body-file /tmp/other.md",
@@ -180,15 +252,21 @@ DENY_CASES='[
   "gh pr ready 31",
   "gh api repos/o/r"
 ]'
-# check_shell_rules <spec> <allow cases JSON> <deny cases JSON> <label> [<V3-only deny cases JSON>]:
+# check_shell_rules <spec> <allow cases JSON> <deny cases JSON> <label> [<V3-only deny cases JSON>
+# [<V2-only allow cases JSON> [<V2-only deny cases JSON>]]]:
 # apply the V2 and V3 rules described above to each case, and print one PASS or FAIL line. A
-# command in the optional last list must be denied by V3 only: V2 regexes can't express the
-# deny (they accept it), so those cases don't assert anything about V2.
+# command in the V3-only deny list must be denied by V3 only: V2 regexes can't express the
+# deny (they accept it), so those cases don't assert anything about V2. A command in the V2-only
+# allow list must be allowed by V2 and makes no V3 assertion (V3 globs can't express it). A
+# command in the V2-only deny list must be denied by V2 and makes no V3 assertion (V3 globs
+# can't express it). V2 regexes must use only syntax that KiroCrew's Rust regex engine reads
+# (no lookahead, lookbehind, or backreference): jq's own engine accepts more, so a regex that
+# needs one of those passes here and fails in KiroCrew.
 check_shell_rules() {
-  local spec="$1" allow="$2" deny="$3" label="$4" v3deny="${5:-[]}" allow_count deny_count rule_failures
-  allow_count="$(jq -n --argjson c "$allow" '$c | length')"
-  deny_count="$(jq -n --argjson c "$deny" --argjson d "$v3deny" '($c | length) + ($d | length)')"
-  rule_failures="$(jq -r --argjson allow "$allow" --argjson deny "$deny" --argjson v3deny "$v3deny" '
+  local spec="$1" allow="$2" deny="$3" label="$4" v3deny="${5:-[]}" v2allow="${6:-[]}" v2deny="${7:-[]}" allow_count deny_count rule_failures
+  allow_count="$(jq -n --argjson c "$allow" --argjson a "$v2allow" '($c | length) + ($a | length)')"
+  deny_count="$(jq -n --argjson c "$deny" --argjson d "$v3deny" --argjson e "$v2deny" '($c | length) + ($d | length) + ($e | length)')"
+  rule_failures="$(jq -r --argjson allow "$allow" --argjson deny "$deny" --argjson v3deny "$v3deny" --argjson v2allow "$v2allow" --argjson v2deny "$v2deny" '
     def glob2re: gsub("(?<c>[][\\\\.()+?|^${}])"; "\\\(.c)") | gsub("\\*"; "[\\s\\S]*") | "\\A" + . + "\\z";
     . as $spec
     | def rules($effect): [$spec.permissions.rules[] | select(.capability == "shell" and .effect == $effect)];
@@ -200,7 +278,9 @@ check_shell_rules() {
     ($allow[] | select(v3(.) | not) | "V3 should allow: \(.)"),
     ($deny[] | select(v2(.)) | "V2 should deny: \(.)"),
     ($deny[] | select(v3(.)) | "V3 should deny: \(.)"),
-    ($v3deny[] | select(v3(.)) | "V3 should deny: \(.)")
+    ($v3deny[] | select(v3(.)) | "V3 should deny: \(.)"),
+    ($v2allow[] | select(v2(.) | not) | "V2 should allow: \(.)"),
+    ($v2deny[] | select(v2(.)) | "V2 should deny: \(.)")
   ' "$spec" 2>&1)"
   if [ -z "$rule_failures" ]; then
     pass "$label (V2 and V3): $allow_count allowed and $deny_count denied commands checked"
@@ -209,7 +289,9 @@ check_shell_rules() {
   fi
 }
 
-check_shell_rules "$PUBLISHER" "$ALLOW_CASES" "$DENY_CASES" "publisher allows only the exact gh pr create and gh pr edit forms"
+check_shell_rules "$PUBLISHER" "$ALLOW_CASES" "$DENY_CASES" "publisher allows only the listed gh pr create and gh pr edit forms" \
+  '["gh pr create --base main --head BLUE-12-add-thing --fill-first --body-file /tmp/pr-a.md --draft", "gh pr create --head BLUE-12-x --base main --fill-first --body-file /tmp/pr-a.md"]' \
+  "$V2_ONLY_ALLOW_CASES" "$V2_ONLY_DENY_CASES"
 
 # check_named_mcp <spec> <label>: the agent names each GitHub and Atlassian tool it may use in V3.
 # No allow match covers a whole GitHub or Atlassian server (or every server), because that would

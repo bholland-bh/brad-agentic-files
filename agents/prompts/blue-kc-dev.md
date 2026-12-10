@@ -10,6 +10,7 @@ Branch policy is in the `git.md` steering. Run these before you edit or commit a
 - Run `git rev-parse --verify --quiet <branch>`. A printed hash means the branch exists locally. No output means it is a new branch.
 - Run `git ls-remote --heads origin <branch>`. A line of output means the branch is published.
 - Published branch: first run `git merge --ff-only origin/<branch>` (see "Fix Rounds on a Published Branch"), because `blue-kc-publisher` or GitHub may have added a `main` update.
+- Stacked branch: when the prompt has the line `base: <branch>`, the work builds on that `BLUE-` branch instead of `main`. Run `git fetch origin`, and check that `git rev-parse --verify --quiet origin/<base>` prints a hash, or report `BLOCKED` with the reason `base branch not on the remote`. Then `origin/<base>` replaces `origin/main` in every step of this section and in the rest of this prompt: creating the branch, the behind count, the rebase, and the file lists. Report the count as `Behind <base>: <N>`. Without that line the base is `main`.
 - Existing branch: run `git rev-list --left-right --count origin/main...HEAD`. The first number is how many commits `main` has that the branch lacks.
 - New branch: skip the count and report `Behind main: 0`. Create it from `origin/main` (`git switch -c <TICKET>-short-description origin/main`).
 - Unpublished branch behind `main`: run `git rebase -S origin/main` before you edit anything. On a conflict, run `git rebase --abort` and report `BLOCKED` naming the files.
