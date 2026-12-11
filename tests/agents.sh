@@ -397,6 +397,60 @@ else
   fail "flaky triage agent V2 regex denies unknown flags and extra words" "$v2_leaks"
 fi
 
+# (g1b) The security agent runs the fully qualified `mvn org.apache.maven.plugins:maven-dependency-plugin:tree`
+# (also through `mise exec --`) with a closed set of flags, and no other Maven goal, write flag, settings file,
+# or wrapper. The short `dependency:tree` is denied: Maven resolves a short prefix from the project's own plugin
+# declarations first. V3 globs can't whitelist flags, so the cases that V3 would still allow are denied by the
+# V2 regex only.
+SECURITY="agents/blue-kc-security.json"
+check_shell_rules "$SECURITY" '[
+  "mvn org.apache.maven.plugins:maven-dependency-plugin:tree",
+  "mvn -B org.apache.maven.plugins:maven-dependency-plugin:tree -Dincludes=org.apache.tomcat.embed:tomcat-embed-core",
+  "mise exec -- mvn org.apache.maven.plugins:maven-dependency-plugin:tree -pl app",
+  "mvn org.apache.maven.plugins:maven-dependency-plugin:tree -Dverbose",
+  "mvn org.apache.maven.plugins:maven-dependency-plugin:tree -pl :artifact",
+  "mvn org.apache.maven.plugins:maven-dependency-plugin:tree -f sub/pom.xml",
+  "mvn org.apache.maven.plugins:maven-dependency-plugin:tree -f pom.xml"
+]' '[
+  "mvn dependency:tree",
+  "mise exec -- mvn dependency:tree",
+  "mvn org.apache.maven.plugins:maven-dependency-plugin:copy",
+  "mvn evil.group:maven-dependency-plugin:tree",
+  "./mvnw org.apache.maven.plugins:maven-dependency-plugin:tree",
+  "mvn verify",
+  "mise exec -- mvn verify",
+  "mvn org.apache.maven.plugins:maven-dependency-plugin:tree;"
+]' "security agent runs only the fully qualified mvn dependency tree goal"
+SECURITY_V2_DENY_CASES='[
+  "mvn dependency:tree -Dverbose",
+  "mvn org.apache.maven.plugins:maven-dependency-plugin:tree org.apache.maven.plugins:maven-dependency-plugin:copy",
+  "mvn org.apache.maven.plugins:maven-dependency-plugin:tree -DoutputFile=/tmp/x",
+  "mvn org.apache.maven.plugins:maven-dependency-plugin:tree -DoutputFile=out.txt",
+  "mvn org.apache.maven.plugins:maven-dependency-plugin:tree; id",
+  "mvn -s /tmp/s.xml org.apache.maven.plugins:maven-dependency-plugin:tree",
+  "mvn org.apache.maven.plugins:maven-dependency-plugin:tree -f ../pom.xml",
+  "mvn org.apache.maven.plugins:maven-dependency-plugin:tree -f a/../pom.xml",
+  "mvn org.apache.maven.plugins:maven-dependency-plugin:tree -f /etc/x",
+  "mvn org.apache.maven.plugins:maven-dependency-plugin:tree -f sub/other.xml",
+  "mvn org.apache.maven.plugins:maven-dependency-plugin:tree -f sub/pom.xml.bak",
+  "mvn org.apache.maven.plugins:maven-dependency-plugin:tree -pl ../x",
+  "mvn org.apache.maven.plugins:maven-dependency-plugin:tree -pl a/../b",
+  "mvn org.apache.maven.plugins:maven-dependency-plugin:tree -pl a,../b",
+  "mise exec -- mvn org.apache.maven.plugins:maven-dependency-plugin:tree -DoutputFile=x",
+  "mvn org.apache.maven.plugins:maven-dependency-plugin:tree -Dscope=x;id",
+  "mvn org.apache.maven.plugins:maven-dependency-plugin:tree\nid"
+]'
+v2_leaks="$(jq -r --argjson cases "$SECURITY_V2_DENY_CASES" '
+  (.toolsSettings.shell.allowedCommands) as $rules
+  | $cases[] | . as $c | select([$rules[] | select(. as $r | $c | test("\\A(" + $r + ")\\z"))] | length > 0)
+  | "V2 should deny: \(.)"
+' "$SECURITY" 2>&1)"
+if [ -z "$v2_leaks" ]; then
+  pass "security agent V2 regex denies write flags, extra goals, settings files, and shell operators"
+else
+  fail "security agent V2 regex denies write flags, extra goals, settings files, and shell operators" "$v2_leaks"
+fi
+
 # (g2) The test agent runs webpacker, shakapacker, rails, and a few Python commands (pytest,
 # `python -m unittest`, uv, pyenv, poetry), and nothing near them. It runs no linter or static
 # check (rubocop, brakeman, sam validate): blue-kc-dev owns those, so they are denied.
@@ -2402,6 +2456,8 @@ check_prompt_verdicts blue-kc-priority '\bPRIORITY_[A-Z_]+' \
   '["PRIORITY_REPORT_READY", "PRIORITY_REPORT_FAILED"]' "priority agent"
 check_prompt_verdicts blue-kc-sre-investigator '\bALERT_INVESTIGATION_[A-Z_]+' \
   '["ALERT_INVESTIGATION_READY", "ALERT_INVESTIGATION_FAILED"]' "SRE investigator"
+check_prompt_verdicts blue-kc-security 'SECURITY_[A-Z_]+' \
+  '["SECURITY_PASS", "SECURITY_FINDINGS"]' "security agent"
 
 # (m) No agent source has a prompt over PROMPT_MAX_CHARS characters, and every
 # file://~/.kiro/prompts/<name>.md resource has a matching agents/prompts/<name>.md file.
@@ -2431,6 +2487,20 @@ if [ -z "$missing_prompt_files" ]; then
   pass "every file://~/.kiro/prompts/<name>.md resource has a matching $PROMPT_DIR/<name>.md"
 else
   fail "every file://~/.kiro/prompts/<name>.md resource has a matching $PROMPT_DIR/<name>.md" "${missing_prompt_files%$'\n'}"
+fi
+
+# An agent whose prompt field says `Follow <name>.md for the steps.` must load that file through its resources, or the steps never reach it.
+unloaded_prompt_files=""
+for file in "$AGENT_SRC_DIR"/*.json; do
+  name="$(basename "$file" .json)"
+  jq -e --arg n "$name" '(.prompt // "") | contains("Follow \($n).md for the steps.")' "$file" >/dev/null 2>&1 || continue
+  jq -e --arg r "file://~/.kiro/prompts/$name.md" '(.resources // []) | index($r) != null' "$file" >/dev/null 2>&1 \
+    || unloaded_prompt_files+="$name: prompt says Follow $name.md for the steps. but resources lack file://~/.kiro/prompts/$name.md"$'\n'
+done
+if [ -z "$unloaded_prompt_files" ]; then
+  pass "every agent whose prompt says Follow <name>.md loads file://~/.kiro/prompts/<name>.md through its resources"
+else
+  fail "every agent whose prompt says Follow <name>.md loads file://~/.kiro/prompts/<name>.md through its resources" "${unloaded_prompt_files%$'\n'}"
 fi
 
 # (n) The CI watch stays wired together: the pipeline prompt names the cron script and the three cron tools,
@@ -2982,6 +3052,23 @@ safety_rule "S13: the priority scope is exactly the Support-only JQL" "$(
 safety_rule "S14: the CI reviewer takes the Jenkins job path from the check URL and never guesses PR-<n>" "$(
   need_phrase "take the job path and build number from the check's target URL" "$PROMPT_DIR/blue-kc-ci-reviewer.md"
   need_phrase 'Never guess `PR-<n>`' "$PROMPT_DIR/blue-kc-ci-reviewer.md"
+)"
+
+# mvn runs in the working tree of the branch under review, so the regex can't see the files that branch adds. The prompt field keeps
+# the short allowlist rule, and the prompt file keeps the allowlist (pom.xml and src/ files only, no rename, symlink, or mode tricks) and the pom skip items.
+safety_rule "S15: the security agent runs the fully qualified mvn dependency tree goal only when the diff touches only pom.xml and src/ files and the pom has no plugin-coordinate, dependency-plugin, extension, module, repository, or parent changes (repo-controlled files run code)" "$(
+  need_field 'skip mvn' blue-kc-security
+  need_field 'only when the diff touches only `pom.xml` and `src/` files' blue-kc-security
+  need_field 'no plugin-coordinate, dependency-plugin, extension, module, repository, parent-coordinate, or non-version property changes' blue-kc-security
+  need_phrase 'org.apache.maven.plugins:maven-dependency-plugin:tree' "$PROMPT_DIR/blue-kc-security.md"
+  need_phrase '<module>' "$PROMPT_DIR/blue-kc-security.md"
+  need_phrase 'pom.xml' "$PROMPT_DIR/blue-kc-security.md"
+  need_phrase 'src/' "$PROMPT_DIR/blue-kc-security.md"
+  need_phrase '--no-renames' "$PROMPT_DIR/blue-kc-security.md"
+  need_phrase '120000' "$PROMPT_DIR/blue-kc-security.md"
+  need_phrase 'outputFile' "$PROMPT_DIR/blue-kc-security.md"
+  need_phrase 'relativePath' "$PROMPT_DIR/blue-kc-security.md"
+  need_phrase 'maven-dependency-plugin' "$PROMPT_DIR/blue-kc-security.md"
 )"
 
 if [ "$failures" -gt 0 ]; then
