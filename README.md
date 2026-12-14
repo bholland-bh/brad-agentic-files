@@ -39,7 +39,7 @@ The build fails on an unknown fragment, and on any `agents/*.json` file that has
 | -- | -- | -- |
 | `blue` | `claude-opus-5.5` | Plain Kiro CLI agent, not a KiroCrew agent. Full access by the user's decision: all tools and commands, read and write under `~/**`, and no deny rule in V2 or V3. Works directly with the user and never delegates. Same MCP servers as `blue-kc-orchestrator` |
 | `blue-planner` | `claude-opus-5.5` | Plain Kiro CLI planner that talks to the user directly. Read-only for files, shell, GitHub, and Atlassian in V2 and V3 (no write tool or `code` tool, `fs_write` denied, shell limited to a read-only list with output redirection, command substitution, a lone `&`, newlines, and `(` (zsh process substitution and glob qualifiers) denied, and quotes, backslashes, `$`, and `{` denied in `git diff`, `git log`, and `git show` so `--output` can't be hidden, named read-only GitHub and Atlassian tools). The other MCP servers are allowed whole, so only the prompt limits them (see [docs/agent-design.md](docs/agent-design.md#blue-and-blue-planner)). Hands an approved plan to `blue` |
-| `blue-kc-orchestrator` | `claude-sonnet-5.5` | Main KiroCrew agent and the only one that delegates. Does ops and research work, and runs the pipeline with `spawn_run`. Keeps a credit ledger artifact of the pipeline sub-agent runs of each ticket and posts the total in the closing Jira comment |
+| `blue-kc-orchestrator` | `claude-sonnet-5.5` | Main KiroCrew agent and the only one that delegates. Does ops and research work, and runs the pipeline with `spawn_run`. Keeps a credit ledger artifact of the pipeline sub-agent runs of each ticket and posts the total in the closing Jira comment, and appends one line per counted run to a local credit log that maps run ids to tickets |
 | `blue-kc-planner` | `claude-opus-5.5` | Investigates, asks clarifying questions, and returns an implementation plan to `blue-kc-orchestrator`. No write tool, read-only shell, never spawns agents |
 | `blue-kc-dev` | `claude-sonnet-5.5` | Implementer: finds the repo's linters, formatters, static checks, and pre-commit config itself, runs the ones the repo's CI runs before it commits, then commits. Never pushes or opens PRs (workflow in `agents/prompts/blue-kc-dev.md`). Only the atlassian, aws-knowledge, github, and opentofu MCP servers |
 | `blue-kc-reviewer` | `claude-opus-5.5` | Read-only check of the branch diff against the original task and plan, for anything missed or problematic |
@@ -167,6 +167,30 @@ Set up, after the PR merges:
    Take `<unix seconds>` from `date +%s`: the script treats a value more than 5 minutes ahead of its clock as bad arguments.
 
 3. Restart the session, run one pipeline in a dashboard chat, and confirm the job's message starts an orchestrator turn there.
+
+### credits per ticket in Grafana
+
+`blue-kc-orchestrator` appends one JSON line per counted pipeline run to `~/.local/state/blue-credits/ticket-credits.jsonl` (ticket key, agent, run id, credits, and two dates: `ts` in UTC and `date`, the ledger row's date). The file maps run ids to Jira tickets and carries the rounded ledger credits. The exact credits come from KiroCrew's own usage files (`~/.kiro/crew/usage/tokens/*.jsonl`, one row per run, no Jira key), which the monitoring stack ingests too. Grafana joins the two on `run_id` (untested), and a run with no line in the credit log shows as unassigned. The rounded `credits` key stays as a cross-check, and as the fallback when the usage files are not ingested. Alloy tails the file into Loki: the Alloy blocks and the query are in the monitoring stack repo (open PR). The usage files are mode 600, so ingesting them needs Alloy to run as root through the stack's opt-in KiroCrew override, which that repo's README covers. The file is local, outside this repo and outside `~/.kiro/crew`. The orchestrator never creates it, and a copy never goes into a commit. The design is in [docs/agent-design.md](docs/agent-design.md#kiro-credits-per-ticket).
+
+Set up, after the PR merges:
+
+1. Run `git pull --ff-only && ./install.sh`.
+
+2. Create the folder and file. The command is safe to run again: it never empties the file, and it sets the folder to mode 755 and the file to mode 644 even when they already exist. The modes let a non-root container read the file. The stack's KiroCrew override runs Alloy as root anyway, because the usage files need it, so the modes are a safe default and not a requirement.
+
+   ```shell
+   mkdir -p ~/.local/state/blue-credits && chmod 755 ~/.local/state/blue-credits && { [ -e ~/.local/state/blue-credits/ticket-credits.jsonl ] || install -m 644 /dev/null ~/.local/state/blue-credits/ticket-credits.jsonl; } && chmod 644 ~/.local/state/blue-credits/ticket-credits.jsonl
+   ```
+
+3. Restart the KiroCrew session, because a change to `resources` only is not reloaded.
+
+4. Smoke test:
+
+   - Run one small pipeline on a real ticket and check that the file has one line per finished run, each with the 6 keys `ts`, `ticket`, `agent`, `run_id`, `credits`, `date`.
+   - A second completion or `spawn_status` read for the same run adds no line.
+   - Run `chmod 444 ~/.local/state/blue-credits/ticket-credits.jsonl`, finish one run, and confirm the reply says `credit log: not written for <run id>` and the pipeline continues. Then run `chmod 644 ~/.local/state/blue-credits/ticket-credits.jsonl`.
+   - Optional, the missing-folder path: rename `~/.local/state/blue-credits` to `~/.local/state/blue-credits-off`, finish one run, and confirm the same reply and that no new folder or file appears. Then rename it back.
+   - If KiroCrew refuses the `{ ...; }` form of the command, the orchestrator runs the `( ... )` form once instead (named in `agents/prompts/blue-kc-orchestrator.md`). If it refuses the `>>` redirect, report it. The write tool is a possible fallback (unverified, and it may rewrite the whole file, which brings back the race).
 
 ### weekly flaky test report
 
