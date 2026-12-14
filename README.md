@@ -176,10 +176,10 @@ Set up, after the PR merges:
 
 1. Run `git pull --ff-only && ./install.sh`.
 
-2. Create the folder and file. The command is safe to rerun: it never empties an existing file. The modes are on purpose: the Alloy container reads the file as a non-root user.
+2. Create the folder and file. The command is safe to run again: it never empties the file, and it sets the folder to mode 755 and the file to mode 644 even when they already exist. The modes are on purpose: the Alloy container reads the file as a non-root user.
 
    ```shell
-   mkdir -p -m 755 ~/.local/state/blue-credits && { [ -e ~/.local/state/blue-credits/ticket-credits.jsonl ] || install -m 644 /dev/null ~/.local/state/blue-credits/ticket-credits.jsonl; }
+   mkdir -p ~/.local/state/blue-credits && chmod 755 ~/.local/state/blue-credits && { [ -e ~/.local/state/blue-credits/ticket-credits.jsonl ] || install -m 644 /dev/null ~/.local/state/blue-credits/ticket-credits.jsonl; } && chmod 644 ~/.local/state/blue-credits/ticket-credits.jsonl
    ```
 
 3. Restart the KiroCrew session, because a change to `resources` only is not reloaded.
