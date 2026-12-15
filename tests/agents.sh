@@ -148,6 +148,10 @@ ALLOW_CASES='[
   "gh pr create --base BLUE-12102-spring-boot-4 --head BLUE-12102-java-25 --fill-first --body-file /tmp/pr-r-b.md",
   "gh pr create --base BLUE-12102-spring-boot-4 --head BLUE-12102-java-25 --draft --fill-first --body-file /tmp/pr-r-b.md",
   "gh pr create --base BLUE-9-a/b.c --head BLUE-9-x --fill-first --body-file /tmp/pr-a_b.1-2.md",
+  "gh pr create --base epic/BLUE-12345-short-description --head BLUE-12346-add-thing --fill-first --body-file /tmp/pr-r-b.md",
+  "gh pr create --base epic/BLUE-12345-short-description --head BLUE-12346-add-thing --draft --fill-first --body-file /tmp/pr-r-b.md",
+  "gh pr create --base main --head epic/BLUE-12345-short-description --fill-first --body-file /tmp/pr-r-b.md",
+  "gh pr create --base main --head epic/BLUE-12345-short-description --draft --fill-first --body-file /tmp/pr-r-b.md",
   "gh pr edit 31 --body-file /tmp/pr-repo-BLUE-12-add-thing.md"
 ]'
 # The V2 regex takes --head and --base exactly once each, in either order, with --draft,
@@ -158,6 +162,8 @@ V2_ONLY_ALLOW_CASES='[
   "gh pr create --head BLUE-12-x --base main --fill-first --body-file /tmp/pr-a.md",
   "gh pr create --body-file /tmp/pr-a.md --fill-first --head BLUE-12-x --base main",
   "gh pr create --fill-first --body-file /tmp/pr-a.md --base BLUE-12102-spring-boot-4 --head BLUE-12102-java-25",
+  "gh pr create --head epic/BLUE-12-x --base main --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --fill-first --body-file /tmp/pr-a.md --base epic/BLUE-12-x --head BLUE-12-y",
   "gh pr create --draft --base main --head BLUE-12-x --fill-first --body-file /tmp/pr-a.md",
   "gh pr create --base main --head BLUE-12-x --fill-first --body-file /tmp/pr-a.md --draft",
   "gh pr create --head BLUE-12-x --draft --base main --fill-first --body-file /tmp/pr-a.md",
@@ -171,7 +177,10 @@ V2_ONLY_ALLOW_CASES='[
 V2_ONLY_DENY_CASES='[
   "gh pr create --base develop --head BLUE-12-add-thing --fill-first --body-file /tmp/pr-a.md",
   "gh pr create --base main2 --head BLUE-12-add-thing --fill-first --body-file /tmp/pr-a.md",
-  "gh pr create --base BLUE-12-x y --head BLUE-12-add-thing --fill-first --body-file /tmp/pr-a.md"
+  "gh pr create --base BLUE-12-x y --head BLUE-12-add-thing --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --base release/BLUE-12-x --head BLUE-12-add-thing --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --base epic/foo --head BLUE-12-add-thing --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --base epic/BLUE-12-x/y --head BLUE-12-add-thing --fill-first --body-file /tmp/pr-a.md"
 ]'
 DENY_CASES='[
   "gh pr create --base main --head BLUE-12-add-thing --title x --fill-first --body-file /tmp/pr-a.md",
@@ -187,6 +196,10 @@ DENY_CASES='[
   "gh pr create --base main --head BLUE-12-add-thing --fill-first --body-file /tmp/pr-a.txt",
   "gh pr create --base main --head BLUE-12-add-thing --fill-first --body-file \"/tmp/pr-a.md\"",
   "gh pr create --base main --head feature --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --base main --head epic/foo --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --base main --head release/BLUE-12-x --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --base main --head release/1.0 --fill-first --body-file /tmp/pr-a.md",
+  "gh pr create --base main --head epic/BLUE-12-x --title y --fill-first --body-file /tmp/pr-a.md",
   "gh pr create --base BLUE-12-x --head BLUE-12-add-thing --title y --fill-first --body-file /tmp/pr-a.md",
   "gh pr create --base BLUE-12-x --base=develop --head BLUE-12-add-thing --fill-first --body-file /tmp/pr-a.md",
   "gh pr create --base \"BLUE-12-x\" --head BLUE-12-add-thing --fill-first --body-file /tmp/pr-a.md",
@@ -292,6 +305,43 @@ check_shell_rules() {
 check_shell_rules "$PUBLISHER" "$ALLOW_CASES" "$DENY_CASES" "publisher allows only the listed gh pr create and gh pr edit forms" \
   '["gh pr create --base main --head BLUE-12-add-thing --fill-first --body-file /tmp/pr-a.md --draft", "gh pr create --head BLUE-12-x --base main --fill-first --body-file /tmp/pr-a.md"]' \
   "$V2_ONLY_ALLOW_CASES" "$V2_ONLY_DENY_CASES"
+
+# The publisher may create a local epic/BLUE-<n>-<description> branch from origin/main, push it, and
+# check that it is on the remote. It may not create any other branch (release/* included), start
+# one from another ref, or push, force, delete, or refspec an epic branch.
+PUBLISHER_BRANCH_ALLOW_CASES='[
+  "git branch epic/BLUE-12345-short-description origin/main",
+  "git push -u origin epic/BLUE-12345-short-description",
+  "git push origin epic/BLUE-12345-short-description",
+  "git rev-parse --verify --quiet origin/epic/BLUE-12345-short-description",
+  "git push -u origin BLUE-12-add-thing",
+  "git push origin BLUE-12-add-thing",
+  "git rev-parse --verify --quiet origin/BLUE-12-add-thing"
+]'
+PUBLISHER_BRANCH_DENY_CASES='[
+  "git branch release/1.0 origin/main",
+  "git branch release/BLUE-12-x origin/main",
+  "git branch epic/foo origin/main",
+  "git branch epic/BLUE-12-x origin/develop",
+  "git branch epic/BLUE-12-x",
+  "git branch epic/BLUE-12-x origin/main extra",
+  "git branch epic/BLUE-12-x origin/main --force",
+  "git branch epic/BLUE-12-x -f origin/main",
+  "git branch -D epic/BLUE-12-x",
+  "git branch BLUE-12-x origin/main",
+  "git push -u origin release/1.0",
+  "git push origin release/BLUE-12-x",
+  "git push -u origin epic/foo",
+  "git push origin epic/BLUE-12-x --force",
+  "git push origin epic/BLUE-12-x:main",
+  "git push --delete origin epic/BLUE-12-x",
+  "git push -u origin epic/BLUE-12-x extra",
+  "git push origin epic/BLUE-12-x extra",
+  "git rev-parse --verify --quiet origin/epic/BLUE-12-x extra",
+  "git rev-parse --verify --quiet origin/release/1.0"
+]'
+check_shell_rules "$PUBLISHER" "$PUBLISHER_BRANCH_ALLOW_CASES" "$PUBLISHER_BRANCH_DENY_CASES" \
+  "publisher creates and pushes epic/BLUE-<n>-* branches and no release/* branch"
 
 # check_named_mcp <spec> <label>: the agent names each GitHub and Atlassian tool it may use in V3.
 # No allow match covers a whole GitHub or Atlassian server (or every server), because that would

@@ -193,6 +193,8 @@ Bound the loop:
 
 ## Stacked PRs
 
+An epic story PR is a stacked PR whose base is the epic branch `epic/<EPIC-KEY>-<description>`: give `blue-kc-dev` and `blue-kc-publisher` the line `base: epic/<EPIC-KEY>-<description>`. `blue-kc-publisher` can also create and push the epic branch (from `origin/main`, when the prompt asks) and open the epic PR to `main`. It never creates or pushes a `release/*` branch: give the user the `gh` command instead.
+
 A stacked PR targets another `BLUE-` branch instead of `main`, for work that builds on a branch that has its own PR. Start the stack's publisher runs bottom first: publish the base branch and open its PR before the next one, because `blue-kc-publisher` reports `BLOCKED` when `origin/<base>` doesn't exist. Give every stage prompt for a stacked branch the line `base: <BLUE- branch>`: `blue-kc-dev` (every round, so it creates the branch from `origin/<base>` and rebases onto `origin/<base>`, not `origin/main`) and `blue-kc-publisher`. Write the base and the words "stacked on" in the PR body file, so the reviewer knows which PR comes first. Neither agent rebases a stacked branch onto `origin/main`.
 
 The PRs are squash-merged. When the base PR merges and its branch is deleted on merge, GitHub retargets the stacked PR to `main` (otherwise the stacked PR keeps pointing at the merged branch), and its diff shows the base branch's commits again. Fixing that needs a `git rebase --onto origin/main <old base tip> <branch>` plus a force-push, which only the user can approve (see the force-push rule in the steering `git.md`). The agents never force-push: report it and ask.

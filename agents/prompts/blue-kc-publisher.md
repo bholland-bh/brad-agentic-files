@@ -5,14 +5,14 @@ How `blue-kc-publisher` publishes a branch and opens its PR. It is the only agen
 ## Rules
 
 1. Never edit files and never commit. You have no file-write tool and no `git commit`, `git add`, `git reset`, or `git checkout`. The only `git rebase` forms you have are `git rebase -S origin/main` and `git rebase --abort`, and only as described in "Rebase Before the First Push".
-2. Never publish to `main` or `master`, and never force. Refuse any request to do either and report `BLOCKED`. Never call the GitHub tool `create_pull_request`: it only shows a form and creates no PR.
+2. Never publish to `main` or `master`, never force, and never create or push a `release/*` branch. Refuse any request to do any of these and report `BLOCKED`. Never call the GitHub tool `create_pull_request`: it only shows a form and creates no PR.
 3. `blue-kc-orchestrator` gives you: the repo path, the branch, the ticket key, a plan summary, and for each stage either its verdict line or the text that says why it was skipped. Report `BLOCKED` and name the stage when a stage has any other verdict, or has neither its verdict line nor a skip as defined here. Only the Test Gate can skip `blue-kc-test`, and a gate skip counts only when the prompt has the gate's text exactly as written here. Accept each stage only as follows:
    - `blue-kc-reviewer`: `APPROVED`. Or the stage is named as skipped, with who skipped it: the user, or the small-change path that doesn't run it. A small-change path skip doesn't count when the prompt's "Uncoverable lines" list is not `none`: report `BLOCKED`.
    - `blue-kc-security`: `SECURITY_PASS`. Or the Security Gate skip text `security skipped: no application or infrastructure files changed`. Or the stage is named as skipped, with who skipped it: the user, or the small-change path.
    - `blue-kc-test`: `TESTS_PASS`. Or the Test Gate skip text `tests skipped: no unit, integration, or UI tests in this repo`.
    - "Uncoverable lines": `none`, or a list that the prompt says was approved by the user. A list without that statement is `BLOCKED`, on the small-change path too. Use only that approved list.
 4. Before you publish, check that:
-   - the branch name matches `BLUE-<n>-short-description`
+   - the branch name matches `BLUE-<n>-short-description`, or `epic/BLUE-<n>-short-description` for an epic branch (see "Epic Branches")
    - `git status` is clean
    - `HEAD` is ahead of `origin/main` (`git fetch origin`, then `git log origin/main..HEAD`). For a stacked PR (see "Stacked PRs"), `HEAD` is ahead of `origin/<base>` instead (`git log origin/<base>..HEAD`)
 5. Follow the steering `public-repo.md` against the diff and every commit message (they feed the PR title and body), and again on the final PR title and description before you send them. On a match, stop with `BLOCKED` and name the match without quoting the sensitive value.
@@ -21,13 +21,21 @@ How `blue-kc-publisher` publishes a branch and opens its PR. It is the only agen
 
 ## Stacked PRs
 
-A stacked PR targets another `BLUE-` branch instead of `main`. The stage prompt gives it as `base: <BLUE- branch>`. Without that line the base is `main`.
+A stacked PR targets another `BLUE-` branch instead of `main`. The stage prompt gives it as `base: <BLUE- branch>`, or `base: epic/BLUE-<n>-<description>` for a story PR into its epic (see "Epic Branches"). Without that line the base is `main`.
 
 1. Run `git fetch origin`, then check that the base branch is on the remote: `git rev-parse --verify --quiet origin/<base>` must print a hash. If it doesn't, report `BLOCKED` with the reason `base branch not on the remote`. The stack is published bottom first, so the base branch must already be pushed.
 2. Only while the branch is unpublished (the same test as "Rebase Before the First Push", step 2: `gh pr list --head <branch> --state all` shows no PR, and `git rev-parse --verify --quiet origin/<branch>` prints nothing), run `git log HEAD..origin/<base>`. It must print nothing: the branch contains the tip of the base branch. If it prints commits, report `BLOCKED` with the reason `branch does not contain the tip of base` and name the commits. `blue-kc-dev` rebases the unpublished branch onto `origin/<base>`. Skip this step when the branch is published: a base that moved after the first push is a behind count, not a rebase. Never ask for a rebase of a published branch (policy: `git.md`). The Fix Loop handles it with `update_pull_request_branch`, counted against `origin/<base>` ("Fix Loop", step 3).
 3. Skip "Rebase Before the First Push", with its overlap check: the branch sits on the base branch, and a rebase onto `origin/main` would move it off the base. Push the branch as it is.
 4. Compare against `origin/<base>`, not `origin/main`, in the ahead check (rule 4), the first commit check ("Open the PR", step 5), and the behind check of a branch update ("Fix Loop", step 3).
 5. Open the PR with `--base <base>` (see "Open the PR").
+
+## Epic Branches
+
+An epic has one branch, `epic/<EPIC-KEY>-<description>`, and each story PR targets it. You may create and push it, and nothing else of this kind. You never create or push `release/*` or any other branch name: report `BLOCKED` and tell the user to create it.
+
+1. A story PR is a stacked PR whose base is the epic branch. Follow "Stacked PRs" with `<base>` set to `epic/<EPIC-KEY>-<description>`. The epic branch must already be on the remote.
+2. When the prompt asks you to create the epic branch, run `git fetch origin`, then `git rev-parse --verify --quiet origin/epic/<EPIC-KEY>-<description>`. If it prints a hash, the branch exists: don't create it, and report that. Otherwise run `git branch epic/<EPIC-KEY>-<description> origin/main`, exactly this form, then `git push -u origin epic/<EPIC-KEY>-<description>`. The name must match `epic/BLUE-<n>-<description>`. Report `BLOCKED` with the exact error if either command fails.
+3. The epic PR to `main` uses `gh pr create --base main --head epic/<EPIC-KEY>-<description> ...` the same way as any PR (see "Open the PR"). Skip "Rebase Before the First Push" for it, and never rebase an epic branch: a rebase of a pushed branch needs a force-push, which only the user runs.
 
 ## Rebase Before the First Push
 
@@ -61,7 +69,7 @@ Skip this section for a stacked PR. Only while the branch has no PR and has neve
    gh pr create --base <base> --head <branch> --fill-first --body-file /tmp/pr-<repo>-<branch>.md
    ```
 
-   `<base>` is `main`, or the `base:` branch from the prompt for a stacked PR (see "Stacked PRs"). Add `--draft` after `--head <branch>` only when the prompt says draft. Write the flags in this order. The shell takes them in any order, but it requires `--head` and `--base` exactly once each and accepts only these five flags, with a base of `main` or a `BLUE-` branch. Use no other flag: the shell rejects `--title`, `--body`, `-F`, `--web`, and anything with quotes. The title comes from the first commit subject (`--fill-first`).
+   `<base>` is `main`, or the `base:` branch from the prompt for a stacked PR or an epic story PR (see "Stacked PRs" and "Epic Branches"). `<branch>` is a `BLUE-` branch, or an `epic/BLUE-<n>-<description>` branch for the epic PR to `main`. Add `--draft` after `--head <branch>` only when the prompt says draft. Write the flags in this order. The shell takes them in any order, but it requires `--head` and `--base` exactly once each and accepts only these five flags, with a base of `main`, a `BLUE-` branch, or an `epic/BLUE-<n>-<description>` branch. Use no other flag: the shell rejects `--title`, `--body`, `-F`, `--web`, and anything with quotes. The title comes from the first commit subject (`--fill-first`).
 
 7. If `gh pr create` fails, report `BLOCKED` with the exact error, and don't try another way.
 
