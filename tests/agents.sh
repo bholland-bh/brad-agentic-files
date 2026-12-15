@@ -184,6 +184,7 @@ DENY_CASES='[
   "gh pr create --base main --head BLUE-12-add-thing --fill-first --body-file /etc/passwd",
   "gh pr create --base main --head BLUE-12-add-thing --fill-first --body-file /tmp/other.md",
   "gh pr create --base main --head BLUE-12-add-thing --fill-first --body-file /tmp/pr-../etc/x.md",
+  "gh pr create --base main --head BLUE-12-add-thing --fill-first --body-file /tmp/pr-a/b.md",
   "gh pr create --base main --head feature --fill-first --body-file /tmp/pr-a.md",
   "gh pr create --base main --head epic/foo --fill-first --body-file /tmp/pr-a.md",
   "gh pr create --base main --head release/BLUE-12-x --fill-first --body-file /tmp/pr-a.md",
@@ -206,6 +207,7 @@ DENY_CASES='[
   "gh pr edit 31 --title x --body-file /tmp/pr-a.md",
   "gh pr edit 31 --body x",
   "gh pr edit 31 --body-file /tmp/other.md",
+  "gh pr edit 31 --body-file /tmp/pr-../x.md",
   "gh pr edit abc --body-file /tmp/pr-a.md",
   "gh pr edit --body-file /tmp/pr-a.md",
   "gh pr merge 31",
@@ -280,14 +282,20 @@ PUBLISHER_BRANCH_DENY_CASES='[
   "git push -u origin epic/foo",
   "git push origin epic/BLUE-12-x --force",
   "git push origin epic/BLUE-12-x:main",
+  "git push origin main",
+  "git push -u origin main",
+  "git push origin +epic/BLUE-12-x",
+  "git push -f origin epic/BLUE-12-x",
   "git push --delete origin epic/BLUE-12-x",
   "git push -u origin epic/BLUE-12-x extra",
   "git push origin epic/BLUE-12-x extra",
   "git rev-parse --verify --quiet origin/epic/BLUE-12-x extra",
   "git rev-parse --verify --quiet origin/release/1.0"
 ]'
+# V3 accepts a `/` in the epic description (its `*` matches it), so only V2 denies these two.
 check_shell_rules "$PUBLISHER" "$PUBLISHER_BRANCH_ALLOW_CASES" "$PUBLISHER_BRANCH_DENY_CASES" \
-  "publisher creates and pushes epic/BLUE-<n>-* branches and no release/* branch"
+  "publisher creates and pushes epic/BLUE-<n>-* branches and no release/* branch" '[]' '[]' \
+  '["git branch epic/BLUE-12-x/y origin/main", "git push origin epic/BLUE-12-x/y"]'
 
 # check_named_mcp <spec> <label>: the agent names each GitHub and Atlassian tool it may use in V3.
 # No allow match covers a whole GitHub or Atlassian server (or every server), because that would
@@ -340,6 +348,8 @@ FLAKY_ALLOW_CASES="$(jq -n --arg s "$FLAKY_SCRIPT" '[
 FLAKY_DENY_CASES="$(jq -n --arg s "$FLAKY_SCRIPT" '[
   "/usr/bin/python3 -I ~/.agents/skills/flaky-tests/scripts/flaky_tests.py --owner o",
   "uv run --no-config --script /tmp/x.py",
+  "uv run --script ~/.agents/skills/flaky-tests/scripts/flaky_tests.py --owner o",
+  "uv run --no-config --with x --script ~/.agents/skills/flaky-tests/scripts/flaky_tests.py --owner o",
   "uv run --no-config --script ~/.agents/skills/flaky-tests/scripts/other.py --owner o",
   "uv run --no-config --script ~/.agents/skills/flaky-tests/scripts/flaky_tests.py.bak --owner o",
   "UV_PYTHON=/tmp/p uv run --no-config --script ~/.agents/skills/flaky-tests/scripts/flaky_tests.py --owner o",
@@ -593,8 +603,11 @@ check_shell_rules "$TEST_AGENT" '[
   "mise which java | sh"
 ]' "test agent calls repo tools directly, allows mise exec only for ./mvnw, ./gradlew, mvn (with an optional java and maven selector) and read-only mise commands, and denies other mise exec commands and mise commands that change config" '[
   "mise install x && rm x",
+  "mise install x | sh",
+  "mise install x > /tmp/x",
   "mise install $(id)",
   "mise run test; rm x",
+  "mise run test && rm x",
   "mise run test | sh",
   "mise exec -- mvn test\t-q",
   "mise exec java@21 maven@3.9 -- mvn test\t-q",
@@ -1484,11 +1497,18 @@ else
   PLANNER_QUOTING_CASES='[
     "git log --\u0027out\u0027put=/tmp/x",
     "git log --o\\utput=/tmp/x",
-    "git diff --\"out\"put=/tmp/x",
-    "git show --\u0027out\u0027put /tmp/x",
-    "git show --o${E}utput=/tmp/x",
     "git log --o$@utput=/tmp/x",
+    "git log --{o,x}utput=/tmp/x",
+    "git diff --\u0027out\u0027put=/tmp/x",
+    "git diff --\"out\"put=/tmp/x",
+    "git diff --o\\utput=/tmp/x",
+    "git diff --o$@utput=/tmp/x",
     "git diff --{o..o}utput=/tmp/x",
+    "git show --\u0027out\u0027put /tmp/x",
+    "git show --\"out\"put /tmp/x",
+    "git show --o\\utput /tmp/x",
+    "git show --o$@utput=/tmp/x",
+    "git show --{o,x}utput=/tmp/x",
     "git log --format=\u0027%h %s\u0027",
     "git log --grep=\"x\"",
     "git diff HEAD@{u}"
