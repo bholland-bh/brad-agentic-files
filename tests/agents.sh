@@ -1789,26 +1789,21 @@ GIT_READ_DENY_CASES='[
 for spec_label in "$KC_PLANNER:KiroCrew planner" "agents/blue-kc-reviewer.json:reviewer" "agents/blue-kc-security.json:security agent" "agents/blue-kc-test.json:test agent"; do
   check_shell_rules "${spec_label%%:*}" "$GIT_READ_ALLOW_CASES" "$GIT_READ_DENY_CASES" "${spec_label#*:} runs only the read forms of git diff, log, show, and branch"
 done
-# The planner also has `git remote` (read forms only) and `rg` (V3 also refuses `--pretty`, which its `--pre` glob matches). `rg --pre` and `--pre-glob` run a program on
-# each file and `--hostname-bin` runs one too, so V2 and V3 refuse them, and a quote or `$` can't hide them.
+# The planner also has `git remote` (read forms only). It has no `rg`: rg runs through a mise shim, and a branch's
+# mise config can set RIPGREP_CONFIG_PATH (its file can add --pre=<program>), so every rg command is denied.
 check_shell_rules "$KC_PLANNER" '[
   "git remote",
   "git remote -v",
-  "git remote get-url origin",
-  "rg foo src",
-  "rg -n --hidden foo"
+  "git remote get-url origin"
 ]' '[
   "git remote add x y",
   "git remote set-url origin x",
   "git remote remove origin",
+  "rg foo",
+  "rg foo src",
   "rg --pre cat x",
-  "rg --pre=cat x",
-  "rg --pre-glob=x foo",
-  "rg --hostname-bin x foo",
-  "rg --p\u0027r\u0027e cat x",
-  "rg foo; id",
-  "rg foo $(id)"
-]' "KiroCrew planner runs only git remote read forms and rg without --pre or --hostname-bin" '[]' '["rg --pretty foo"]'
+  "rg --pretty foo"
+]' "KiroCrew planner runs only git remote read forms and no rg"
 # `git blame --output=<file>` truncates a file while git parses the option, and quotes can hide the option from
 # a word class, so the planner has no git blame. `git log -L` covers line history.
 check_shell_rules "$KC_PLANNER" '[
