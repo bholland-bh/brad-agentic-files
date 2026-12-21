@@ -214,7 +214,6 @@
           "$splice": "shell-git-read"
         },
         "git remote( -v| get-url [^\\s\"'\\\\$`;&|<>(){}*?\\[][^\\s\"'\\\\$`;&|<>(){}*?\\[]*)?",
-        "git blame( [^<>$`;|&\\n(]*)?",
         "gh pr view( [^<>$`;|&\\n(]*)?",
         "gh pr list( [^<>$`;|&\\n(]*)?",
         "gh pr checks( [^<>$`;|&\\n(]*)?",
@@ -282,7 +281,6 @@
           "git ls-files *",
           "git merge-base",
           "git merge-base *",
-          "git blame *",
           "git fetch origin",
           "gh pr view",
           "gh pr view *",
@@ -406,7 +404,6 @@
           "git ls-files *",
           "git merge-base",
           "git merge-base *",
-          "git blame *",
           "git fetch origin",
           "gh pr view",
           "gh pr view *",

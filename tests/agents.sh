@@ -1565,7 +1565,10 @@ else
     "git log --output=/tmp/x --oneline",
     "git log --show-signature",
     "git show --show-signature",
-    "git show --format=%GG HEAD"
+    "git show --format=%GG HEAD",
+    "git blame README.md",
+    "git blame --output=x README.md",
+    "git blame --\u0027out\u0027put=x README.md"
   ]'
   # `--output=<file>` makes git diff, git log, and git show write a file, and only the full name
   # works (git 2.54.0 rejects --o, --ou, --out, --outp, and --outpu). The glob `--out` deny and the V2
@@ -1609,6 +1612,7 @@ else
     "git diff --stat",
     "git diff origin/main...HEAD -- docs",
     "git show HEAD:README.md",
+    "git log -L 1,5:README.md",
     "git status --short",
     "grep -n x file",
     "jq .a file.json"
@@ -1805,6 +1809,15 @@ check_shell_rules "$KC_PLANNER" '[
   "rg foo; id",
   "rg foo $(id)"
 ]' "KiroCrew planner runs only git remote read forms and rg without --pre or --hostname-bin" '[]' '["rg --pretty foo"]'
+# `git blame --output=<file>` truncates a file while git parses the option, and quotes can hide the option from
+# a word class, so the planner has no git blame. `git log -L` covers line history.
+check_shell_rules "$KC_PLANNER" '[
+  "git log -L 1,5:README.md"
+]' '[
+  "git blame README.md",
+  "git blame --output=x README.md",
+  "git blame --\u0027out\u0027put=x README.md"
+]' "KiroCrew planner has no git blame and still runs git log -L"
 bare_servers="$(jq -r '(.tools[]?, .allowedTools[]?) | select(. == "@atlassian" or . == "@github" or . == "@atlassian/*" or . == "@github/*") | "tools or allowedTools lists \"\(.)\" instead of named tools"' "$KC_PLANNER" 2>&1)"
 if [ -z "$bare_servers" ]; then
   pass "KiroCrew planner lists no bare @atlassian or @github in tools or allowedTools"
