@@ -127,18 +127,18 @@
         {
           "$splice": "shell-git-read"
         },
-        "trivy fs( .*)?",
-        "trivy config( .*)?",
-        "checkov( .*)?",
-        "hadolint( .*)?",
-        "shellcheck( .*)?",
-        "actionlint( .*)?",
-        "tflint( .*)?",
-        "gitleaks( .*)?",
-        "semgrep( .*)?",
-        "osv-scanner( .*)?",
-        "npm audit( .*)?",
-        "bundle audit( .*)?",
+        "trivy fs( [^<>$`;|&\\n(]*)?",
+        "trivy config( [^<>$`;|&\\n(]*)?",
+        "checkov( [^<>$`;|&\\n(]*)?",
+        "hadolint( [^<>$`;|&\\n(]*)?",
+        "shellcheck( [^<>$`;|&\\n(]*)?",
+        "actionlint( [^<>$`;|&\\n(]*)?",
+        "tflint( [^<>$`;|&\\n(]*)?",
+        "gitleaks( [^<>$`;|&\\n(]*)?",
+        "semgrep( [^<>$`;|&\\n(]*)?",
+        "osv-scanner( [^<>$`;|&\\n(]*)?",
+        "npm audit( [^<>$`;|&\\n(]*)?",
+        "bundle audit( [^<>$`;|&\\n(]*)?",
         "mise use -g gitleaks",
         "mise use -g osv-scanner",
         "mise use -g pipx:semgrep",
@@ -241,6 +241,15 @@
         "match": [
           {
             "$splice": "shell-git-read-v3-deny"
+          }
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          {
+            "$splice": "shell-metachar-v3-deny"
           }
         ],
         "effect": "deny"

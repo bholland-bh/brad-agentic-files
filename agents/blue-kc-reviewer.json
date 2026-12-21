@@ -313,6 +313,21 @@
       {
         "capability": "shell",
         "match": [
+          "*;*",
+          "*|*",
+          "*&*",
+          "*>*",
+          "*<*",
+          "*$*",
+          "*`*",
+          "*\n*",
+          "*(*"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "shell",
+        "match": [
           "*--config*",
           "* -c*",
           "*--api-key*"

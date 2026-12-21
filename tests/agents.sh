@@ -1808,6 +1808,36 @@ check_shell_rules "$KC_PLANNER" '[
   "echo hi"
 ]' "KiroCrew planner V3 shell allows only commands that V2 allows"
 
+# (j4) The planner, reviewer, and security agent take arguments with no `;`, `&`, `|`, `<`, `>`, `$`, backtick,
+# newline, or `(`: V2 uses the argument class `[^<>$`;|&\n(]*` and V3 has the generic deny from
+# agents/src/fragments/shell-metachar-v3-deny.json, so one allowed command can't redirect into a file or carry a
+# second command. The cost is that a `jq` filter with `|` or `(` is refused for the planner (it uses its read and
+# grep tools instead).
+check_shell_rules "$KC_PLANNER" '[
+  "cat README.md",
+  "ls -la src",
+  "gh pr view 12 --json title",
+  "jq .name package.json"
+]' '[
+  "cat README.md > ~/x",
+  "ls x; id",
+  "grep a b | sh",
+  "jq \u0027.a | b\u0027 f.json",
+  "gh pr view 12 && id"
+]' "KiroCrew planner runs each read command with plain arguments only"
+check_shell_rules "agents/blue-kc-reviewer.json" '[
+  "coderabbit review --agent --light"
+]' '[
+  "coderabbit review --agent --light; id",
+  "coderabbit review --agent --light > x"
+]' "reviewer runs coderabbit with plain arguments only"
+check_shell_rules "$SECURITY" '[
+  "trivy fs --severity HIGH ."
+]' '[
+  "trivy fs . ; id",
+  "gitleaks git > x"
+]' "security agent runs each scanner with plain arguments only"
+
 # (k) The read-only triage, priority, and release review agents deny the KiroCrew tools in V3 (KiroCrew may
 # still add its own tools to a spawn_run agent, so the smoke test in README.md is the real check).
 for spec in "$FLAKY" "$RENOVATE" "$RELEASE" "$SUPPORT_TRIAGE" "$INVESTIGATOR" "$VERIFIER" "$PRIORITY" "$SRE"; do

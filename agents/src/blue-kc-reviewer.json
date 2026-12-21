@@ -172,6 +172,15 @@
       {
         "capability": "shell",
         "match": [
+          {
+            "$splice": "shell-metachar-v3-deny"
+          }
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "shell",
+        "match": [
           "*--config*",
           "* -c*",
           "*--api-key*"

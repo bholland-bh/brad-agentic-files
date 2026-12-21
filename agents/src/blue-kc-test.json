@@ -226,15 +226,9 @@
       {
         "capability": "shell",
         "match": [
-          "*;*",
-          "*|*",
-          "*&*",
-          "*>*",
-          "*<*",
-          "*$*",
-          "*`*",
-          "*\n*",
-          "*(*"
+          {
+            "$splice": "shell-metachar-v3-deny"
+          }
         ],
         "effect": "deny"
       },
