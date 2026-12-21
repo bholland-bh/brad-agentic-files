@@ -1655,6 +1655,28 @@ SRE=agents/blue-kc-sre-investigator.json
 check_named_mcp "$SRE" "SRE investigator"
 check_named_mcp "$PRIORITY" "priority agent"
 
+# (j2) The KiroCrew planner is read-only. It has no write tool (its V2 write list is empty, and V3 denies
+# every write), and its V3 shell allow list names only commands that V2 allows, with a V3 deny on `*`
+# for the rest. So build, test, scanner, mise, and tofu commands, which V2 never allowed, are denied in V3 too.
+KC_PLANNER=agents/blue-kc-planner.json
+check_no_write "$KC_PLANNER" "KiroCrew planner"
+check_shell_rules "$KC_PLANNER" '[
+  "git log origin/main..HEAD",
+  "gh pr view 12",
+  "cat README.md"
+]' '[
+  "mvn test",
+  "npm ci",
+  "npx cowsay",
+  "mise use -g trivy",
+  "mise exec -- node x.js",
+  "trivy fs .",
+  "pytest",
+  "tofu validate",
+  "pre-commit run",
+  "echo hi"
+]' "KiroCrew planner V3 shell allows only commands that V2 allows"
+
 # (k) The read-only triage, priority, and release review agents deny the KiroCrew tools in V3 (KiroCrew may
 # still add its own tools to a spawn_run agent, so the smoke test in README.md is the real check).
 for spec in "$FLAKY" "$RENOVATE" "$RELEASE" "$SUPPORT_TRIAGE" "$INVESTIGATOR" "$VERIFIER" "$PRIORITY" "$SRE"; do

@@ -16,7 +16,7 @@ The reasoning behind the agent specs in `agents/`. [README.md](../README.md) has
 Every agent file carries two sets of limits:
 
 - `toolsSettings` and `allowedTools`, read by Kiro CLI V2 and by KiroCrew's gate. KiroCrew enforces shell limits only through `denyByDefault: true` plus `allowedCommands`. Keep each `allowedCommands` entry to one command, and to at most 1024 characters: KiroCrew refuses a longer entry as unreadable, so it allows nothing at runtime, and `tests/agents.sh` checks the length because its regex checks use jq's engine, which has no such limit. A command form that needs more is split over several entries that accept the same commands (the release review agent does this for `kubectl get` and `aws`).
-- `permissions.rules`, read by Kiro CLI V3, which ignores `toolsSettings` and `allowedTools`. V3 also checks a sub-agent's tool calls against the parent's rules, so `blue-kc-orchestrator`, the only agent that spawns others, has no shell deny rules: they would block `blue-kc-dev` too. Shell commands an agent doesn't allow ask for approval, except in the agents that have a V3 shell deny on `*` with an `exclude` list of their allowed commands (`blue-planner`, `blue-kc-publisher`, `blue-kc-reviewer`, `blue-kc-security`, `blue-kc-test`, `blue-kc-flaky-triage`, and `blue-kc-release-review`), which deny them instead.
+- `permissions.rules`, read by Kiro CLI V3, which ignores `toolsSettings` and `allowedTools`. V3 also checks a sub-agent's tool calls against the parent's rules, so `blue-kc-orchestrator`, the only agent that spawns others, has no shell deny rules: they would block `blue-kc-dev` too. Shell commands an agent doesn't allow ask for approval, except in the agents that have a V3 shell deny on `*` with an `exclude` list of their allowed commands (`blue-planner`, `blue-kc-planner`, `blue-kc-publisher`, `blue-kc-reviewer`, `blue-kc-security`, `blue-kc-test`, `blue-kc-flaky-triage`, and `blue-kc-release-review`), which deny them instead.
 
 Edit both sets in `agents/src/<agent>.json` when you change an agent's limits, then run `agents/build.sh`. The exceptions are the V3-only deny rules described under [V3-only deny rules](#v3-only-deny-rules).
 
@@ -112,6 +112,12 @@ Rebase and update rules:
 - Signing a rebase needs the gpg agent reachable from the publisher's shell. That is unverified until a first run.
 
 The publisher can still put a local file into public GitHub text: `add_issue_comment`, `add_reply_to_pull_request_comment`, `create_pull_request`, and `update_pull_request` publish any text they are given, `gh pr create` and `gh pr edit` publish the body file, and it has the `read`, `grep`, and `glob` tools. Its prompt must never read or quote files outside the repo, except the one body file path `blue-kc-orchestrator` gave it, and must put only PR facts in GitHub text. The prompt forbids calling `create_pull_request`, but the V2 and V3 permissions still allow it, until the user decides whether to narrow them.
+
+### blue-kc-planner
+
+`blue-kc-planner` is read-only and has no write tool. Its V2 `write.allowedPaths` is `[]`, and V3 denies `fs_write` on every path. Its V3 shell allow list names the same commands as its V2 `allowedCommands` (build, test, scanner, `mise`, `npx`, and `tofu` commands are in neither), and a V3 deny on `*` excludes exactly that allow list, so every other command is denied instead of asking. Unlike `blue-planner`, it has no V3 deny for redirection and command substitution: its V2 regexes for `cat`, `grep`, `jq`, and similar commands still accept them (see "Open V2 forms" below).
+
+Open V2 forms: the V2 entries for `ls`, `cat`, `head`, `tail`, `wc`, `grep`, `jq`, `readlink`, `which`, `git status`, `git rev-parse`, `git ls-files`, `git merge-base`, `git blame`, and the `gh` read commands are still `( .*)?`, so a redirection or a chained command in their arguments is not refused in V2. That gap is known and not closed here.
 
 ### blue-kc-reviewer and the CodeRabbit CLI
 
