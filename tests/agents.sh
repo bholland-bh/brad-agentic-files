@@ -1853,7 +1853,7 @@ check_shell_rules "agents/blue-kc-reviewer.json" '[
 # The security agent's scanners take only their read-only flags: no flag that writes a report or a fixed file
 # (`--output`, `--report-path`, `--autofix`, `--init`), loads a config, plugin, or rules file (`--config`, `-c`,
 # `-shellcheck`, `--external-checks-dir`), or runs a subcommand that writes (`semgrep ci`, `osv-scanner fix`,
-# `npm audit fix`, `bundle audit update`). V2 lists the allowed flags word by word, because a deny list misses
+# `npm audit fix`, `bundle audit check`, `bundle-audit check --update`). V2 lists the allowed flags word by word, because a deny list misses
 # abbreviations (semgrep and checkov accept them) and joined short flags. V3 denies the named flags by pattern, so
 # the last list is checked against V2 only: a flag V3 has no pattern for, a registry name with a path, and
 # an abbreviation or variant that V3 happens to deny too.
@@ -1869,7 +1869,8 @@ check_shell_rules "$SECURITY" '[
   "actionlint -oneline",
   "shellcheck -x scripts/a.sh",
   "npm audit --omit=dev",
-  "bundle audit check --format json"
+  "bundle-audit check --format json",
+  "bundle-audit update"
 ]' '[
   "trivy fs . ; id",
   "gitleaks git > x",
@@ -1887,7 +1888,9 @@ check_shell_rules "$SECURITY" '[
   "tflint --init",
   "actionlint -shellcheck ./x",
   "npm audit fix",
-  "bundle audit update"
+  "bundle audit check",
+  "bundle-audit check --update",
+  "bundle-audit update ."
 ]' "security agent runs each scanner with read-only flags only" '[]' '[]' '[
   "semgrep scan --config p/../x",
   "trivy fs --helm-set-file x=y .",
