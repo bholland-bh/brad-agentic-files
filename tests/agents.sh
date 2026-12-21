@@ -337,12 +337,14 @@ check_named_mcp() {
   mcp_rules="$(jq -r '
     ([.permissions.rules[]? | select(.capability == "mcp" and .effect == "allow") | .match[]?]) as $allow
     | ((.mcpServers // {}) | keys) as $mcp_servers
-    | (["grafana", "sumo-mcp-readonly"] | map(. as $s | select($allow | any(startswith($s + "/") and . != $s + "/*")))) as $named_servers
+    | (["grafana", "sumo-mcp-readonly", "slack", "scaleops"] | map(. as $s | select($allow | any(startswith($s + "/") and . != $s + "/*")))) as $named_servers
     | ($allow[] | select(. == "*" or . == "github/*" or . == "atlassian/*") | "V3 mcp allow match \"\(.)\" allows a whole server instead of named tools"),
       ($named_servers[] as $s | $allow[] | select(. == $s + "/*") | "V3 mcp allow match \"\(.)\" allows a whole server next to named \($s) tools"),
       ($allow[] | select(startswith("github/")) | select(test("^github/(get_|list_|search_|pull_request_read$|issue_read$)") | not) | "V3 mcp allow match \"\(.)\" is not a GitHub read tool"),
       ($allow[] | select(startswith("grafana/") and . != "grafana/*") | select(test("^grafana/(get_|list_|search_|query_|alerting_rules_read$)") | not) | "V3 mcp allow match \"\(.)\" is not a Grafana read tool"),
       ($allow[] | select(startswith("sumo-mcp-readonly/") and . != "sumo-mcp-readonly/*") | select(test("^sumo-mcp-readonly/sumo_") | not) | "V3 mcp allow match \"\(.)\" is not a Sumo tool"),
+      ($allow[] | select(startswith("slack/") and . != "slack/*") | select(test("^slack/slack_(read|search|list)_") | not) | "V3 mcp allow match \"\(.)\" is not a Slack read tool"),
+      ($allow[] | select(. == "scaleops/scaleops_kubectl") | "V3 mcp allow match \"\(.)\" is the ScaleOps tool that can change a cluster"),
       (((["github", "atlassian"] | map(. as $s | select($mcp_servers | index($s)))) + $named_servers)[] as $s
         | ([.permissions.rules[]? | select(.capability == "mcp" and .effect == "deny" and .match == [$s + "/*"])]) as $denies
         | if ($denies | length) != 1 then "expected one V3 mcp deny with match [\"\($s)/*\"], found \($denies | length)"
@@ -1965,6 +1967,16 @@ check_server_tools "$SRE" "SRE investigator" grafana Grafana '["alerting_rules_r
   "query_prometheus", "search_dashboards"]'
 check_server_tools "$SRE" "SRE investigator" sumo-mcp-readonly Sumo '["sumo_cancel_search", "sumo_get_search_status",
   "sumo_search_correlation_id", "sumo_search_logs"]'
+# The planner names its Slack read tools and its ScaleOps tools, and leaves out `scaleops_kubectl`, the one
+# ScaleOps tool that might change a cluster. check_named_mcp (j2) checks the deny rules and the tool name patterns.
+check_server_tools "$KC_PLANNER" "KiroCrew planner" slack Slack '["slack_list_channel_members", "slack_read_canvas",
+  "slack_read_channel", "slack_read_file", "slack_read_thread", "slack_read_user_profile", "slack_search_channels",
+  "slack_search_emojis", "slack_search_public_and_private", "slack_search_users"]'
+check_server_tools "$KC_PLANNER" "KiroCrew planner" scaleops ScaleOps '["scaleops_analyzing_cluster_data",
+  "scaleops_analyzing_nodes_data", "scaleops_analyzing_workloads_data", "scaleops_exploring_cluster",
+  "scaleops_exploring_config", "scaleops_exploring_monitoring", "scaleops_exploring_nodes",
+  "scaleops_exploring_troubleshoot", "scaleops_exploring_workloads", "scaleops_get_whoami", "scaleops_getting_config",
+  "scaleops_monitoring", "scaleops_search_documentation", "scaleops_troubleshooting"]'
 if jq -e '(.mcpServers | keys) == ["atlassian", "github", "grafana", "sumo-mcp-readonly"]' "$SRE" >/dev/null 2>&1; then
   pass "SRE investigator lists exactly the atlassian, github, grafana, and sumo-mcp-readonly MCP servers (no AWS server)"
 else

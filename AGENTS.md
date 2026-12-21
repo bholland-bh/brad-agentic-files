@@ -65,7 +65,7 @@ agents/                   # Kiro agent configs, generated from agents/src/ and c
   blue.json               # plain Kiro CLI agent (not KiroCrew): full access by the user's decision, no deny rules, works with the user directly, no crew block, never delegates
   blue-planner.json       # plain Kiro CLI planner (not KiroCrew): read-only, talks to the user, hands an approved plan to blue; shares no lists with blue-kc-planner
   blue-kc-orchestrator.json            # main KiroCrew agent and only delegator: ops and research, runs the pipeline with spawn_run
-  blue-kc-planner.json    # KiroCrew planner: no write tool, read-only shell, named read-only Atlassian tools, never spawns; returns questions or a plan to blue-kc-orchestrator
+  blue-kc-planner.json    # KiroCrew planner: no write tool, read-only shell, named read-only Atlassian, Slack, and ScaleOps tools, never spawns; returns questions or a plan to blue-kc-orchestrator
   blue-kc-dev.json        # implementer: finds and runs the repo's linters and pre-checks, commits, never publishes
   blue-kc-reviewer.json   # read-only diff review against the original task and plan
   blue-kc-security.json   # read-only security review with scanners, gated on app and infra diffs
