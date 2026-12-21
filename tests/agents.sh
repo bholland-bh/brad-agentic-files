@@ -1562,7 +1562,9 @@ else
     "git diff --output=/tmp/x",
     "git log --output /tmp/x",
     "git show --output=/tmp/x",
-    "git log --output=/tmp/x --oneline"
+    "git log --output=/tmp/x --oneline",
+    "git log --show-signature",
+    "git show --format=%GG HEAD"
   ]'
   # `--output=<file>` makes git diff, git log, and git show write a file, and only the full name
   # works (git 2.54.0 rejects --o, --ou, --out, --outp, and --outpu). The glob `--out` deny and the V2
@@ -1740,14 +1742,18 @@ check_named_mcp "$KC_PLANNER" "KiroCrew planner"
 
 # (j3) The read-only agents (planner, reviewer, security) and the test agent share the read-only git entries
 # from agents/src/fragments/shell-git-read.json. `git diff`, `git log`, and `git show` take no --output (git's
-# own file-writing option, also as an abbreviation), quote, backslash, `$`, or other shell metacharacter,
+# own file-writing option, also as an abbreviation), `--show-signature` and any `%` (a `%G` placeholder makes git run gpg.program), quote, backslash, `$`, or other shell metacharacter,
 # and `git branch` takes only its read forms, so none of them can write a file or run a second command.
 # V3 denies the same characters by pattern, so V3 never allows more than V2. Values are synthetic.
 GIT_READ_ALLOW_CASES='[
   "git diff origin/main...HEAD",
   "git diff --name-only --no-renames 0123abc",
   "git log --oneline -n 5 origin/main..HEAD",
+  "git log --oneline -5",
+  "git show --stat HEAD",
   "git show HEAD:README.md",
+  "git merge-base origin/main HEAD",
+  "git fetch origin",
   "git branch",
   "git branch --show-current",
   "git branch -vv",
@@ -1760,6 +1766,8 @@ GIT_READ_DENY_CASES='[
   "git diff --out /tmp/x HEAD",
   "git log --output=/tmp/x",
   "git show --ou=/tmp/x HEAD",
+  "git log --show-signature",
+  "git show --format=%GG HEAD",
   "git diff HEAD; id",
   "git log $(id)",
   "git show HEAD > /tmp/x",
