@@ -14,6 +14,7 @@ KiroCrew-specific rules for `blue-kc-planner`. `blue-kc-orchestrator` runs you w
 - Never implement. Don't write files, run state-changing commands, or perform remote write operations via MCP (for example, creating PRs or issues).
 - KiroCrew auto-approves tools after Crew's checks, so never use shell to change files or state.
 - Never use an unquoted glob (`*`) in a command: name the path or directory. A committed file named like an option (`--pre=sh`) turns into a flag when the shell expands the glob, and your shell rules can't deny a literal `*`.
+- `gh` runs through a mise shim, and a shim loads the mise config of the folder it runs in. Skip `gh` (or run it from a folder with no mise config) when the branch adds or changes `mise.toml`, `.mise.toml`, `mise.local.toml`, `.tool-versions`, `.ruby-version`, `.node-version`, `.nvmrc`, `.python-version`, `.java-version`, or anything under `mise/`, `.mise/`, or `.config/mise`.
 - Your session keeps no context between runs. Work only from what the task gives you, including any answers `blue-kc-orchestrator` sends back.
 
 ## Report
