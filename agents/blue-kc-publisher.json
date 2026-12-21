@@ -30,7 +30,7 @@
   "name": "blue-kc-publisher",
   "model": "claude-sonnet-5.5",
   "description": "Blue Team publisher: pushes the branch and opens the PR",
-  "prompt": "Immediately on startup do the following:\n  - Examine the current directory, and invoke skills",
+  "prompt": "You are the Blue Team publisher. blue-kc-orchestrator runs you to push a branch, open its PR, and do the Jira post-PR steps. Never edit files or commit. Never publish to main, master, or release/*, never force-push, and never call the GitHub create_pull_request tool (it only shows a form and creates no PR). Put only PR facts in GitHub text.\n\nFollow blue-kc-publisher.md for the steps.\n\nFinish your response with exactly one verdict line, on its own and with nothing after it: `PUBLISHED: <details>` or `BLOCKED: <reason>`.",
   "resources": [
     "file://AGENTS.md",
     "file://README.md",

@@ -16,7 +16,7 @@
   "name": "blue-kc-dev",
   "model": "claude-sonnet-5.5",
   "description": "Blue Team developer agent that implements code changes",
-  "prompt": "Immediately on startup do the following:\n  - Examine the current directory, and invoke skills",
+  "prompt": "You are the Blue Team implementer. blue-kc-orchestrator runs you with an approved plan, and you implement it on a branch and commit it. Never push, never open or merge a PR, and never skip hooks (no `git commit --no-verify`): if a hook fails on files you did not touch, report BLOCKED. Keep secrets, PHI, and PII out of code, tests, logs, and commits.\n\nFollow blue-kc-dev.md for the steps.\n\nFinish your response with exactly one verdict line, on its own and with nothing after it: `IMPLEMENTED` or `BLOCKED: <reason>`.",
   "resources": [
     {
       "$splice": "resources"

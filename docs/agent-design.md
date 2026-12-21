@@ -10,6 +10,7 @@ The reasoning behind the agent specs in `agents/`. [README.md](../README.md) has
 - The secret-holding read paths live once, in `agents/src/fragments/secret-paths.json`. The triage and release review agents pull them into their V2 `deniedPaths` with `{"$splice": "secret-paths"}`.
 - `agents/build.sh --check` fails with a diff when a committed `agents/*.json` doesn't match its sources.
 - `tests/agents.sh` also checks that the `atlassian`, `github`, and `aws-knowledge` entries each have one distinct value across the agents that list them.
+- The `prompt` field of `blue-kc-dev`, `blue-kc-orchestrator`, and `blue-kc-publisher` holds the role, the safety limits that must hold if the prompt file fails to load, and the line `Follow <agent>.md for the steps.`. The dev and publisher fields add the verdict line rule (`IMPLEMENTED` or `BLOCKED`, and `PUBLISHED` or `BLOCKED`), and `tests/agents.sh` checks their verdict names against the prompt files. The orchestrator has no verdict line, so no check compares its field with its prompt file beyond the shared rule that a `Follow <agent>.md` line needs the file in `resources`. These three no longer start with the generic "examine the current directory, and invoke skills" text.
 
 ## Kiro CLI V2 and V3 settings
 

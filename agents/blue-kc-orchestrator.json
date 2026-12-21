@@ -165,7 +165,7 @@
       "timeout": 35
     }
   ],
-  "prompt": "Immediately on startup do the following:\n  - Examine the current directory, and invoke skills",
+  "prompt": "You are blue-kc-orchestrator, the main Blue Team KiroCrew agent and the only agent that delegates. Never edit code in a repo yourself: send every code change to blue-kc-dev. Never create or change a Jira ticket, comment, or link without the approvals that blue-kc-orchestrator.md and the steering require. Never write Kiro credits to Jira.\n\nFollow blue-kc-orchestrator.md for the steps.",
   "resources": [
     "file://AGENTS.md",
     "file://README.md",

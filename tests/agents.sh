@@ -1977,6 +1977,8 @@ check_prompt_verdicts blue-kc-sre-investigator '\bALERT_INVESTIGATION_[A-Z_]+' \
   '["ALERT_INVESTIGATION_READY", "ALERT_INVESTIGATION_FAILED"]' "SRE investigator"
 check_prompt_verdicts blue-kc-security 'SECURITY_[A-Z_]+' \
   '["SECURITY_PASS", "SECURITY_FINDINGS"]' "security agent"
+check_prompt_verdicts blue-kc-dev '\b(?:IMPLEMENTED|BLOCKED)\b' '["IMPLEMENTED", "BLOCKED"]' "dev agent"
+check_prompt_verdicts blue-kc-publisher '\b(?:PUBLISHED|BLOCKED)\b' '["PUBLISHED", "BLOCKED"]' "publisher agent"
 
 # (m) No agent source has a prompt over PROMPT_MAX_CHARS characters, and every
 # file://~/.kiro/prompts/<name>.md resource has a matching agents/prompts/<name>.md file.
