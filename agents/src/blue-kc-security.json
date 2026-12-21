@@ -177,8 +177,14 @@
           "git show",
           "git status *",
           "git status",
-          "git branch *",
           "git branch",
+          "git branch --show-current",
+          "git branch --list",
+          "git branch --list *",
+          "git branch -a",
+          "git branch -r",
+          "git branch -v",
+          "git branch -vv",
           "git rev-parse *",
           "git rev-parse",
           "git merge-base *",
@@ -233,6 +239,15 @@
       {
         "capability": "shell",
         "match": [
+          {
+            "$splice": "shell-git-read-v3-deny"
+          }
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "shell",
+        "match": [
           "git push *",
           "git push",
           "git commit *",
@@ -273,7 +288,13 @@
           "checkov",
           "checkov *",
           "git branch",
-          "git branch *",
+          "git branch --list",
+          "git branch --list *",
+          "git branch --show-current",
+          "git branch -a",
+          "git branch -r",
+          "git branch -v",
+          "git branch -vv",
           "git diff",
           "git diff *",
           "git fetch origin",

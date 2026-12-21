@@ -1661,6 +1661,60 @@ check_named_mcp "$PRIORITY" "priority agent"
 KC_PLANNER=agents/blue-kc-planner.json
 check_no_write "$KC_PLANNER" "KiroCrew planner"
 check_named_mcp "$KC_PLANNER" "KiroCrew planner"
+
+# (j3) The read-only agents (planner, reviewer, security) and the test agent share the read-only git entries
+# from agents/src/fragments/shell-git-read.json. `git diff`, `git log`, and `git show` take no --output (git's
+# own file-writing option, also as an abbreviation), quote, backslash, `$`, or other shell metacharacter,
+# and `git branch` takes only its read forms, so none of them can write a file or run a second command.
+# V3 denies the same characters by pattern, so V3 never allows more than V2. Values are synthetic.
+GIT_READ_ALLOW_CASES='[
+  "git diff origin/main...HEAD",
+  "git diff --name-only --no-renames 0123abc",
+  "git log --oneline -n 5 origin/main..HEAD",
+  "git show HEAD:README.md",
+  "git branch",
+  "git branch --show-current",
+  "git branch -vv",
+  "git branch --list BLUE-12-x"
+]'
+GIT_READ_DENY_CASES='[
+  "git diff --output=/tmp/x",
+  "git diff --out /tmp/x HEAD",
+  "git log --output=/tmp/x",
+  "git show --ou=/tmp/x HEAD",
+  "git diff HEAD; id",
+  "git log $(id)",
+  "git show HEAD > /tmp/x",
+  "git diff --stat \"x\"",
+  "git branch -D x",
+  "git branch new-branch",
+  "git branch -m old new",
+  "git branch --list -D x",
+  "git branch --list x -D"
+]'
+for spec_label in "$KC_PLANNER:KiroCrew planner" "agents/blue-kc-reviewer.json:reviewer" "agents/blue-kc-security.json:security agent" "agents/blue-kc-test.json:test agent"; do
+  check_shell_rules "${spec_label%%:*}" "$GIT_READ_ALLOW_CASES" "$GIT_READ_DENY_CASES" "${spec_label#*:} runs only the read forms of git diff, log, show, and branch"
+done
+# The planner also has `git remote` (read forms only) and `rg` (V3 also refuses `--pretty`, which its `--pre` glob matches). `rg --pre` and `--pre-glob` run a program on
+# each file and `--hostname-bin` runs one too, so V2 and V3 refuse them, and a quote or `$` can't hide them.
+check_shell_rules "$KC_PLANNER" '[
+  "git remote",
+  "git remote -v",
+  "git remote get-url origin",
+  "rg foo src",
+  "rg -n --hidden foo"
+]' '[
+  "git remote add x y",
+  "git remote set-url origin x",
+  "git remote remove origin",
+  "rg --pre cat x",
+  "rg --pre=cat x",
+  "rg --pre-glob=x foo",
+  "rg --hostname-bin x foo",
+  "rg --p\u0027r\u0027e cat x",
+  "rg foo; id",
+  "rg foo $(id)"
+]' "KiroCrew planner runs only git remote read forms and rg without --pre or --hostname-bin" '[]' '["rg --pretty foo"]'
 bare_servers="$(jq -r '(.tools[]?, .allowedTools[]?) | select(. == "@atlassian" or . == "@github" or . == "@atlassian/*" or . == "@github/*") | "tools or allowedTools lists \"\(.)\" instead of named tools"' "$KC_PLANNER" 2>&1)"
 if [ -z "$bare_servers" ]; then
   pass "KiroCrew planner lists no bare @atlassian or @github in tools or allowedTools"

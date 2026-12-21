@@ -130,8 +130,14 @@
           "git show",
           "git status *",
           "git status",
-          "git branch *",
           "git branch",
+          "git branch --show-current",
+          "git branch --list",
+          "git branch --list *",
+          "git branch -a",
+          "git branch -r",
+          "git branch -v",
+          "git branch -vv",
           "git rev-parse *",
           "git rev-parse",
           "git merge-base *",
@@ -157,6 +163,15 @@
       {
         "capability": "shell",
         "match": [
+          {
+            "$splice": "shell-git-read-v3-deny"
+          }
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "shell",
+        "match": [
           "*--config*",
           "* -c*",
           "*--api-key*"
@@ -169,8 +184,26 @@
           "*"
         ],
         "exclude": [
+          "/opt/homebrew/bin/coderabbit --version",
+          "/opt/homebrew/bin/coderabbit auth status",
+          "/opt/homebrew/bin/coderabbit auth status --agent",
+          "/opt/homebrew/bin/coderabbit review --agent",
+          "/opt/homebrew/bin/coderabbit review --agent *",
+          "/opt/homebrew/bin/coderabbit review --help",
+          "coderabbit --version",
+          "coderabbit auth status",
+          "coderabbit auth status --agent",
+          "coderabbit review --agent",
+          "coderabbit review --agent *",
+          "coderabbit review --help",
           "git branch",
-          "git branch *",
+          "git branch --list",
+          "git branch --list *",
+          "git branch --show-current",
+          "git branch -a",
+          "git branch -r",
+          "git branch -v",
+          "git branch -vv",
           "git diff",
           "git diff *",
           "git fetch origin",
@@ -185,19 +218,7 @@
           "git show",
           "git show *",
           "git status",
-          "git status *",
-          "coderabbit review --agent *",
-          "/opt/homebrew/bin/coderabbit review --agent *",
-          "coderabbit review --agent",
-          "/opt/homebrew/bin/coderabbit review --agent",
-          "coderabbit auth status",
-          "/opt/homebrew/bin/coderabbit auth status",
-          "coderabbit auth status --agent",
-          "/opt/homebrew/bin/coderabbit auth status --agent",
-          "coderabbit --version",
-          "/opt/homebrew/bin/coderabbit --version",
-          "coderabbit review --help",
-          "/opt/homebrew/bin/coderabbit review --help"
+          "git status *"
         ],
         "effect": "deny"
       },

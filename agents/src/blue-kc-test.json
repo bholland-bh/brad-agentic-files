@@ -100,8 +100,14 @@
           "git show",
           "git status *",
           "git status",
-          "git branch *",
           "git branch",
+          "git branch --show-current",
+          "git branch --list",
+          "git branch --list *",
+          "git branch -a",
+          "git branch -r",
+          "git branch -v",
+          "git branch -vv",
           "git rev-parse *",
           "git rev-parse",
           "git merge-base *",
@@ -207,6 +213,15 @@
           "agents/build.sh --check"
         ],
         "effect": "allow"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          {
+            "$splice": "shell-git-read-v3-deny"
+          }
+        ],
+        "effect": "deny"
       },
       {
         "capability": "shell",
@@ -394,7 +409,13 @@
           "bundle install",
           "bundle install *",
           "git branch",
-          "git branch *",
+          "git branch --list",
+          "git branch --list *",
+          "git branch --show-current",
+          "git branch -a",
+          "git branch -r",
+          "git branch -v",
+          "git branch -vv",
           "git diff",
           "git diff *",
           "git fetch origin",
@@ -444,10 +465,10 @@
           "pip install -r *",
           "poetry install",
           "poetry install *",
-          "poetry run pytest",
-          "poetry run pytest *",
           "poetry run coverage",
           "poetry run coverage *",
+          "poetry run pytest",
+          "poetry run pytest *",
           "pyenv exec",
           "pyenv exec *",
           "pytest",

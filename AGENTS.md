@@ -59,7 +59,8 @@ agents/                   # Kiro agent configs, generated from agents/src/ and c
     fragments/            # blocks shared byte for byte, pulled in with {"$include"} and {"$splice"}
       mcp/*.json          # one shared MCP server entry per file (atlassian, github, aws-knowledge, ...)
       resources.json      # resources globs every agent lists
-      shell-git-read.json # read-only git allowedCommands (reviewer, security, test)
+      shell-git-read.json # read-only git allowedCommands (planner, reviewer, security, test): diff, log, and show take no --output or metacharacter, branch takes only read forms
+      shell-git-read-v3-deny.json # the V3 deny globs for the same forms (planner, reviewer, security, test)
       secret-paths.json   # secret-holding V2 read deniedPaths (flaky triage, renovate triage, release review, support triage, investigator, verifier)
   blue.json               # plain Kiro CLI agent (not KiroCrew): full access by the user's decision, no deny rules, works with the user directly, no crew block, never delegates
   blue-planner.json       # plain Kiro CLI planner (not KiroCrew): read-only, talks to the user, hands an approved plan to blue; shares no lists with blue-kc-planner

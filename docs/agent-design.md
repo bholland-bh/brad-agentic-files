@@ -119,6 +119,16 @@ The publisher can still put a local file into public GitHub text: `add_issue_com
 
 Open V2 forms: the V2 entries for `ls`, `cat`, `head`, `tail`, `wc`, `grep`, `jq`, `readlink`, `which`, `git status`, `git rev-parse`, `git ls-files`, `git merge-base`, `git blame`, and the `gh` read commands are still `( .*)?`, so a redirection or a chained command in their arguments is not refused in V2. That gap is known and not closed here.
 
+### Read-only git and rg forms
+
+`blue-kc-planner`, `blue-kc-reviewer`, `blue-kc-security`, and `blue-kc-test` get their read-only git commands from `agents/src/fragments/shell-git-read.json`, and V3 denies for the same forms from `agents/src/fragments/shell-git-read-v3-deny.json`. Change a form in both fragments, then run `agents/build.sh`.
+
+- `git diff`, `git log`, and `git show` take only words with no whitespace, quote, backslash, `$`, backtick, `;`, `&`, `|`, `<`, `>`, parentheses, braces, `*`, `?`, or `[`, and no word that starts with `--ou`. `git diff --output=<file>` writes a file, and git accepts `--out` and `--ou` as abbreviations. The regex is the publisher's, which has no lookahead, so it spells out "not `--ou`" as alternatives. A form such as `git diff $(git merge-base origin/main HEAD)` is refused, so the reviewer and security prompts run `git merge-base` first and then `git diff <sha>`.
+- `git branch` runs bare, with `--show-current`, `-a`, `-r`, `-v`, or `-vv`, or with `--list` and patterns that don't start with `-`. `git branch -D`, `-m`, and a branch name are refused.
+- `blue-kc-planner` also has `git remote` with no argument, `-v`, or `get-url <name>`, and an `rg` that refuses `--pre`, `--pre-glob`, and `--hostname-bin` (each runs a program) and the same characters. A quote, `$`, braces, or a glob character could spell `--pre` in a way the regex can't see but the shell joins, so they are refused too. That makes `rg` with a quoted pattern fail in this agent: use its `grep` tool, or an unquoted pattern.
+- V3 can't whitelist words, so it denies by pattern: `--ou`, each excluded character (a quote, backslash, `$`, backtick, `;`, `&`, `|`, `<`, `>`, `(`, `)`, `{`, `}`, `?`, `[`, a newline, and a tab) after each command, and for `git branch --list` an argument that starts with `-`. V3 can't deny a literal `*` (see [V3 wildcards](#v3-wildcards)), and its `rg *--pre*` pattern also refuses `--pretty`, which V2 accepts.
+- The V3 allow lists and the V3 `*` deny `exclude` lists name the same `git branch` and `git remote` forms, so a branch or remote write command is denied.
+
 ### blue-kc-reviewer and the CodeRabbit CLI
 
 `blue-kc-reviewer` may run the CodeRabbit CLI, which uploads the diff to CodeRabbit, including another repo's diff through `--dir`. Its V2 shell rule allows `coderabbit review --agent` only with `--committed`, `--uncommitted`, `--include-untracked`, `--light`, `--base`, `--base-commit`, and `--dir`, plus `coderabbit auth status` (with or without `--agent`), `coderabbit --version`, and `coderabbit review --help`. `--config`, `-c`, and `--api-key` are blocked, because they upload a local file or pass a key. V3 can't whitelist flags, so a V3 `shell` deny on `*--config*`, `* -c*`, and `*--api-key*` backs up the V2 regex. Login and logout aren't allowed.
