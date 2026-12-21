@@ -1885,6 +1885,7 @@ check_shell_rules "$SECURITY" '[
   "semgrep ci",
   "gitleaks git --report-path x",
   "osv-scanner scan --output-file x",
+  "osv-scanner scan image alpine",
   "osv-scanner fix",
   "checkov -d . --output-file-path x",
   "hadolint -o x Dockerfile",
