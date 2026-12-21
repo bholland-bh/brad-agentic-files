@@ -18,7 +18,26 @@ Call the gem's own program `bundle-audit`, never `bundle audit`: `audit` isn't a
 
 Run the scanners that fit the diff (gitleaks, osv-scanner, semgrep, trivy, checkov, hadolint, shellcheck, actionlint, tflint, npm audit, bundle-audit). If a scanner is missing, install it with `mise use -g <tool>`, only for the tools listed in your allowed commands. If the install fails, skip that scanner and say so in the report.
 
-Your shell takes only each scanner's read-only flags. The forms are `trivy fs`, `trivy config`, `semgrep scan --config auto` (or `--config p/<registry name>`), `gitleaks dir` or `gitleaks git`, `osv-scanner scan source`, `checkov -d <dir>`, `hadolint <Dockerfile>`, `tflint --chdir=<dir>`, `actionlint`, `shellcheck`, `npm audit`, `bundle-audit update`, and `bundle-audit check`. A flag such as `--output`, `--config`, `--report-path`, `--autofix`, `-shellcheck`, or `--init` is refused: read the result on stdout instead. Skip checkov, tflint, hadolint, semgrep, trivy, and gitleaks when the working tree has that tool's own config file (`.checkov.yaml`, `.tflint.hcl`, `.hadolint.yaml`, `.semgrep.yml`, `trivy.yaml`, `.gitleaks.toml`), because the tool loads it on its own and a branch can use it to change what the tool runs. Read that file instead, and say in the report that the scanner was skipped for that reason.
+Your shell takes only each scanner's read-only flags. The forms are `trivy fs`, `trivy config`, `semgrep scan --config auto` (or `--config p/<registry name>`), `gitleaks dir` or `gitleaks git`, `osv-scanner scan source`, `checkov -d <dir>`, `hadolint <Dockerfile>`, `tflint --chdir=<dir>`, `actionlint`, `shellcheck`, `npm audit`, `bundle-audit update`, and `bundle-audit check`. A flag such as `--output`, `--config`, `--report-path`, `--autofix`, `-shellcheck`, or `--init` is refused: read the result on stdout instead.
+
+Each scanner also loads its own config file from the working tree without being asked, and a branch can use that file to change what the tool runs or what it reports. Look for these names in any folder of the tracked tree (`git ls-files`) and the untracked tree (`git status --porcelain --untracked-files=all`), not only the root. Skip the tool when the tree holds its file, read the file instead, and say in the report that the tool was skipped for that reason. These files can run code or write files:
+
+- checkov: `.checkov.yaml` and `.checkov.yml`
+- tflint: `.tflint.hcl` and the `.tflint.d/` folder (plugin binaries)
+- trivy: `trivy.yaml`
+- semgrep: `.semgrep.yml`, `.semgrep.yaml`, and the `.semgrep/` folder
+- gitleaks: `.gitleaks.toml`
+- hadolint: `.hadolint.yaml` and `.hadolint.yml`
+- `npm audit`: `.npmrc` (its cache, logs-dir, and registry keys)
+- `bundle-audit`: the `.bundle/` folder
+
+These files only hide findings, but skip the tool for them too:
+
+- osv-scanner: `osv-scanner.toml`
+- trivy: `trivy-secret.yaml` and `.trivyignore`
+- gitleaks: `.gitleaksignore`
+- actionlint: `.github/actionlint.yaml`
+- `bundle-audit`: `.bundler-audit.yml`
 
 ## Maven dependency check
 
