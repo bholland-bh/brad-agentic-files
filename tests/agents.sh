@@ -1564,6 +1564,7 @@ else
     "git show --output=/tmp/x",
     "git log --output=/tmp/x --oneline",
     "git log --show-signature",
+    "git show --show-signature",
     "git show --format=%GG HEAD"
   ]'
   # `--output=<file>` makes git diff, git log, and git show write a file, and only the full name
@@ -1767,6 +1768,7 @@ GIT_READ_DENY_CASES='[
   "git log --output=/tmp/x",
   "git show --ou=/tmp/x HEAD",
   "git log --show-signature",
+  "git show --show-signature",
   "git show --format=%GG HEAD",
   "git diff HEAD; id",
   "git log $(id)",
