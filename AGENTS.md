@@ -59,8 +59,9 @@ agents/                   # Kiro agent configs, generated from agents/src/ and c
     fragments/            # blocks shared byte for byte, pulled in with {"$include"} and {"$splice"}
       mcp/*.json          # one shared MCP server entry per file (atlassian, github, aws-knowledge, ...)
       resources.json      # resources globs every agent lists
-      shell-git-read.json # read-only git allowedCommands (planner, reviewer, security, test): diff, log, and show take no --output or metacharacter, branch takes only read forms
+      shell-git-read.json # read-only git allowedCommands (planner, reviewer, security, test): diff, log, and show take no --output or metacharacter, log and show take no --show-signature or %, branch takes only read forms
       shell-git-read-v3-deny.json # the V3 deny globs for the same forms (planner, reviewer, security, test)
+      shell-metachar-v3-deny.json # the V3 deny globs for the shell metacharacters that the planner, reviewer, security, and test agents refuse in arguments
       secret-paths.json   # secret-holding V2 read deniedPaths (flaky triage, renovate triage, release review, support triage, investigator, verifier)
   blue.json               # plain Kiro CLI agent (not KiroCrew): full access by the user's decision, no deny rules, works with the user directly, no crew block, never delegates
   blue-planner.json       # plain Kiro CLI planner (not KiroCrew): read-only, talks to the user, hands an approved plan to blue; shares no lists with blue-kc-planner
@@ -130,9 +131,9 @@ tests/
   test_ci_watch.py        # unittest tests for crons/ci_watch.py (stub kiro_crew.cron_script, fake gh, no network)
   test_flaky_tests.py     # unittest tests for the flaky-tests script (synthetic rows, fake HTTP opener, no network)
   agents.sh               # agent spec checks, one PASS or FAIL line per check (read the output for the exact names):
-                          #   build --check, valid JSON, identical shared MCP entries, secret:// env values
-                          #   V2 and V3 shell rule parity, the 1024-character V2 limit, exact command forms per agent
-                          #   read-only limits per agent family (blue-planner, the triage agents, release review, priority)
+                          #   build --check, valid JSON, identical shared MCP entries, secret:// env values, exact version pin on every MCP package
+                          #   V2 and V3 shell rule parity, the 1024-character V2 limit, exact command forms per agent, scanner flag checks (security agent)
+                          #   read-only limits per agent family (blue-planner, blue-kc-planner, the triage agents, release review, priority)
                           #   public-data shape check on the triage skills and config, config schema v2, release patterns
                           #   prompt size and verdict names, CI watch wiring, no system Python, SRE limits equal the README example
                           #   safety rules: one phrase check per rule (Patient A, log limits, untrusted data, key checks, approvals, priority scope), no fixtures
