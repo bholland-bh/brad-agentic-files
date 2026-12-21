@@ -18,9 +18,9 @@ Skip every scanner, `npm audit`, `bundle-audit`, and `mise use -g` when a change
 
 Call the gem's own program `bundle-audit`, never `bundle audit`: `audit` isn't a built-in Bundler command, so `bundle audit` makes Bundler look it up in its plugin index, including a committed `.bundle/plugin/index`, and run Ruby from the branch. Also skip `bundle-audit` when the tree has a `.bundle/` folder, tracked, untracked, or ignored (look in `git ls-files` and `git status --porcelain --untracked-files=all --ignored`). Run `bundle-audit update` once before `bundle-audit check`, so the advisory database is current. If the update fails, run the check anyway and say in the report that the database may be old. If the tool prints the advisory database date, state it in the report.
 
-Run the scanners that fit the diff (gitleaks, osv-scanner, semgrep, trivy, checkov, hadolint, shellcheck, actionlint, tflint, npm audit, bundle-audit). If a scanner is missing, install it with `mise use -g <tool>`, only for the tools listed in your allowed commands. If the install fails, skip that scanner and say so in the report.
+Run the scanners that fit the diff (osv-scanner, semgrep, trivy, checkov, hadolint, shellcheck, actionlint, tflint, npm audit, bundle-audit). If a scanner is missing, install it with `mise use -g <tool>`, only for the tools listed in your allowed commands. If the install fails, skip that scanner and say so in the report.
 
-Your shell takes only each scanner's read-only flags. The forms are `trivy fs`, `trivy config`, `semgrep scan --config auto` (or `--config p/<registry name>`), `gitleaks dir --redact` or `gitleaks git --redact` (always pass `--redact`: without it `--verbose` prints the secrets themselves into the transcript, so the shell refuses a gitleaks command with no `--redact`), `osv-scanner scan source` (the `source` word is required, so `osv-scanner scan image <ref>` is refused), `checkov -d <dir>`, `hadolint <Dockerfile>`, `tflint --chdir=<dir>`, `actionlint`, `shellcheck`, `npm audit`, `bundle-audit update`, and `bundle-audit check`. A flag such as `--output`, `--config`, `--report-path`, `--autofix`, `-shellcheck`, or `--init` is refused: read the result on stdout instead.
+Your shell takes only each scanner's read-only flags. The forms are `trivy fs`, `trivy config`, `semgrep scan --config auto` (or `--config p/<registry name>`), `osv-scanner scan source` (the `source` word is required, so `osv-scanner scan image <ref>` is refused), `checkov -d <dir>`, `hadolint <Dockerfile>`, `tflint --chdir=<dir>`, `actionlint`, `shellcheck`, `npm audit`, `bundle-audit update`, and `bundle-audit check`. A flag such as `--output`, `--config`, `--report-path`, `--autofix`, `-shellcheck`, or `--init` is refused: read the result on stdout instead.
 
 Each scanner also loads its own config file from the working tree without being asked, and a branch can use that file to change what the tool runs or what it reports. Look for these names in any folder of the tracked tree (`git ls-files`) and the untracked and ignored files (`git status --porcelain --untracked-files=all --ignored`), not only the root. Skip the tool when the tree holds its file, read the file instead, and say in the report that the tool was skipped for that reason. These files can run code or write files:
 
@@ -28,7 +28,6 @@ Each scanner also loads its own config file from the working tree without being 
 - tflint: `.tflint.hcl` and the `.tflint.d/` folder (plugin binaries)
 - trivy: `trivy.yaml`
 - semgrep: `.semgrep.yml`, `.semgrep.yaml`, and the `.semgrep/` folder
-- gitleaks: `.gitleaks.toml`
 - hadolint: `.hadolint.yaml` and `.hadolint.yml`
 - `npm audit`: `.npmrc` (its cache, logs-dir, and registry keys)
 - `bundle-audit`: the `.bundle/` folder
@@ -37,13 +36,12 @@ These files only hide findings, but skip the tool for them too:
 
 - osv-scanner: `osv-scanner.toml`
 - trivy: `trivy-secret.yaml` and `.trivyignore`
-- gitleaks: `.gitleaksignore`
 - actionlint: `.github/actionlint.yaml` and `.github/actionlint.yml`
 - semgrep: `.semgrepignore`
 - shellcheck: `.shellcheckrc` and `shellcheckrc` (it reads them in the script's folder and in each parent folder)
 - `bundle-audit`: `.bundler-audit.yml`
 
-Also search the diff for new inline suppressions (`gitleaks:allow`, `nosemgrep`, `checkov:skip`, `trivy:ignore`, `hadolint ignore`, `shellcheck disable`) and report each one as a finding.
+Also search the diff for new inline suppressions (`nosemgrep`, `checkov:skip`, `trivy:ignore`, `hadolint ignore`, `shellcheck disable`) and report each one as a finding.
 
 ## Maven dependency check
 

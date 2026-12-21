@@ -1814,6 +1814,14 @@ for spec_label in "agents/blue-kc-reviewer.json:reviewer" "$SECURITY:security ag
     fail "${spec_label#*:} lists no code tool in tools or allowedTools" "$code_tool"
   fi
 done
+# The security agent has no secret scanning: no gitleaks command (the cases above deny it) and none of the three GitHub
+# secret scanning tools in tools, allowedTools, or the V3 mcp allow rule. Its code scanning and Dependabot tools stay.
+secret_tools="$(jq -r '[(.tools[]?, .allowedTools[]?), (.permissions.rules[]? | select(.capability == "mcp") | (.match[]?, .exclude[]?))] | map(select(type == "string" and test("secret_scanning"))) | unique | join(", ")' "$SECURITY" 2>&1)"
+if [ -z "$secret_tools" ] && jq -e '(.tools | index("@github/list_code_scanning_alerts")) != null and (.tools | index("@github/list_dependabot_alerts")) != null' "$SECURITY" >/dev/null 2>&1; then
+  pass "security agent lists no GitHub secret scanning tool and keeps its code scanning and Dependabot tools"
+else
+  fail "security agent lists no GitHub secret scanning tool and keeps its code scanning and Dependabot tools" "secret scanning tools listed: ${secret_tools:-none}, or a code scanning or Dependabot tool is missing"
+fi
 # `git blame --output=<file>` truncates a file while git parses the option, and quotes can hide the option from
 # a word class, so the planner has no git blame. `git log -L` covers line history.
 check_shell_rules "$KC_PLANNER" '[
@@ -1896,11 +1904,8 @@ check_shell_rules "$SECURITY" '[
   "trivy fs --severity HIGH .",
   "trivy fs --quiet .",
   "trivy config --tf-exclude-downloaded-modules .",
-  "gitleaks git --redact --verbose",
-  "gitleaks dir --redact --no-banner .",
   "semgrep scan --config auto --json .",
   "semgrep scan --config p/ci .",
-  "gitleaks git --redact",
   "osv-scanner scan source -r .",
   "checkov -d . --quiet",
   "hadolint --format json Dockerfile",
@@ -1912,7 +1917,8 @@ check_shell_rules "$SECURITY" '[
   "bundle-audit update"
 ]' '[
   "trivy fs . ; id",
-  "gitleaks git --redact > x",
+  "gitleaks git --verbose",
+  "gitleaks dir --redact .",
   "trivy fs -o x .",
   "trivy fs -q .",
   "trivy fs --config x.yaml .",
@@ -1921,7 +1927,6 @@ check_shell_rules "$SECURITY" '[
   "trivy fs --checks-bundle-repository x .",
   "trivy fs --module-dir x .",
   "trivy fs --enable-modules x .",
-  "gitleaks git --redact -v",
   "semgrep scan --conf x.yml .",
   "semgrep scan --config auto --conf x.yml .",
   "checkov -d . --con x.yaml",
@@ -1930,7 +1935,6 @@ check_shell_rules "$SECURITY" '[
   "semgrep scan --autofix .",
   "semgrep scan --sarif-output=x .",
   "semgrep ci",
-  "gitleaks git --redact --report-path x",
   "osv-scanner scan --output-file x",
   "osv-scanner scan image alpine",
   "osv-scanner fix",
@@ -1945,12 +1949,7 @@ check_shell_rules "$SECURITY" '[
 ]' "security agent runs each scanner with read-only flags only" '[]' '[]' '[
   "semgrep scan --config p/../x",
   "trivy fs --helm-set-file x=y .",
-  "checkov -d . --output-f x",
-  "gitleaks git --redact --diagnostics-dir x",
-  "gitleaks git --verbose",
-  "gitleaks dir",
-  "gitleaks git --redact=0",
-  "gitleaks git --verbose --redact"
+  "checkov -d . --output-f x"
 ]'
 
 # (k) The read-only triage, priority, and release review agents deny the KiroCrew tools in V3 (KiroCrew may
