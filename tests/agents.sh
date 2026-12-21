@@ -1660,6 +1660,13 @@ check_named_mcp "$PRIORITY" "priority agent"
 # for the rest. So build, test, scanner, mise, and tofu commands, which V2 never allowed, are denied in V3 too.
 KC_PLANNER=agents/blue-kc-planner.json
 check_no_write "$KC_PLANNER" "KiroCrew planner"
+check_named_mcp "$KC_PLANNER" "KiroCrew planner"
+bare_servers="$(jq -r '(.tools[]?, .allowedTools[]?) | select(. == "@atlassian" or . == "@github" or . == "@atlassian/*" or . == "@github/*") | "tools or allowedTools lists \"\(.)\" instead of named tools"' "$KC_PLANNER" 2>&1)"
+if [ -z "$bare_servers" ]; then
+  pass "KiroCrew planner lists no bare @atlassian or @github in tools or allowedTools"
+else
+  fail "KiroCrew planner lists no bare @atlassian or @github in tools or allowedTools" "$bare_servers"
+fi
 check_shell_rules "$KC_PLANNER" '[
   "git log origin/main..HEAD",
   "gh pr view 12",
