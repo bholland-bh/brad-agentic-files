@@ -1813,8 +1813,11 @@ fi
 check_shell_rules "$KC_PLANNER" '[
   "git log origin/main..HEAD",
   "gh pr view 12",
+  "gh auth status",
   "cat README.md"
 ]' '[
+  "gh auth status --show-token",
+  "gh auth status -t",
   "mvn test",
   "npm ci",
   "npx cowsay",

@@ -316,7 +316,7 @@
         "gh run view( [^<>$`;|&\\n(]*)?",
         "gh run list( [^<>$`;|&\\n(]*)?",
         "gh repo view( [^<>$`;|&\\n(]*)?",
-        "gh auth status( [^<>$`;|&\\n(]*)?"
+        "gh auth status"
       ]
     }
   },
@@ -394,8 +394,7 @@
           "gh run list *",
           "gh repo view",
           "gh repo view *",
-          "gh auth status",
-          "gh auth status *"
+          "gh auth status"
         ],
         "effect": "allow"
       },
@@ -635,8 +634,7 @@
           "gh run list *",
           "gh repo view",
           "gh repo view *",
-          "gh auth status",
-          "gh auth status *"
+          "gh auth status"
         ],
         "effect": "deny"
       },
