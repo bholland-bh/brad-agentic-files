@@ -86,6 +86,32 @@ else
   fail "every MCP env value is secret:// or a listed public setting" "$literal"
 fi
 
+# (d2) Every MCP server that runs a package pins it to an exact version: `pkg@x.y.z` after `npx` (also inside
+# an `sh -c` string) and `pkg==x.y.z` after `uvx`. `@latest` and a bare package name are failures. Servers that
+# are a remote `url` have no package to pin. The two sample lists keep the detector honest.
+PIN_FILTER='
+  def tokens: ([.command // empty] + (.args // [])) | map(split(" ") | map(select(length > 0))) | add // [];
+  tokens as $t
+  | ($t[] | select(test("@latest$|==latest$")) | "uses latest: \(.)"),
+    ([range(0; $t | length)] | .[] | select($t[.] == "npx" or $t[.] == "uvx") | . as $i
+      | {tool: $t[$i], pkg: ($t[$i + 1:] | map(select(startswith("-") | not)) | .[0] // "")}
+      | select((.tool == "npx" and (.pkg | test("^(@[A-Za-z0-9._-]+/)?[A-Za-z0-9._-]+@[0-9]+\\.[0-9]+\\.[0-9]+(-[A-Za-z0-9.]+)?$") | not))
+            or (.tool == "uvx" and (.pkg | test("^[A-Za-z0-9._-]+==[0-9]+(\\.[0-9]+)+$") | not)))
+      | "\(.tool) package is not pinned to an exact version: \(.pkg)")'
+PIN_BAD='[{"command":"npx","args":["-y","pkg"]},{"command":"npx","args":["-y","pkg@latest"]},{"command":"uvx","args":["pkg"]},{"command":"uvx","args":["pkg@latest","x"]},{"command":"sh","args":["-c","exec npx -y pkg --flag"]},{"command":"uvx","args":["pkg>=1.2.3"]}]'
+PIN_OK='[{"command":"npx","args":["-y","@s/pkg@1.2.3"]},{"command":"uvx","args":["pkg==1.2.3","--flag"]},{"command":"sh","args":["-c","exec npx -y pkg@0.19.0 https://x"]},{"url":"https://x"}]'
+pin_problems="$(jq -rn --argjson bad "$PIN_BAD" --argjson ok "$PIN_OK" "
+  def pins: $PIN_FILTER;
+  (\$bad[] | select([pins] | length == 0) | \"detector misses an unpinned server: \(tojson)\"),
+  (\$ok[] | select([pins] | length > 0) | \"detector flags a pinned server: \(tojson)\")
+" 2>&1)"
+pin_problems+="$(jq -r "$PIN_FILTER"' | "\(input_filename): \(.)"' agents/src/fragments/mcp/*.json 2>&1)"
+if [ -z "$pin_problems" ]; then
+  pass "every MCP server package in agents/src/fragments/mcp is pinned to an exact version (npx pkg@x.y.z, uvx pkg==x.y.z)"
+else
+  fail "every MCP server package in agents/src/fragments/mcp is pinned to an exact version (npx pkg@x.y.z, uvx pkg==x.y.z)" "$pin_problems"
+fi
+
 # (e) Every literal V2 shell command (no regex metacharacters) is also a V3 shell allow match.
 missing="$(jq -r '
   ([.permissions.rules[]? | select(.capability == "shell" and .effect == "allow") | .match[]?]) as $v3

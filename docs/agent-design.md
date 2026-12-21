@@ -49,6 +49,19 @@ Each command should print one line. After changing an entry, run `agents/build.s
 
 The `github` entry enables the `default`, `actions`, `code_security`, `dependabot`, and `secret_protection` toolsets, has no `X-MCP-Readonly` header, and sends `X-MCP-Features: mcp_apps_disable_form_deferral`. By default the GitHub MCP Apps feature makes `create_pull_request`, `update_pull_request`, and `issue_write` open an interactive form instead of acting (form deferral), so an unattended agent never creates the PR. That feature flag makes those tools execute directly and keeps the result views. The publisher no longer calls `create_pull_request` (it opens PRs with `gh pr create`), but it keeps `update_pull_request` for title edits, so the header stays. See [github-mcp-server PR #2921](https://github.com/github/github-mcp-server/pull/2921) and the [server configuration docs](https://github.com/github/github-mcp-server/blob/main/docs/server-configuration.md). Unverified until a first run confirms that the hosted server honors the header. The header must stay identical across agents like the rest of the entry.
 
+### Pinned MCP package versions
+
+Every MCP server entry that runs a package pins it to an exact version in its fragment under `agents/src/fragments/mcp/`: `pkg@x.y.z` after `npx` (also inside the `sh -c` strings of `github` and `scaleops`) and `pkg==x.y.z` after `uvx`. A floating name or `@latest` would run whatever the registry serves at the next start, in an agent that holds Jira, GitHub, Jenkins, AWS, and Grafana credentials. There is no automatic bump: this repo has no Renovate or other config that updates these fragments. `tests/agents.sh` fails on `@latest`, an unversioned `npx` package, or an unversioned `uvx` package. The remote servers (`aws-knowledge` and `opentofu`) are a `url`, so they have no package to pin.
+
+Pinned on 2026-12-21: `mcp-remote@0.19.0` (`atlassian`, `github`, `slack`, `scaleops`), `@egulatee/mcp-codecov@2.4.0`, `sumo-mcp-readonly@1.0.2`, `mcp-jenkins==3.6.0`, `mcp-grafana==2.10.0`, and `mcp-proxy-for-aws==2.0.1` (`aws-pmp-nonprod` and `aws-pmp-prod`). Each pinned version still accepts the read-only flag the entry passes (`--read-only` for `mcp-jenkins` and `mcp-proxy-for-aws`, `--disable-write` for `mcp-grafana`), checked in the `--help` output of that version.
+
+To bump one:
+
+1. Look up the new version: `npm view <package> version` for an npm package, or the `info.version` field of `https://pypi.org/pypi/<package>/json` for a PyPI package. Prefer a release that is at least 3 days old.
+2. Run the new version with `--help` (`uvx <package>==<version> --help`, or `npx -y <package>@<version> --help`) and confirm that the read-only flag in the fragment is still accepted.
+3. Change the version in the fragment (one place per server), then run `agents/build.sh` and `tests/agents.sh`.
+4. Run `./install.sh`, restart KiroCrew, and run `kirocrew doctor`. A new `mcp-remote` version keeps the token store `~/.mcp-auth/mcp-remote-v1`, but check that no new sign-in is asked for.
+
 ### Read-only limits come from the tool lists
 
 The server entries use the full scopes and toolsets, so they no longer limit what a read-only agent can do. That limit comes from each agent's tool allowlist (`tools` and `allowedTools` for V2, `permissions.rules` for V3) and its prompt, not from OAuth scopes or server headers.

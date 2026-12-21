@@ -4,7 +4,7 @@
   "timeout": 100000,
   "transport": "stdio",
   "args": [
-    "mcp-proxy-for-aws@latest",
+    "mcp-proxy-for-aws==2.0.1",
     "https://aws-mcp.us-east-1.api.aws/mcp",
     "--profile",
     "ah-prod-pmp@hp-pmp-developer",

@@ -3,7 +3,7 @@
   "command": "npx",
   "args": [
     "-y",
-    "sumo-mcp-readonly"
+    "sumo-mcp-readonly@1.0.2"
   ],
   "env": {
     "SUMO_ACCESS_ID": "secret://SUMO_ACCESS_ID",

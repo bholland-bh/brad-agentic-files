@@ -2,7 +2,7 @@
   "disabled": false,
   "command": "uvx",
   "args": [
-    "mcp-grafana",
+    "mcp-grafana==2.10.0",
     "--disable-write"
   ],
   "env": {

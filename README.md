@@ -92,7 +92,7 @@ After `./install.sh`, smoke test `blue-planner` once: `git status` runs, and a f
 
 ### shared MCP entries
 
-The `atlassian`, `github`, and `aws-knowledge` MCP entries must be identical in every agent that lists them, or KiroCrew refuses to run the agent as a helper (and a differing `atlassian` entry asks for a second sign-in). Each entry lives once in `agents/src/fragments/mcp/`, and `tests/agents.sh` checks that it has one value. After changing an entry, run `agents/build.sh` and `./install.sh`, start a new chat, and sign in once. The reasons, the `github` header, the read-only agents' tool lists, and the publisher's rules are in [docs/agent-design.md](docs/agent-design.md#identical-atlassian-github-and-aws-knowledge-entries).
+The `atlassian`, `github`, and `aws-knowledge` MCP entries must be identical in every agent that lists them, or KiroCrew refuses to run the agent as a helper (and a differing `atlassian` entry asks for a second sign-in). Each entry lives once in `agents/src/fragments/mcp/`, and `tests/agents.sh` checks that it has one value. After changing an entry, run `agents/build.sh` and `./install.sh`, start a new chat, and sign in once. The reasons, the `github` header, the read-only agents' tool lists, and the publisher's rules are in [docs/agent-design.md](docs/agent-design.md#identical-atlassian-github-and-aws-knowledge-entries). Every package an entry runs is pinned to an exact version, with no automatic bump: [docs/agent-design.md](docs/agent-design.md#pinned-mcp-package-versions) says how to bump one.
 
 ### pipeline
 

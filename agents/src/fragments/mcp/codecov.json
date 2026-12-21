@@ -4,7 +4,7 @@
   "timeout": 120000,
   "args": [
     "-y",
-    "@egulatee/mcp-codecov"
+    "@egulatee/mcp-codecov@2.4.0"
   ],
   "env": {
     "CODECOV_BASE_URL": "https://codecov.io",
