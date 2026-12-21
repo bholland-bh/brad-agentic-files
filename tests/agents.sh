@@ -1804,6 +1804,16 @@ check_shell_rules "$KC_PLANNER" '[
   "rg --pre cat x",
   "rg --pretty foo"
 ]' "KiroCrew planner runs only git remote read forms and no rg"
+# The code tool's rename and format operations write files without a prompt and V2 has no setting that limits
+# them, so the read-only reviewer and security agent list neither `code` nor a builtin group that includes it.
+for spec_label in "agents/blue-kc-reviewer.json:reviewer" "$SECURITY:security agent"; do
+  code_tool="$(jq -r '(.tools[]?, .allowedTools[]?) | select(. == "code" or . == "@builtin" or . == "@builtin/code" or . == "*") | "tools or allowedTools lists \"\(.)\", which includes the code tool"' "${spec_label%%:*}" 2>&1)"
+  if [ -z "$code_tool" ]; then
+    pass "${spec_label#*:} lists no code tool in tools or allowedTools"
+  else
+    fail "${spec_label#*:} lists no code tool in tools or allowedTools" "$code_tool"
+  fi
+done
 # `git blame --output=<file>` truncates a file while git parses the option, and quotes can hide the option from
 # a word class, so the planner has no git blame. `git log -L` covers line history.
 check_shell_rules "$KC_PLANNER" '[
