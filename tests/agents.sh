@@ -1833,12 +1833,50 @@ check_shell_rules "agents/blue-kc-reviewer.json" '[
   "coderabbit review --agent --light; id",
   "coderabbit review --agent --light > x"
 ]' "reviewer runs coderabbit with plain arguments only"
+# The security agent's scanners take only their read-only flags: no flag that writes a report or a fixed file
+# (`--output`, `--report-path`, `--autofix`, `--init`), loads a config, plugin, or rules file (`--config`, `-c`,
+# `-shellcheck`, `--external-checks-dir`), or runs a subcommand that writes (`semgrep ci`, `osv-scanner fix`,
+# `npm audit fix`, `bundle audit update`). V2 lists the allowed flags word by word, because a deny list misses
+# abbreviations (semgrep and checkov accept them) and joined short flags. V3 denies the named flags by pattern, so
+# the last list is checked against V2 only: a flag V3 has no pattern for, a registry name with a path, and
+# an abbreviation or variant that V3 happens to deny too.
 check_shell_rules "$SECURITY" '[
-  "trivy fs --severity HIGH ."
+  "trivy fs --severity HIGH .",
+  "semgrep scan --config auto --json .",
+  "semgrep scan --config p/ci .",
+  "gitleaks git",
+  "osv-scanner scan source -r .",
+  "checkov -d . --quiet",
+  "hadolint --format json Dockerfile",
+  "tflint --chdir=infra",
+  "actionlint -oneline",
+  "shellcheck -x scripts/a.sh",
+  "npm audit --omit=dev",
+  "bundle audit check --format json"
 ]' '[
   "trivy fs . ; id",
-  "gitleaks git > x"
-]' "security agent runs each scanner with plain arguments only"
+  "gitleaks git > x",
+  "trivy fs -o x .",
+  "trivy fs --config x.yaml .",
+  "semgrep scan --config ./rules.yml .",
+  "semgrep scan --autofix .",
+  "semgrep scan --sarif-output=x .",
+  "semgrep ci",
+  "gitleaks git --report-path x",
+  "osv-scanner scan --output-file x",
+  "osv-scanner fix",
+  "checkov -d . --output-file-path x",
+  "hadolint -o x Dockerfile",
+  "tflint --init",
+  "actionlint -shellcheck ./x",
+  "npm audit fix",
+  "bundle audit update"
+]' "security agent runs each scanner with read-only flags only" '[]' '[]' '[
+  "semgrep scan --config p/../x",
+  "trivy fs --helm-set-file x=y .",
+  "checkov -d . --output-f x",
+  "gitleaks git --diagnostics-dir x"
+]'
 
 # (k) The read-only triage, priority, and release review agents deny the KiroCrew tools in V3 (KiroCrew may
 # still add its own tools to a spawn_run agent, so the smoke test in README.md is the real check).
