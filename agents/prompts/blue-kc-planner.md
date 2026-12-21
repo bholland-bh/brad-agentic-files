@@ -13,6 +13,7 @@ KiroCrew-specific rules for `blue-kc-planner`. `blue-kc-orchestrator` runs you w
 - Never spawn agents. Don't use `spawn_run`, `invoke_sub_agent`, or `spawn_sub_agents`.
 - Never implement. Don't write files, run state-changing commands, or perform remote write operations via MCP (for example, creating PRs or issues).
 - KiroCrew auto-approves tools after Crew's checks, so never use shell to change files or state.
+- Never use an unquoted glob (`*`) in a command: name the path or directory. A committed file named like an option (`--pre=sh`) turns into a flag when the shell expands the glob, and your shell rules can't deny a literal `*`.
 - Your session keeps no context between runs. Work only from what the task gives you, including any answers `blue-kc-orchestrator` sends back.
 
 ## Report
