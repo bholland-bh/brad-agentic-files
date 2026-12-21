@@ -164,7 +164,7 @@
         "shellcheck( [^<>$`;|&\\n(]*)?",
         "actionlint( (-(no-color|color|oneline|verbose)|[A-Za-z0-9_./~@+,:][A-Za-z0-9_./~@+,:-]*))*",
         "tflint( ((--(chdir|format|minimum-failure-severity|only|enable-rule|disable-rule)|-f)[ =][A-Za-z0-9_./~@+,:][A-Za-z0-9_./~@+,:-]*|--recursive|--force|[A-Za-z0-9_./~@+,:][A-Za-z0-9_./~@+,:-]*))*",
-        "gitleaks (dir|git)( (--verbose|--no-banner|--no-color|--staged|--pre-commit|--redact(=[0-9]+)?|--exit-code [0-9]+|--max-target-megabytes [0-9]+|(-l|--log-level)[ =][A-Za-z0-9_./~@+,:][A-Za-z0-9_./~@+,:-]*|[A-Za-z0-9_./~@+,:][A-Za-z0-9_./~@+,:-]*))*",
+        "gitleaks (dir|git) --redact( (--verbose|--no-banner|--no-color|--staged|--pre-commit|--exit-code [0-9]+|--max-target-megabytes [0-9]+|(-l|--log-level)[ =][A-Za-z0-9_./~@+,:][A-Za-z0-9_./~@+,:-]*|[A-Za-z0-9_./~@+,:][A-Za-z0-9_./~@+,:-]*))*",
         "semgrep scan( (--config[ =](auto|p/[A-Za-z0-9_.-]+)|--(json|quiet|verbose|error|no-error)|-q|--metrics[ =]off|--severity[ =](INFO|WARNING|ERROR)|--timeout[ =][0-9]+|[A-Za-z0-9_./~@+,:][A-Za-z0-9_./~@+,:-]*))*",
         "osv-scanner scan source( (-r|--recursive|--no-resolve|--all-vulns|--all-packages|--no-ignore|(-L|--lockfile|-f|--format|--verbosity)[ =][A-Za-z0-9_./~@+,:][A-Za-z0-9_./~@+,:-]*|[A-Za-z0-9_./~@+,:][A-Za-z0-9_./~@+,:-]*))*",
         "npm audit( (--(json|production|package-lock-only|workspaces|include-workspace-root|ignore-scripts)|--(omit)[ =](dev|optional|peer)|--include[ =](prod|dev|optional|peer)|--audit-level[ =](info|low|moderate|high|critical|none)))*",

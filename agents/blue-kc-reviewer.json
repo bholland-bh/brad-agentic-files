@@ -135,7 +135,7 @@
         "git merge-base( [^<>$`;|&\\n(]*)?",
         "git ls-files( [^<>$`;|&\\n(]*)?",
         "git fetch origin",
-        "(/opt/homebrew/bin/)?coderabbit review --agent( (--committed|--uncommitted|--include-untracked|--light|--base [A-Za-z0-9._/-]+|--base-commit [0-9a-fA-F]{7,40}|--dir [A-Za-z0-9._/~-]+))*",
+        "(/opt/homebrew/bin/)?coderabbit review --agent( (--committed|--uncommitted|--include-untracked|--light|--base [A-Za-z0-9._/][A-Za-z0-9._/-]*|--base-commit [0-9a-fA-F]{7,40}|--dir [A-Za-z0-9._/~][A-Za-z0-9._/~-]*))*",
         "(/opt/homebrew/bin/)?coderabbit auth status( --agent)?",
         "(/opt/homebrew/bin/)?coderabbit --version",
         "(/opt/homebrew/bin/)?coderabbit review --help"

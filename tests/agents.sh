@@ -1876,11 +1876,15 @@ check_shell_rules "$KC_PLANNER" '[
   "gh pr view 12 && id"
 ]' "KiroCrew planner runs each read command with plain arguments only"
 check_shell_rules "agents/blue-kc-reviewer.json" '[
-  "coderabbit review --agent --light"
+  "coderabbit review --agent --light",
+  "coderabbit review --agent --base origin/main --dir ~/repos/x"
 ]' '[
   "coderabbit review --agent --light; id",
   "coderabbit review --agent --light > x"
-]' "reviewer runs coderabbit with plain arguments only"
+]' "reviewer runs coderabbit with plain arguments only" '[]' '[]' '[
+  "coderabbit review --agent --dir -x",
+  "coderabbit review --agent --base -x"
+]'
 # The security agent's scanners take only their read-only flags: no flag that writes a report or a fixed file
 # (`--output`, `--report-path`, `--autofix`, `--init`), loads a config, plugin, or rules file (`--config`, `-c`,
 # `-shellcheck`, `--external-checks-dir`), or runs a subcommand that writes (`semgrep ci`, `osv-scanner fix`,
@@ -1892,10 +1896,11 @@ check_shell_rules "$SECURITY" '[
   "trivy fs --severity HIGH .",
   "trivy fs --quiet .",
   "trivy config --tf-exclude-downloaded-modules .",
-  "gitleaks git --verbose",
+  "gitleaks git --redact --verbose",
+  "gitleaks dir --redact --no-banner .",
   "semgrep scan --config auto --json .",
   "semgrep scan --config p/ci .",
-  "gitleaks git",
+  "gitleaks git --redact",
   "osv-scanner scan source -r .",
   "checkov -d . --quiet",
   "hadolint --format json Dockerfile",
@@ -1907,7 +1912,7 @@ check_shell_rules "$SECURITY" '[
   "bundle-audit update"
 ]' '[
   "trivy fs . ; id",
-  "gitleaks git > x",
+  "gitleaks git --redact > x",
   "trivy fs -o x .",
   "trivy fs -q .",
   "trivy fs --config x.yaml .",
@@ -1916,7 +1921,7 @@ check_shell_rules "$SECURITY" '[
   "trivy fs --checks-bundle-repository x .",
   "trivy fs --module-dir x .",
   "trivy fs --enable-modules x .",
-  "gitleaks git -v",
+  "gitleaks git --redact -v",
   "semgrep scan --conf x.yml .",
   "semgrep scan --config auto --conf x.yml .",
   "checkov -d . --con x.yaml",
@@ -1925,7 +1930,7 @@ check_shell_rules "$SECURITY" '[
   "semgrep scan --autofix .",
   "semgrep scan --sarif-output=x .",
   "semgrep ci",
-  "gitleaks git --report-path x",
+  "gitleaks git --redact --report-path x",
   "osv-scanner scan --output-file x",
   "osv-scanner scan image alpine",
   "osv-scanner fix",
@@ -1941,7 +1946,11 @@ check_shell_rules "$SECURITY" '[
   "semgrep scan --config p/../x",
   "trivy fs --helm-set-file x=y .",
   "checkov -d . --output-f x",
-  "gitleaks git --diagnostics-dir x"
+  "gitleaks git --redact --diagnostics-dir x",
+  "gitleaks git --verbose",
+  "gitleaks dir",
+  "gitleaks git --redact=0",
+  "gitleaks git --verbose --redact"
 ]'
 
 # (k) The read-only triage, priority, and release review agents deny the KiroCrew tools in V3 (KiroCrew may
