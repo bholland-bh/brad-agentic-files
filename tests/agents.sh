@@ -1782,6 +1782,15 @@ if [ -z "$bare_servers" ]; then
 else
   fail "KiroCrew planner lists no bare @atlassian or @github in tools or allowedTools" "$bare_servers"
 fi
+# check_shell_rules counts a command that no allow rule matches as denied, but real V3 asks about it. So the
+# V3 deny on `*` must exist and exclude exactly the allow list.
+if jq -e '([.permissions.rules[] | select(.capability == "shell" and .effect == "allow") | .match[]] | sort) as $allow
+  | [.permissions.rules[] | select(.capability == "shell" and .effect == "deny" and .match == ["*"])] as $deny
+  | ($deny | length) == 1 and (($deny[0].exclude // []) | sort) == $allow' "$KC_PLANNER" >/dev/null 2>&1; then
+  pass "KiroCrew planner has one V3 shell deny on * that excludes exactly its V3 shell allow list"
+else
+  fail "KiroCrew planner has one V3 shell deny on * that excludes exactly its V3 shell allow list" "expected one shell deny with match [\"*\"] and an exclude equal to the shell allow match list"
+fi
 check_shell_rules "$KC_PLANNER" '[
   "git log origin/main..HEAD",
   "gh pr view 12",
