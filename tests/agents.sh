@@ -502,6 +502,38 @@ check_shell_rules "$TEST_AGENT" '[
   "python3 -c \u0027print(1)\u0027"
 ]' "test agent runs webpacker, shakapacker, rails, Python test commands (python and python3 -m unittest, uv, pyenv), and denies linters (rubocop, brakeman, sam validate) and absolute interpreter paths"
 
+# (g2b) Every test command takes arguments with no `;`, `&`, `|`, `<`, `>`, `$`, backtick, newline, or `(`,
+# so one allowed command can't carry a second one. V2 uses the argument class `[^<>$`;|&\n(]*` and V3 has one
+# deny rule for the same characters, so both refuse each case below. `npx` still runs any package (its
+# argument is a package name, and no list limits which one): only the characters are limited.
+check_shell_rules "$TEST_AGENT" '[
+  "pytest tests -q",
+  "npx vitest run",
+  "npm run test:unit",
+  "yarn install --immutable",
+  "bundle exec rspec spec/models",
+  "uv run pytest",
+  "mise run test",
+  "mvn -B verify",
+  "./gradlew test",
+  "pg_isready"
+]' '[
+  "pytest; id",
+  "npx vitest && id",
+  "npm test | tee x",
+  "npm run build; id",
+  "yarn install $(id)",
+  "bundle exec rake x `id`",
+  "mvn test > out",
+  "uv run pytest\nid",
+  "tofu test; id",
+  "mise run test && id",
+  "poetry install; id",
+  "python -m pytest $(id)",
+  "./mvnw verify; id",
+  "pg_isready; id"
+]' "test agent runs each test command with plain arguments only"
+
 # (g3) The test agent's RAILS_ENV=test prefix is listed in front of exactly four commands (rake,
 # rails, rspec, parallel_rspec) in the V2 list, the V3 allow rule, and the V3 catch-all deny's
 # `exclude` list, and no other RAILS_ENV value or env prefix is listed anywhere, except `CI=true`
@@ -512,7 +544,7 @@ rails_env_missing="$(jq -r '
   | ([.permissions.rules[] | select(.capability == "shell" and .effect == "deny" and .match == ["*"]) | .exclude[]?]) as $exclude
   | .toolsSettings.shell.allowedCommands as $v2
   | $cmds[] | "RAILS_ENV=test bundle exec \(.)" as $c
-  | (if $v2 | index($c + "( .*)?") then empty else "V2 allowedCommands lacks \($c)" end),
+  | (if $v2 | index($c + "( [^<>$`;|&\\n(]*)?") then empty else "V2 allowedCommands lacks \($c)" end),
     (if $allow | index($c) then empty else "V3 allow lacks \($c)" end),
     (if $allow | index($c + " *") then empty else "V3 allow lacks \($c) *" end),
     (if $exclude | index($c) then empty else "V3 catch-all exclude lacks \($c)" end),
@@ -578,8 +610,7 @@ fi
 # aren't shims, `./mvnw` and `./gradlew`, and `mvn`, plain or with `java@<N> maven@<M>` selectors. Any other `mise exec` command is denied by default,
 # and so is any command that changes mise config (`mise use`, `set`, `settings`, `up`,
 # `plugins`, `self-update`, `unuse`, `config set`), also through `mise exec -- mise use -g ...`
-# or a chained command. V2 regexes can't deny a command that contains `mise use` after an
-# allowed prefix, or a chain after `mise install` or `mise run`, so those cases (the last list)
+# or a chained command. V2 regexes can't deny a command that contains `mise use` after an allowed prefix, so those cases (the last list)
 # are checked against V3 only.
 check_shell_rules "$TEST_AGENT" '[
   "mise exec -- ./mvnw -B verify",
@@ -1701,7 +1732,9 @@ GIT_READ_ALLOW_CASES='[
   "git branch",
   "git branch --show-current",
   "git branch -vv",
-  "git branch --list BLUE-12-x"
+  "git branch --list BLUE-12-x",
+  "git status --porcelain --untracked-files=all",
+  "git rev-parse --abbrev-ref origin/HEAD"
 ]'
 GIT_READ_DENY_CASES='[
   "git diff --output=/tmp/x",
@@ -1711,6 +1744,8 @@ GIT_READ_DENY_CASES='[
   "git diff HEAD; id",
   "git log $(id)",
   "git show HEAD > /tmp/x",
+  "git status; id",
+  "git rev-parse HEAD && id",
   "git diff --stat \"x\"",
   "git branch -D x",
   "git branch new-branch",
