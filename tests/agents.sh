@@ -536,6 +536,23 @@ check_shell_rules "$TEST_AGENT" '[
   "pg_isready; id"
 ]' "test agent runs each test command with plain arguments only"
 
+# (g2c) V3 allows `pip install -r *` and `mise exec java@* maven@* -- mvn *`, whose `*` also matches things the V2
+# regexes refuse: a second package or option, a URL or `@`/`~` path as the requirements file (pip then reads the
+# file from the network, and its lines can name any package or index), and extra tool specs or a version list in
+# front of `-- mvn`. V3 has deny patterns for each of those, so it allows no more than V2 for them. It can't check
+# the digits of a Java or Maven selector, so V2 alone refuses `java@21x` (checked in g5).
+check_shell_rules "$TEST_AGENT" '[
+  "pip install -r requirements/test.txt",
+  "mise exec java@21 maven@3.9 -- mvn -Dscope=a:b verify"
+]' '[
+  "pip install -r x pkg",
+  "pip install -r https://x/y.txt",
+  "pip install -r a@b",
+  "mise exec java@21,node@20 maven@3 -- mvn",
+  "mise exec java@21 maven@3 node@20 -- mvn",
+  "mise exec java@21 maven@3:x -- mvn"
+]' "test agent V3 allows no more than V2 for pip install -r and mise exec java@ maven@"
+
 # (g3) The test agent's RAILS_ENV=test prefix is listed in front of exactly four commands (rake,
 # rails, rspec, parallel_rspec) in the V2 list, the V3 allow rule, and the V3 catch-all deny's
 # `exclude` list, and no other RAILS_ENV value or env prefix is listed anywhere, except `CI=true`

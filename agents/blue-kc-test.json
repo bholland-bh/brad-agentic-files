@@ -382,8 +382,8 @@
           "git merge",
           "git switch *",
           "git switch",
-          "pip install -r * *",
-          "rm -rf*"
+          "rm -rf*",
+          "pip install -r * *"
         ],
         "effect": "deny"
       },
@@ -444,6 +444,37 @@
           "mise exec java@* * maven@*",
           "mise exec java@* maven@* * -- mvn*",
           "mise exec *\t*"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "pip install -r -*",
+          "pip install -r *:*",
+          "pip install -r *=*",
+          "pip install -r *'*",
+          "pip install -r *\"*",
+          "pip install -r *\\*",
+          "pip install -r *~*",
+          "pip install -r *@*",
+          "pip install -r *+*",
+          "pip install -r *%*",
+          "pip install -r *,*",
+          "pip install -r *#*",
+          "pip install -r *!*",
+          "pip install -r *{*",
+          "pip install -r *}*",
+          "pip install -r *\t*",
+          "mise exec java@*,* -- mvn*",
+          "mise exec java@*+* -- mvn*",
+          "mise exec java@*/* -- mvn*",
+          "mise exec java@*:* -- mvn*",
+          "mise exec java@*=* -- mvn*",
+          "mise exec java@*~* -- mvn*",
+          "mise exec java@*'* -- mvn*",
+          "mise exec java@*\"* -- mvn*",
+          "mise exec java@*\\* -- mvn*"
         ],
         "effect": "deny"
       },
