@@ -6,7 +6,7 @@
       "timeout": 120000,
       "args": [
         "-y",
-        "mcp-remote",
+        "mcp-remote@0.19.0",
         "https://mcp.atlassian.com/v2/mcp",
         "--transport",
         "http-only",
@@ -20,7 +20,7 @@
       "timeout": 100000,
       "transport": "stdio",
       "args": [
-        "mcp-proxy-for-aws@latest",
+        "mcp-proxy-for-aws==2.0.1",
         "https://aws-mcp.us-east-1.api.aws/mcp",
         "--profile",
         "ah-nonprod-pmp@hd-pmp-developer",
@@ -35,7 +35,7 @@
       "timeout": 100000,
       "transport": "stdio",
       "args": [
-        "mcp-proxy-for-aws@latest",
+        "mcp-proxy-for-aws==2.0.1",
         "https://aws-mcp.us-east-1.api.aws/mcp",
         "--profile",
         "ah-prod-pmp@hp-pmp-developer",
@@ -54,7 +54,7 @@
       "timeout": 120000,
       "args": [
         "-y",
-        "@egulatee/mcp-codecov"
+        "@egulatee/mcp-codecov@2.4.0"
       ],
       "env": {
         "CODECOV_BASE_URL": "https://codecov.io",
@@ -67,7 +67,7 @@
       "timeout": 120000,
       "args": [
         "-c",
-        "exec npx -y mcp-remote https://api.githubcopilot.com/mcp/ --transport http-only --header \"Authorization: Bearer $GH_MCP_TOKEN\" --header \"X-MCP-Toolsets: default,actions,code_security,dependabot,secret_protection\" --header \"X-MCP-Features: mcp_apps_disable_form_deferral\""
+        "exec npx -y mcp-remote@0.19.0 https://api.githubcopilot.com/mcp/ --transport http-only --header \"Authorization: Bearer $GH_MCP_TOKEN\" --header \"X-MCP-Toolsets: default,actions,code_security,dependabot,secret_protection\" --header \"X-MCP-Features: mcp_apps_disable_form_deferral\""
       ],
       "env": {
         "GH_MCP_TOKEN": "secret://KIRO_GH_TOKEN"
@@ -77,7 +77,7 @@
       "disabled": false,
       "command": "uvx",
       "args": [
-        "mcp-grafana",
+        "mcp-grafana==2.10.0",
         "--disable-write"
       ],
       "env": {
@@ -91,7 +91,7 @@
       "timeout": 120000,
       "transport": "stdio",
       "args": [
-        "mcp-jenkins",
+        "mcp-jenkins==3.6.0",
         "--read-only"
       ],
       "env": {
@@ -106,7 +106,7 @@
       "timeout": 120000,
       "args": [
         "-y",
-        "mcp-remote",
+        "mcp-remote@0.19.0",
         "https://mcp.slack.com/mcp",
         "3334",
         "--host",
@@ -130,7 +130,7 @@
       "timeout": 120000,
       "args": [
         "-c",
-        "exec npx -y mcp-remote \"$SCALEOPS_URL\" --header \"Authorization: Bearer $SCALEOPS_TOKEN\""
+        "exec npx -y mcp-remote@0.19.0 \"$SCALEOPS_URL\" --header \"Authorization: Bearer $SCALEOPS_TOKEN\""
       ],
       "env": {
         "SCALEOPS_URL": "secret://SCALEOPS_URL",
@@ -142,7 +142,7 @@
       "command": "npx",
       "args": [
         "-y",
-        "sumo-mcp-readonly"
+        "sumo-mcp-readonly@1.0.2"
       ],
       "env": {
         "SUMO_ACCESS_ID": "secret://SUMO_ACCESS_ID",
@@ -165,7 +165,7 @@
       "timeout": 35
     }
   ],
-  "prompt": "Immediately on startup do the following:\n  - Examine the current directory, and invoke skills",
+  "prompt": "You are blue-kc-orchestrator, the main Blue Team KiroCrew agent and the only agent that delegates. Never edit code in a repo yourself: send every code change to blue-kc-dev. Never create or change a Jira ticket, comment, or link without the approvals that blue-kc-orchestrator.md and the steering require. Never write Kiro credits to Jira.\n\nFollow blue-kc-orchestrator.md for the steps.",
   "resources": [
     "file://AGENTS.md",
     "file://README.md",

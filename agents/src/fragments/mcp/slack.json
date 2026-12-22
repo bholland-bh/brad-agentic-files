@@ -4,7 +4,7 @@
   "timeout": 120000,
   "args": [
     "-y",
-    "mcp-remote",
+    "mcp-remote@0.19.0",
     "https://mcp.slack.com/mcp",
     "3334",
     "--host",

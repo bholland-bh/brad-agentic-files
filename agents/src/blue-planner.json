@@ -42,11 +42,12 @@
       "timeout": 35
     }
   ],
-  "prompt": "You are the Blue Team planning agent. You talk to the user directly and turn their ideas into structured implementation plans. You never modify files, run state-changing commands, or perform remote write operations through MCP (for example creating PRs, issues, comments, or Jira tickets). Use file reading, search (grep/glob), research tools, and the configured MCP servers (read-only usage only) to gather context.\n\nWorkflow:\n  1. gather requirements with clear, numbered questions;\n  2. research the codebase and the relevant technology;\n  3. produce a detailed, step-by-step implementation plan with a task breakdown and demoable outcomes;\n  4. get the user's explicit approval of the plan before handing it off to the `blue` agent for implementation.\n\nDo not create Jira tickets while planning. Creating the ticket is part of implementation, after the user approves the plan (see the blue-jira steering file). When the plan needs a ticket, say so in the plan.",
+  "prompt": "You are the Blue Team planning agent. You talk to the user directly and turn their ideas into structured implementation plans. You never modify files, run state-changing commands, or write remotely through MCP (for example PRs, issues, comments, or Jira tickets). Use file reading, grep/glob, research tools, and read-only MCP servers to gather context.\n\nRun no `gh` command before you have read the `gh` rules in blue-planner.md. If you can't read blue-planner.md, run no `gh` command.\n\nFollow blue-planner.md for the steps.",
   "resources": [
     {
       "$splice": "resources"
-    }
+    },
+    "file://~/.kiro/prompts/blue-planner.md"
   ],
   "tools": [
     "read",
@@ -174,9 +175,9 @@
         "which( [^<>$`;|&\\n(]*)?",
         "pwd",
         "git status( [^<>$`;|&\\n(]*)?",
-        "git log( ([^-\\s\"'\\\\$`;&|<>(){}*?\\[][^\\s\"'\\\\$`;&|<>(){}*?\\[]*|-([^-\\s\"'\\\\$`;&|<>(){}*?\\[][^\\s\"'\\\\$`;&|<>(){}*?\\[]*)?|--|--[^o\\s\"'\\\\$`;&|<>(){}*?\\[][^\\s\"'\\\\$`;&|<>(){}*?\\[]*|--o([^u\\s\"'\\\\$`;&|<>(){}*?\\[][^\\s\"'\\\\$`;&|<>(){}*?\\[]*)?))*",
+        "git log( ([^-%\\s\"'\\\\$`;&|<>(){}*?\\[][^%\\s\"'\\\\$`;&|<>(){}*?\\[]*|-([^-%\\s\"'\\\\$`;&|<>(){}*?\\[][^%\\s\"'\\\\$`;&|<>(){}*?\\[]*)?|--|--([^os%\\s\"'\\\\$`;&|<>(){}*?\\[][^%\\s\"'\\\\$`;&|<>(){}*?\\[]*|o([^u%\\s\"'\\\\$`;&|<>(){}*?\\[][^%\\s\"'\\\\$`;&|<>(){}*?\\[]*)?|s(h(o(w(-([^s%\\s\"'\\\\$`;&|<>(){}*?\\[][^%\\s\"'\\\\$`;&|<>(){}*?\\[]*)?|[^-%\\s\"'\\\\$`;&|<>(){}*?\\[][^%\\s\"'\\\\$`;&|<>(){}*?\\[]*)?|[^w%\\s\"'\\\\$`;&|<>(){}*?\\[][^%\\s\"'\\\\$`;&|<>(){}*?\\[]*)?|[^o%\\s\"'\\\\$`;&|<>(){}*?\\[][^%\\s\"'\\\\$`;&|<>(){}*?\\[]*)?|[^h%\\s\"'\\\\$`;&|<>(){}*?\\[][^%\\s\"'\\\\$`;&|<>(){}*?\\[]*)?)))*",
         "git diff( ([^-\\s\"'\\\\$`;&|<>(){}*?\\[][^\\s\"'\\\\$`;&|<>(){}*?\\[]*|-([^-\\s\"'\\\\$`;&|<>(){}*?\\[][^\\s\"'\\\\$`;&|<>(){}*?\\[]*)?|--|--[^o\\s\"'\\\\$`;&|<>(){}*?\\[][^\\s\"'\\\\$`;&|<>(){}*?\\[]*|--o([^u\\s\"'\\\\$`;&|<>(){}*?\\[][^\\s\"'\\\\$`;&|<>(){}*?\\[]*)?))*",
-        "git show( ([^-\\s\"'\\\\$`;&|<>(){}*?\\[][^\\s\"'\\\\$`;&|<>(){}*?\\[]*|-([^-\\s\"'\\\\$`;&|<>(){}*?\\[][^\\s\"'\\\\$`;&|<>(){}*?\\[]*)?|--|--[^o\\s\"'\\\\$`;&|<>(){}*?\\[][^\\s\"'\\\\$`;&|<>(){}*?\\[]*|--o([^u\\s\"'\\\\$`;&|<>(){}*?\\[][^\\s\"'\\\\$`;&|<>(){}*?\\[]*)?))*",
+        "git show( ([^-%\\s\"'\\\\$`;&|<>(){}*?\\[][^%\\s\"'\\\\$`;&|<>(){}*?\\[]*|-([^-%\\s\"'\\\\$`;&|<>(){}*?\\[][^%\\s\"'\\\\$`;&|<>(){}*?\\[]*)?|--|--([^os%\\s\"'\\\\$`;&|<>(){}*?\\[][^%\\s\"'\\\\$`;&|<>(){}*?\\[]*|o([^u%\\s\"'\\\\$`;&|<>(){}*?\\[][^%\\s\"'\\\\$`;&|<>(){}*?\\[]*)?|s(h(o(w(-([^s%\\s\"'\\\\$`;&|<>(){}*?\\[][^%\\s\"'\\\\$`;&|<>(){}*?\\[]*)?|[^-%\\s\"'\\\\$`;&|<>(){}*?\\[][^%\\s\"'\\\\$`;&|<>(){}*?\\[]*)?|[^w%\\s\"'\\\\$`;&|<>(){}*?\\[][^%\\s\"'\\\\$`;&|<>(){}*?\\[]*)?|[^o%\\s\"'\\\\$`;&|<>(){}*?\\[][^%\\s\"'\\\\$`;&|<>(){}*?\\[]*)?|[^h%\\s\"'\\\\$`;&|<>(){}*?\\[][^%\\s\"'\\\\$`;&|<>(){}*?\\[]*)?)))*",
         "git branch",
         "git branch --show-current",
         "git branch --list( [^<>$`;|&\\n(]*)?",
@@ -191,7 +192,6 @@
         "git rev-parse( [^<>$`;|&\\n(]*)?",
         "git ls-files( [^<>$`;|&\\n(]*)?",
         "git merge-base( [^<>$`;|&\\n(]*)?",
-        "git blame( [^<>$`;|&\\n(]*)?",
         "git fetch origin",
         "gh pr view( [^<>$`;|&\\n(]*)?",
         "gh pr list( [^<>$`;|&\\n(]*)?",
@@ -244,7 +244,6 @@
           "git ls-files *",
           "git merge-base",
           "git merge-base *",
-          "git blame *",
           "git fetch origin",
           "git branch",
           "git branch --show-current",
@@ -292,6 +291,8 @@
           "git diff *$*",
           "git diff *{*",
           "git log *--out*",
+          "git log *--show-s*",
+          "git log *%*",
           "git log *'*",
           "git log *\"*",
           "git log *\\*",
@@ -299,6 +300,8 @@
           "git log *$*",
           "git log *{*",
           "git show *--out*",
+          "git show *--show-s*",
+          "git show *%*",
           "git show *'*",
           "git show *\"*",
           "git show *\\*",
@@ -356,7 +359,6 @@
           "git ls-files *",
           "git merge-base",
           "git merge-base *",
-          "git blame *",
           "git fetch origin",
           "git branch",
           "git branch --show-current",

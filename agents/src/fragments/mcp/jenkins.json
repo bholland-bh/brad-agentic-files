@@ -4,7 +4,7 @@
   "timeout": 120000,
   "transport": "stdio",
   "args": [
-    "mcp-jenkins",
+    "mcp-jenkins==3.6.0",
     "--read-only"
   ],
   "env": {

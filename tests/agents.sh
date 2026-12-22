@@ -86,6 +86,32 @@ else
   fail "every MCP env value is secret:// or a listed public setting" "$literal"
 fi
 
+# (d2) Every MCP server that runs a package pins it to an exact version: `pkg@x.y.z` after `npx` (also inside
+# an `sh -c` string) and `pkg==x.y.z` after `uvx`. `@latest` and a bare package name are failures. Servers that
+# are a remote `url` have no package to pin. The two sample lists keep the detector honest.
+PIN_FILTER='
+  def tokens: ([.command // empty] + (.args // [])) | map(split(" ") | map(select(length > 0))) | add // [];
+  tokens as $t
+  | ($t[] | select(test("@latest$|==latest$")) | "uses latest: \(.)"),
+    ([range(0; $t | length)] | .[] | select($t[.] == "npx" or $t[.] == "uvx") | . as $i
+      | {tool: $t[$i], pkg: ($t[$i + 1:] | map(select(startswith("-") | not)) | .[0] // "")}
+      | select((.tool == "npx" and (.pkg | test("^(@[A-Za-z0-9._-]+/)?[A-Za-z0-9._-]+@[0-9]+\\.[0-9]+\\.[0-9]+(-[A-Za-z0-9.]+)?$") | not))
+            or (.tool == "uvx" and (.pkg | test("^[A-Za-z0-9._-]+==[0-9]+(\\.[0-9]+)+$") | not)))
+      | "\(.tool) package is not pinned to an exact version: \(.pkg)")'
+PIN_BAD='[{"command":"npx","args":["-y","pkg"]},{"command":"npx","args":["-y","pkg@latest"]},{"command":"uvx","args":["pkg"]},{"command":"uvx","args":["pkg@latest","x"]},{"command":"sh","args":["-c","exec npx -y pkg --flag"]},{"command":"uvx","args":["pkg>=1.2.3"]}]'
+PIN_OK='[{"command":"npx","args":["-y","@s/pkg@1.2.3"]},{"command":"uvx","args":["pkg==1.2.3","--flag"]},{"command":"sh","args":["-c","exec npx -y pkg@0.19.0 https://x"]},{"url":"https://x"}]'
+pin_problems="$(jq -rn --argjson bad "$PIN_BAD" --argjson ok "$PIN_OK" "
+  def pins: $PIN_FILTER;
+  (\$bad[] | select([pins] | length == 0) | \"detector misses an unpinned server: \(tojson)\"),
+  (\$ok[] | select([pins] | length > 0) | \"detector flags a pinned server: \(tojson)\")
+" 2>&1)"
+pin_problems+="$(jq -r "$PIN_FILTER"' | "\(input_filename): \(.)"' agents/src/fragments/mcp/*.json 2>&1)"
+if [ -z "$pin_problems" ]; then
+  pass "every MCP server package in agents/src/fragments/mcp is pinned to an exact version (npx pkg@x.y.z, uvx pkg==x.y.z)"
+else
+  fail "every MCP server package in agents/src/fragments/mcp is pinned to an exact version (npx pkg@x.y.z, uvx pkg==x.y.z)" "$pin_problems"
+fi
+
 # (e) Every literal V2 shell command (no regex metacharacters) is also a V3 shell allow match.
 missing="$(jq -r '
   ([.permissions.rules[]? | select(.capability == "shell" and .effect == "allow") | .match[]?]) as $v3
@@ -311,12 +337,14 @@ check_named_mcp() {
   mcp_rules="$(jq -r '
     ([.permissions.rules[]? | select(.capability == "mcp" and .effect == "allow") | .match[]?]) as $allow
     | ((.mcpServers // {}) | keys) as $mcp_servers
-    | (["grafana", "sumo-mcp-readonly"] | map(. as $s | select($allow | any(startswith($s + "/") and . != $s + "/*")))) as $named_servers
+    | (["grafana", "sumo-mcp-readonly", "slack", "scaleops"] | map(. as $s | select($allow | any(startswith($s + "/") and . != $s + "/*")))) as $named_servers
     | ($allow[] | select(. == "*" or . == "github/*" or . == "atlassian/*") | "V3 mcp allow match \"\(.)\" allows a whole server instead of named tools"),
       ($named_servers[] as $s | $allow[] | select(. == $s + "/*") | "V3 mcp allow match \"\(.)\" allows a whole server next to named \($s) tools"),
       ($allow[] | select(startswith("github/")) | select(test("^github/(get_|list_|search_|pull_request_read$|issue_read$)") | not) | "V3 mcp allow match \"\(.)\" is not a GitHub read tool"),
       ($allow[] | select(startswith("grafana/") and . != "grafana/*") | select(test("^grafana/(get_|list_|search_|query_|alerting_rules_read$)") | not) | "V3 mcp allow match \"\(.)\" is not a Grafana read tool"),
       ($allow[] | select(startswith("sumo-mcp-readonly/") and . != "sumo-mcp-readonly/*") | select(test("^sumo-mcp-readonly/sumo_") | not) | "V3 mcp allow match \"\(.)\" is not a Sumo tool"),
+      ($allow[] | select(startswith("slack/") and . != "slack/*") | select(test("^slack/slack_(read|search|list)_") | not) | "V3 mcp allow match \"\(.)\" is not a Slack read tool"),
+      ($allow[] | select(. == "scaleops/scaleops_kubectl") | "V3 mcp allow match \"\(.)\" is the ScaleOps tool that can change a cluster"),
       (((["github", "atlassian"] | map(. as $s | select($mcp_servers | index($s)))) + $named_servers)[] as $s
         | ([.permissions.rules[]? | select(.capability == "mcp" and .effect == "deny" and .match == [$s + "/*"])]) as $denies
         | if ($denies | length) != 1 then "expected one V3 mcp deny with match [\"\($s)/*\"], found \($denies | length)"
@@ -476,6 +504,55 @@ check_shell_rules "$TEST_AGENT" '[
   "python3 -c \u0027print(1)\u0027"
 ]' "test agent runs webpacker, shakapacker, rails, Python test commands (python and python3 -m unittest, uv, pyenv), and denies linters (rubocop, brakeman, sam validate) and absolute interpreter paths"
 
+# (g2b) Every test command takes arguments with no `;`, `&`, `|`, `<`, `>`, `$`, backtick, newline, or `(`,
+# so one allowed command can't carry a second one. V2 uses the argument class `[^<>$`;|&\n(]*` and V3 has one
+# deny rule for the same characters, so both refuse each case below. `npx` still runs any package (its
+# argument is a package name, and no list limits which one): only the characters are limited.
+check_shell_rules "$TEST_AGENT" '[
+  "pytest tests -q",
+  "npx vitest run",
+  "npm run test:unit",
+  "yarn install --immutable",
+  "bundle exec rspec spec/models",
+  "uv run pytest",
+  "mise run test",
+  "mvn -B verify",
+  "./gradlew test",
+  "pg_isready"
+]' '[
+  "pytest; id",
+  "npx vitest && id",
+  "npm test | tee x",
+  "npm run build; id",
+  "yarn install $(id)",
+  "bundle exec rake x `id`",
+  "mvn test > out",
+  "uv run pytest\nid",
+  "tofu test; id",
+  "mise run test && id",
+  "poetry install; id",
+  "python -m pytest $(id)",
+  "./mvnw verify; id",
+  "pg_isready; id"
+]' "test agent runs each test command with plain arguments only"
+
+# (g2c) V3 allows `pip install -r *` and `mise exec java@* maven@* -- mvn *`, whose `*` also matches things the V2
+# regexes refuse: a second package or option, a URL or `@`/`~` path as the requirements file (pip then reads the
+# file from the network, and its lines can name any package or index), and extra tool specs or a version list in
+# front of `-- mvn`. V3 has deny patterns for each of those, so it allows no more than V2 for them. It can't check
+# the digits of a Java or Maven selector, so V2 alone refuses `java@21x` (checked in g5).
+check_shell_rules "$TEST_AGENT" '[
+  "pip install -r requirements/test.txt",
+  "mise exec java@21 maven@3.9 -- mvn -Dscope=a:b verify"
+]' '[
+  "pip install -r x pkg",
+  "pip install -r https://x/y.txt",
+  "pip install -r a@b",
+  "mise exec java@21,node@20 maven@3 -- mvn",
+  "mise exec java@21 maven@3 node@20 -- mvn",
+  "mise exec java@21 maven@3:x -- mvn"
+]' "test agent V3 allows no more than V2 for pip install -r and mise exec java@ maven@"
+
 # (g3) The test agent's RAILS_ENV=test prefix is listed in front of exactly four commands (rake,
 # rails, rspec, parallel_rspec) in the V2 list, the V3 allow rule, and the V3 catch-all deny's
 # `exclude` list, and no other RAILS_ENV value or env prefix is listed anywhere, except `CI=true`
@@ -486,7 +563,7 @@ rails_env_missing="$(jq -r '
   | ([.permissions.rules[] | select(.capability == "shell" and .effect == "deny" and .match == ["*"]) | .exclude[]?]) as $exclude
   | .toolsSettings.shell.allowedCommands as $v2
   | $cmds[] | "RAILS_ENV=test bundle exec \(.)" as $c
-  | (if $v2 | index($c + "( .*)?") then empty else "V2 allowedCommands lacks \($c)" end),
+  | (if $v2 | index($c + "( [^<>$`;|&\\n(]*)?") then empty else "V2 allowedCommands lacks \($c)" end),
     (if $allow | index($c) then empty else "V3 allow lacks \($c)" end),
     (if $allow | index($c + " *") then empty else "V3 allow lacks \($c) *" end),
     (if $exclude | index($c) then empty else "V3 catch-all exclude lacks \($c)" end),
@@ -552,8 +629,7 @@ fi
 # aren't shims, `./mvnw` and `./gradlew`, and `mvn`, plain or with `java@<N> maven@<M>` selectors. Any other `mise exec` command is denied by default,
 # and so is any command that changes mise config (`mise use`, `set`, `settings`, `up`,
 # `plugins`, `self-update`, `unuse`, `config set`), also through `mise exec -- mise use -g ...`
-# or a chained command. V2 regexes can't deny a command that contains `mise use` after an
-# allowed prefix, or a chain after `mise install` or `mise run`, so those cases (the last list)
+# or a chained command. V2 regexes can't deny a command that contains `mise use` after an allowed prefix, so those cases (the last list)
 # are checked against V3 only.
 check_shell_rules "$TEST_AGENT" '[
   "mise exec -- ./mvnw -B verify",
@@ -1486,7 +1562,13 @@ else
     "git diff --output=/tmp/x",
     "git log --output /tmp/x",
     "git show --output=/tmp/x",
-    "git log --output=/tmp/x --oneline"
+    "git log --output=/tmp/x --oneline",
+    "git log --show-signature",
+    "git show --show-signature",
+    "git show --format=%GG HEAD",
+    "git blame README.md",
+    "git blame --output=x README.md",
+    "git blame --\u0027out\u0027put=x README.md"
   ]'
   # `--output=<file>` makes git diff, git log, and git show write a file, and only the full name
   # works (git 2.54.0 rejects --o, --ou, --out, --outp, and --outpu). The glob `--out` deny and the V2
@@ -1530,6 +1612,7 @@ else
     "git diff --stat",
     "git diff origin/main...HEAD -- docs",
     "git show HEAD:README.md",
+    "git log -L 1,5:README.md",
     "git status --short",
     "grep -n x file",
     "jq .a file.json"
@@ -1654,6 +1737,220 @@ PRIORITY=agents/blue-kc-priority.json
 SRE=agents/blue-kc-sre-investigator.json
 check_named_mcp "$SRE" "SRE investigator"
 check_named_mcp "$PRIORITY" "priority agent"
+
+# (j2) The KiroCrew planner is read-only. It has no write tool (its V2 write list is empty, and V3 denies
+# every write), and its V3 shell allow list names only commands that V2 allows, with a V3 deny on `*`
+# for the rest. So build, test, scanner, mise, and tofu commands, which V2 never allowed, are denied in V3 too.
+KC_PLANNER=agents/blue-kc-planner.json
+check_no_write "$KC_PLANNER" "KiroCrew planner"
+check_named_mcp "$KC_PLANNER" "KiroCrew planner"
+
+# (j3) The read-only agents (planner, reviewer, security) and the test agent share the read-only git entries
+# from agents/src/fragments/shell-git-read.json. `git diff`, `git log`, and `git show` take no --output (git's
+# own file-writing option, also as an abbreviation), `--show-signature` and any `%` (a `%G` placeholder makes git run gpg.program), quote, backslash, `$`, or other shell metacharacter,
+# and `git branch` takes only its read forms, so none of them can write a file or run a second command.
+# V3 denies the same characters by pattern, so V3 never allows more than V2. Values are synthetic.
+GIT_READ_ALLOW_CASES='[
+  "git diff origin/main...HEAD",
+  "git diff --name-only --no-renames 0123abc",
+  "git log --oneline -n 5 origin/main..HEAD",
+  "git log --oneline -5",
+  "git show --stat HEAD",
+  "git show HEAD:README.md",
+  "git merge-base origin/main HEAD",
+  "git fetch origin",
+  "git branch",
+  "git branch --show-current",
+  "git branch -vv",
+  "git branch --list BLUE-12-x",
+  "git status --porcelain --untracked-files=all",
+  "git rev-parse --abbrev-ref origin/HEAD"
+]'
+GIT_READ_DENY_CASES='[
+  "git diff --output=/tmp/x",
+  "git diff --out /tmp/x HEAD",
+  "git log --output=/tmp/x",
+  "git show --ou=/tmp/x HEAD",
+  "git log --show-signature",
+  "git show --show-signature",
+  "git show --format=%GG HEAD",
+  "git diff HEAD; id",
+  "git log $(id)",
+  "git show HEAD > /tmp/x",
+  "git status; id",
+  "git rev-parse HEAD && id",
+  "git diff --stat \"x\"",
+  "git branch -D x",
+  "git branch new-branch",
+  "git branch -m old new",
+  "git branch --list -D x",
+  "git branch --list x -D"
+]'
+for spec_label in "$KC_PLANNER:KiroCrew planner" "agents/blue-kc-reviewer.json:reviewer" "agents/blue-kc-security.json:security agent" "agents/blue-kc-test.json:test agent"; do
+  check_shell_rules "${spec_label%%:*}" "$GIT_READ_ALLOW_CASES" "$GIT_READ_DENY_CASES" "${spec_label#*:} runs only the read forms of git diff, log, show, and branch"
+done
+# The planner also has `git remote` (read forms only). It has no `rg`: rg runs through a mise shim, and a branch's
+# mise config can set RIPGREP_CONFIG_PATH (its file can add --pre=<program>), so every rg command is denied.
+check_shell_rules "$KC_PLANNER" '[
+  "git remote",
+  "git remote -v",
+  "git remote get-url origin"
+]' '[
+  "git remote add x y",
+  "git remote set-url origin x",
+  "git remote remove origin",
+  "rg foo",
+  "rg foo src",
+  "rg --pre cat x",
+  "rg --pretty foo"
+]' "KiroCrew planner runs only git remote read forms and no rg"
+# The code tool's rename and format operations write files without a prompt and V2 has no setting that limits
+# them, so the read-only reviewer and security agent list neither `code` nor a builtin group that includes it.
+for spec_label in "agents/blue-kc-reviewer.json:reviewer" "$SECURITY:security agent"; do
+  code_tool="$(jq -r '(.tools[]?, .allowedTools[]?) | select(. == "code" or . == "@builtin" or . == "@builtin/code" or . == "*") | "tools or allowedTools lists \"\(.)\", which includes the code tool"' "${spec_label%%:*}" 2>&1)"
+  if [ -z "$code_tool" ]; then
+    pass "${spec_label#*:} lists no code tool in tools or allowedTools"
+  else
+    fail "${spec_label#*:} lists no code tool in tools or allowedTools" "$code_tool"
+  fi
+done
+# The security agent has no secret scanning: no gitleaks command (the cases above deny it) and none of the three GitHub
+# secret scanning tools in tools, allowedTools, or the V3 mcp allow rule. Its code scanning and Dependabot tools stay.
+secret_tools="$(jq -r '[(.tools[]?, .allowedTools[]?), (.permissions.rules[]? | select(.capability == "mcp") | (.match[]?, .exclude[]?))] | map(select(type == "string" and test("secret_scanning"))) | unique | join(", ")' "$SECURITY" 2>&1)"
+if [ -z "$secret_tools" ] && jq -e '(.tools | index("@github/list_code_scanning_alerts")) != null and (.tools | index("@github/list_dependabot_alerts")) != null' "$SECURITY" >/dev/null 2>&1; then
+  pass "security agent lists no GitHub secret scanning tool and keeps its code scanning and Dependabot tools"
+else
+  fail "security agent lists no GitHub secret scanning tool and keeps its code scanning and Dependabot tools" "secret scanning tools listed: ${secret_tools:-none}, or a code scanning or Dependabot tool is missing"
+fi
+# `git blame --output=<file>` truncates a file while git parses the option, and quotes can hide the option from
+# a word class, so the planner has no git blame. `git log -L` covers line history.
+check_shell_rules "$KC_PLANNER" '[
+  "git log -L 1,5:README.md"
+]' '[
+  "git blame README.md",
+  "git blame --output=x README.md",
+  "git blame --\u0027out\u0027put=x README.md"
+]' "KiroCrew planner has no git blame and still runs git log -L"
+bare_servers="$(jq -r '(.tools[]?, .allowedTools[]?) | select(. == "@atlassian" or . == "@github" or . == "@atlassian/*" or . == "@github/*") | "tools or allowedTools lists \"\(.)\" instead of named tools"' "$KC_PLANNER" 2>&1)"
+if [ -z "$bare_servers" ]; then
+  pass "KiroCrew planner lists no bare @atlassian or @github in tools or allowedTools"
+else
+  fail "KiroCrew planner lists no bare @atlassian or @github in tools or allowedTools" "$bare_servers"
+fi
+# check_shell_rules counts a command that no allow rule matches as denied, but real V3 asks about it. So the
+# V3 deny on `*` must exist and exclude exactly the allow list.
+if jq -e '([.permissions.rules[] | select(.capability == "shell" and .effect == "allow") | .match[]] | sort) as $allow
+  | [.permissions.rules[] | select(.capability == "shell" and .effect == "deny" and .match == ["*"])] as $deny
+  | ($deny | length) == 1 and (($deny[0].exclude // []) | sort) == $allow' "$KC_PLANNER" >/dev/null 2>&1; then
+  pass "KiroCrew planner has one V3 shell deny on * that excludes exactly its V3 shell allow list"
+else
+  fail "KiroCrew planner has one V3 shell deny on * that excludes exactly its V3 shell allow list" "expected one shell deny with match [\"*\"] and an exclude equal to the shell allow match list"
+fi
+check_shell_rules "$KC_PLANNER" '[
+  "git log origin/main..HEAD",
+  "gh pr view 12",
+  "gh auth status",
+  "cat README.md"
+]' '[
+  "gh auth status --show-token",
+  "gh auth status -t",
+  "mvn test",
+  "npm ci",
+  "npx cowsay",
+  "mise use -g trivy",
+  "mise exec -- node x.js",
+  "trivy fs .",
+  "pytest",
+  "tofu validate",
+  "pre-commit run",
+  "echo hi"
+]' "KiroCrew planner V3 shell allows only commands that V2 allows"
+
+# (j4) The planner, reviewer, and security agent take arguments with no `;`, `&`, `|`, `<`, `>`, `$`, backtick,
+# newline, or `(`: V2 uses the argument class `[^<>$`;|&\n(]*` and V3 has the generic deny from
+# agents/src/fragments/shell-metachar-v3-deny.json, so one allowed command can't redirect into a file or carry a
+# second command. The cost is that a `jq` filter with `|` or `(` is refused for the planner (it uses its read and
+# grep tools instead).
+check_shell_rules "$KC_PLANNER" '[
+  "cat README.md",
+  "ls -la src",
+  "gh pr view 12 --json title",
+  "jq .name package.json"
+]' '[
+  "cat README.md > ~/x",
+  "ls x; id",
+  "grep a b | sh",
+  "jq \u0027.a | b\u0027 f.json",
+  "gh pr view 12 && id"
+]' "KiroCrew planner runs each read command with plain arguments only"
+check_shell_rules "agents/blue-kc-reviewer.json" '[
+  "coderabbit review --agent --light",
+  "coderabbit review --agent --base origin/main --dir ~/repos/x"
+]' '[
+  "coderabbit review --agent --light; id",
+  "coderabbit review --agent --light > x"
+]' "reviewer runs coderabbit with plain arguments only" '[]' '[]' '[
+  "coderabbit review --agent --dir -x",
+  "coderabbit review --agent --base -x"
+]'
+# The security agent's scanners take only their read-only flags: no flag that writes a report or a fixed file
+# (`--output`, `--report-path`, `--autofix`, `--init`), loads a config, plugin, or rules file (`--config`, `-c`,
+# `-shellcheck`, `--external-checks-dir`), or runs a subcommand that writes (`semgrep ci`, `osv-scanner fix`,
+# `npm audit fix`, `bundle audit check`, `bundle-audit check --update`). V2 lists the allowed flags word by word, because a deny list misses
+# abbreviations (semgrep and checkov accept them) and joined short flags. V3 denies the named flags by pattern, so
+# the last list is checked against V2 only: a flag V3 has no pattern for, a registry name with a path, and
+# an abbreviation or variant that V3 happens to deny too.
+check_shell_rules "$SECURITY" '[
+  "trivy fs --severity HIGH .",
+  "trivy fs --quiet .",
+  "trivy config --tf-exclude-downloaded-modules .",
+  "semgrep scan --config auto --json .",
+  "semgrep scan --config p/ci .",
+  "osv-scanner scan source -r .",
+  "checkov -d . --quiet",
+  "hadolint --format json Dockerfile",
+  "tflint --chdir=infra",
+  "actionlint -oneline",
+  "shellcheck -x scripts/a.sh",
+  "npm audit --omit=dev",
+  "bundle-audit check --format json",
+  "bundle-audit update"
+]' '[
+  "trivy fs . ; id",
+  "gitleaks git --verbose",
+  "gitleaks dir --redact .",
+  "trivy fs -o x .",
+  "trivy fs -q .",
+  "trivy fs --config x.yaml .",
+  "trivy fs --db-repository x .",
+  "trivy fs --java-db-repository x .",
+  "trivy fs --checks-bundle-repository x .",
+  "trivy fs --module-dir x .",
+  "trivy fs --enable-modules x .",
+  "semgrep scan --conf x.yml .",
+  "semgrep scan --config auto --conf x.yml .",
+  "checkov -d . --con x.yaml",
+  "checkov -d . --ex x",
+  "semgrep scan --config ./rules.yml .",
+  "semgrep scan --autofix .",
+  "semgrep scan --sarif-output=x .",
+  "semgrep ci",
+  "osv-scanner scan --output-file x",
+  "osv-scanner scan image alpine",
+  "osv-scanner fix",
+  "checkov -d . --output-file-path x",
+  "hadolint -o x Dockerfile",
+  "tflint --init",
+  "actionlint -shellcheck ./x",
+  "npm audit fix",
+  "bundle audit check",
+  "bundle-audit check --update",
+  "bundle-audit update ."
+]' "security agent runs each scanner with read-only flags only" '[]' '[]' '[
+  "semgrep scan --config p/../x",
+  "trivy fs --helm-set-file x=y .",
+  "checkov -d . --output-f x"
+]'
 
 # (k) The read-only triage, priority, and release review agents deny the KiroCrew tools in V3 (KiroCrew may
 # still add its own tools to a spawn_run agent, so the smoke test in README.md is the real check).
@@ -1782,6 +2079,16 @@ check_server_tools "$SRE" "SRE investigator" grafana Grafana '["alerting_rules_r
   "query_prometheus", "search_dashboards"]'
 check_server_tools "$SRE" "SRE investigator" sumo-mcp-readonly Sumo '["sumo_cancel_search", "sumo_get_search_status",
   "sumo_search_correlation_id", "sumo_search_logs"]'
+# The planner names its Slack read tools and its ScaleOps tools, and leaves out `scaleops_kubectl`, the one
+# ScaleOps tool that might change a cluster. check_named_mcp (j2) checks the deny rules and the tool name patterns.
+check_server_tools "$KC_PLANNER" "KiroCrew planner" slack Slack '["slack_list_channel_members", "slack_read_canvas",
+  "slack_read_channel", "slack_read_file", "slack_read_thread", "slack_read_user_profile", "slack_search_channels",
+  "slack_search_emojis", "slack_search_public_and_private", "slack_search_users"]'
+check_server_tools "$KC_PLANNER" "KiroCrew planner" scaleops ScaleOps '["scaleops_analyzing_cluster_data",
+  "scaleops_analyzing_nodes_data", "scaleops_analyzing_workloads_data", "scaleops_exploring_cluster",
+  "scaleops_exploring_config", "scaleops_exploring_monitoring", "scaleops_exploring_nodes",
+  "scaleops_exploring_troubleshoot", "scaleops_exploring_workloads", "scaleops_get_whoami", "scaleops_getting_config",
+  "scaleops_monitoring", "scaleops_search_documentation", "scaleops_troubleshooting"]'
 if jq -e '(.mcpServers | keys) == ["atlassian", "github", "grafana", "sumo-mcp-readonly"]' "$SRE" >/dev/null 2>&1; then
   pass "SRE investigator lists exactly the atlassian, github, grafana, and sumo-mcp-readonly MCP servers (no AWS server)"
 else
@@ -1894,6 +2201,8 @@ check_prompt_verdicts blue-kc-sre-investigator '\bALERT_INVESTIGATION_[A-Z_]+' \
   '["ALERT_INVESTIGATION_READY", "ALERT_INVESTIGATION_FAILED"]' "SRE investigator"
 check_prompt_verdicts blue-kc-security 'SECURITY_[A-Z_]+' \
   '["SECURITY_PASS", "SECURITY_FINDINGS"]' "security agent"
+check_prompt_verdicts blue-kc-dev '\b(?:IMPLEMENTED|BLOCKED)\b' '["IMPLEMENTED", "BLOCKED"]' "dev agent"
+check_prompt_verdicts blue-kc-publisher '\b(?:PUBLISHED|BLOCKED)\b' '["PUBLISHED", "BLOCKED"]' "publisher agent"
 
 # (m) No agent source has a prompt over PROMPT_MAX_CHARS characters, and every
 # file://~/.kiro/prompts/<name>.md resource has a matching agents/prompts/<name>.md file.
